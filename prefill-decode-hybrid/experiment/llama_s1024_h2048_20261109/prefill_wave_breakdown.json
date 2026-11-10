@@ -1,0 +1,38 @@
+{
+  "unit": "cycle",
+  "total_prefill_cycles": 110781549,
+  "waves": 44126,
+  "attribution": "Whole-wave duration by output tensor names, including wave dispatch, memory, compute and final completion; not isolated hardware-stage latency",
+  "categories": {
+    "Attention": {
+      "cycles": 74405311,
+      "percent": 67.16399226372977,
+      "waves": 43614,
+      "hbm_bytes": 1245184000
+    },
+    "FFN": {
+      "cycles": 25834917,
+      "percent": 23.320595562353077,
+      "waves": 6,
+      "hbm_bytes": 4102029312
+    },
+    "Other/Norm/Wo/residual/embedding": {
+      "cycles": 4281727,
+      "percent": 3.8650181719340284,
+      "waves": 418,
+      "hbm_bytes": 559419392
+    },
+    "LM/token": {
+      "cycles": 3152550,
+      "percent": 2.84573561974657,
+      "waves": 2,
+      "hbm_bytes": 527934468
+    },
+    "QKV/RoPE/KV": {
+      "cycles": 3107044,
+      "percent": 2.8046583822365583,
+      "waves": 86,
+      "hbm_bytes": 547356672
+    }
+  }
+}

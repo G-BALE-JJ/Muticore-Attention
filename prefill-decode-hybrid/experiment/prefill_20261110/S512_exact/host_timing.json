@@ -1,0 +1,10 @@
+{
+  "unit": "host_wall_seconds",
+  "preparation": 4.224494108988438,
+  "simulation": 786.0451248110039,
+  "output_collection": 0.844916636007838,
+  "validation": 3.8504889849573374,
+  "total": 794.9650245409575,
+  "boundary": "run_prepared: serialization/build checks/HBM preparation through validation; excludes oracle generation",
+  "accelerator_latency_unit": "cycles"
+}

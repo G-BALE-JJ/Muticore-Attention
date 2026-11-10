@@ -1,0 +1,25 @@
+{
+  "variant": "formal_stream_only",
+  "label": "\u4ec5 Decode\uff1a\u9010 TU \u6d41\u6c34\uff0c\u4e0d\u5408\u5e76",
+  "passed": true,
+  "unit": "cycle",
+  "performance": {
+    "variant": "formal_stream_only",
+    "label": "\u4ec5 Decode\uff1a\u9010 TU \u6d41\u6c34\uff0c\u4e0d\u5408\u5e76",
+    "ttft_cycles": 44550922,
+    "tpot_cycles": 5409936.0,
+    "decode_cycles": 10819872,
+    "total_cycles": 55370794,
+    "reduction_percent": 0.5288315930559736,
+    "worker0_prefill_util_pct": 4.431351611533427,
+    "worker0_decode_util_pct": 0.11371668722143848,
+    "passed": true
+  },
+  "options": {
+    "gemv_pipeline": true,
+    "gemv_coalesce": false,
+    "prefill_single_row_n": false,
+    "prefill_preserve_owner": false
+  },
+  "scope": "Only the fixed formal workload; alternative shapes may regress"
+}

@@ -1,0 +1,16 @@
+{
+  "mesh": [
+    4,
+    6
+  ],
+  "link_bw": "100GB/s",
+  "hbm_nodes": 4,
+  "hbm_node_bytes": 134217728,
+  "backend": "ramulator2",
+  "hbm_config": "hbm2e_2500.yaml",
+  "timebase": "1ps",
+  "accelerator_clock": "1GHz",
+  "ticks_per_cycle": 1000,
+  "control": "manager_dispatch_and_completion_over_production_GlobalMemory_NoC",
+  "mapping": "4KiB_round_robin_pages_fixed_across_prefill_decode"
+}

@@ -1,0 +1,126 @@
+{
+  "config": {
+    "managers": 1,
+    "workers": 4,
+    "prompt": 17,
+    "decode": 2,
+    "layers": 1,
+    "heads": 4,
+    "kv_heads": 2,
+    "dim": 64,
+    "hidden": 256,
+    "intermediate": 256,
+    "vocab": 128,
+    "capacity": 22,
+    "seed": 11,
+    "requests": 1,
+    "decode_mapping": "parallel_n_prefetch",
+    "prefill_mapping": "adaptive_2d",
+    "decode_tu_limit": 64,
+    "hbm_node_mib": 128,
+    "optimized_dataflow": false,
+    "token_id_bytes": 2,
+    "gemv_pipeline": true,
+    "prefill_single_row_n": false,
+    "gemv_coalesce": true,
+    "memory_backend": "merlin_ramulator2",
+    "architecture": {
+      "version": "hybrid-te-sfu-v5-20261109",
+      "tu_per_worker": 64,
+      "special_banks_per_worker": 4,
+      "fp16_alu_lanes_per_worker": 32,
+      "te_converters_per_worker": 1,
+      "sfu_converters_per_worker": 0,
+      "converter_lanes": 32,
+      "converter_latency_cycles": 2,
+      "converter_ii_cycles": 1,
+      "converter_inflight_beats": 2,
+      "rom_bytes_per_special_bank": 22528,
+      "rom_bytes_per_worker": 90112,
+      "rom_functions": [
+        "exp",
+        "silu",
+        "sqrt",
+        "rcp"
+      ],
+      "rsqrt": "fp16_sqrt_then_fp16_rcp",
+      "silu_max_abs_budget": 0.001,
+      "rounding": "rne",
+      "subnormals": "gradual",
+      "extra_payload_fifo_bytes": 0,
+      "extra_memory_ports": 0,
+      "latency_basis": "architectural_assumption"
+    },
+    "ltcm": {
+      "gm_sram": {
+        "bytes": 2097152,
+        "owner": "ltcm",
+        "address_space": "worker_local_gm",
+        "implementation": "GlobalMemoryImplement",
+        "role": "DMA staging and shared local tensors"
+      },
+      "te_partial_c_sram": {
+        "bytes": 65536,
+        "owner": "tile_engine",
+        "address_space": "te_private",
+        "role": "Existing TE partial-C storage"
+      },
+      "sfu_row_sram": {
+        "bytes": 65536,
+        "owner": "sfu",
+        "address_space": "sfu_private",
+        "role": "Existing vector row banks"
+      },
+      "sfu_staging_sram": {
+        "bytes": 262144,
+        "owner": "sfu",
+        "address_space": "sfu_private",
+        "role": "Existing descriptor input/output/coefficient staging"
+      }
+    },
+    "attention_contract": "hybrid-online-tile64-fp16-v5",
+    "sfu_precision": "fp16",
+    "sfu_nonlinear": "lut",
+    "norm_reduction": "tree",
+    "reference_backend": "simd",
+    "workload": "decode_gemv_only",
+    "gemv_k": 129,
+    "gemv_n": 513,
+    "max_cycles": 100000000,
+    "host_fp16_simd": true
+  },
+  "tasks": 4,
+  "waves": 2,
+  "tokens": [],
+  "cache": [],
+  "attention": [],
+  "checks": [
+    {
+      "name": "x",
+      "address": 4096,
+      "rows": 1,
+      "cols": 129,
+      "rs": 258,
+      "cs": 2,
+      "elem": 2
+    },
+    {
+      "name": "weight",
+      "address": 4416,
+      "rows": 129,
+      "cols": 513,
+      "rs": 1026,
+      "cs": 2,
+      "elem": 2
+    },
+    {
+      "name": "y",
+      "address": 136832,
+      "rows": 1,
+      "cols": 513,
+      "rs": 1026,
+      "cs": 2,
+      "elem": 2
+    }
+  ]
+}

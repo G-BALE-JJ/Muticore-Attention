@@ -1,0 +1,4 @@
+metric,baseline_cycles,candidate_cycles,reduction_percent,speedup
+ttft_cycles,44550922,44550922,0.0,1.0
+tpot_cycles,5557123.5,6639016.0,-19.468570385380133,0.837040233070684
+total_latency_cycles,55665169,57828954,-3.887143502609325,0.962583016805042

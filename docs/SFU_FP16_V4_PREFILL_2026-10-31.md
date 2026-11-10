@@ -7,3 +7,5 @@
 实验区完整 v4 Prefill 证据位于 `Muticore-Attention-all-gemm/baseline/attention_cluster_8qk_8pv/progress_results/2026-10-31/sfu_silu_v4/validation.json`，9/9 PASS，覆盖 1/3/16 层、MPI、保留/乒乓生命周期路径。Prefill 模拟范围为 token 输入到 logits 的完整运行；K/V 仅为本次运行的临时张量，不声明持久 KV cache、跨请求复用或 Decode ABI。
 
 `docs/SFU_FP16_INTEGRATION_2026-10-29.md` 保留为历史记录，其中的旧 prefill FAIL 不覆盖本次 v4 结果。
+
+后续开发按 [除法复用 Recip LUT 计划](SFU_RECIP_DIVISION_PLAN_2026-11-01.md) 推进：保持每 SFU 一组 16-lane Vector ALU，一般除法逐步降低为共享倒数 LUT、乘法及必要的修正微操作，通过数值与端到端验收后再移除独立 DIV 资源。该计划尚未实现。

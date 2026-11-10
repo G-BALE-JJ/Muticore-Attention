@@ -1,0 +1,18 @@
+{
+  "snapshot_files": 3872,
+  "modified_copied_files": [
+    ".gitignore",
+    "README.md",
+    "src/sst/elements/golem/attention/reuseWindowGemm.h",
+    "src/sst/elements/golem/globalmemory/globalmemory.cc",
+    "src/sst/elements/golem/globalmemory/globalmemory.h",
+    "src/sst/elements/golem/sfu/sfu.cc",
+    "src/sst/elements/golem/sfu/sfu.h",
+    "test/golem/small/muticore_attention/test_decoder_tail.py"
+  ],
+  "missing_copied_files": [],
+  "external_symlinks": [],
+  "architecture_directory": "src/sst/elements/golem/hybrid",
+  "build_directory": "experiment/build",
+  "results_directory": "experiment/results"
+}

@@ -1,0 +1,6 @@
+phase,step,start_cycle,end_cycle,latency_cycles,hbm_read_bytes,hbm_write_bytes
+prefill,0,1,69256,69255,2090562,193074
+decode,all,69256,258469,189213,5131062,65334
+decode_step,1,69256,132665,63409,1708258,21730
+decode_step,2,132665,196066,63401,1710354,21778
+decode_step,3,196066,258469,62403,1712450,21826

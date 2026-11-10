@@ -1,0 +1,16 @@
+[
+  {
+    "phase": "prefill",
+    "worker": 0,
+    "any_native_compute_cycles": 17152.0,
+    "matrix_programming_cycles": 9824.0,
+    "program_compute_overlap_cycles": 0.0
+  },
+  {
+    "phase": "decode",
+    "worker": 0,
+    "any_native_compute_cycles": 34304.0,
+    "matrix_programming_cycles": 17688.0,
+    "program_compute_overlap_cycles": 1208.0
+  }
+]

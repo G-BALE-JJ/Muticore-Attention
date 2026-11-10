@@ -1,0 +1,598 @@
+{
+  "status": "PASS",
+  "config": {
+    "managers": 1,
+    "workers": 4,
+    "prompt": 17,
+    "decode": 2,
+    "layers": 1,
+    "heads": 4,
+    "kv_heads": 2,
+    "dim": 64,
+    "hidden": 256,
+    "intermediate": 256,
+    "vocab": 128,
+    "capacity": 22,
+    "seed": 11,
+    "requests": 1,
+    "decode_mapping": "parallel_n_prefetch",
+    "prefill_mapping": "adaptive_2d",
+    "decode_tu_limit": 64,
+    "memory_backend": "merlin_ramulator2",
+    "architecture": {
+      "version": "hybrid-te-sfu-v5-20261109",
+      "tu_per_worker": 64,
+      "special_banks_per_worker": 4,
+      "fp16_alu_lanes_per_worker": 32,
+      "te_converters_per_worker": 1,
+      "sfu_converters_per_worker": 0,
+      "converter_lanes": 32,
+      "converter_latency_cycles": 2,
+      "converter_ii_cycles": 1,
+      "converter_inflight_beats": 2,
+      "rom_bytes_per_special_bank": 22528,
+      "rom_bytes_per_worker": 90112,
+      "rom_functions": [
+        "exp",
+        "silu",
+        "sqrt",
+        "rcp"
+      ],
+      "rsqrt": "fp16_sqrt_then_fp16_rcp",
+      "silu_max_abs_budget": 0.001,
+      "rounding": "rne",
+      "subnormals": "gradual",
+      "extra_payload_fifo_bytes": 0,
+      "extra_memory_ports": 0,
+      "latency_basis": "architectural_assumption"
+    },
+    "ltcm": {
+      "gm_sram": {
+        "bytes": 2097152,
+        "owner": "ltcm",
+        "address_space": "worker_local_gm",
+        "implementation": "GlobalMemoryImplement",
+        "role": "DMA staging and shared local tensors"
+      },
+      "te_partial_c_sram": {
+        "bytes": 65536,
+        "owner": "tile_engine",
+        "address_space": "te_private",
+        "role": "Existing TE partial-C storage"
+      },
+      "sfu_row_sram": {
+        "bytes": 65536,
+        "owner": "sfu",
+        "address_space": "sfu_private",
+        "role": "Existing vector row banks"
+      },
+      "sfu_staging_sram": {
+        "bytes": 262144,
+        "owner": "sfu",
+        "address_space": "sfu_private",
+        "role": "Existing descriptor input/output/coefficient staging"
+      }
+    },
+    "attention_contract": "hybrid-online-tile64-fp16-v5",
+    "sfu_precision": "fp16",
+    "sfu_nonlinear": "lut",
+    "norm_reduction": "tree"
+  },
+  "cases": {
+    "selected": {
+      "validation": {
+        "passed": true,
+        "bitwise_tensors": 173,
+        "total_tensors": 173,
+        "checked_values": 573956,
+        "failures": [],
+        "max_abs": 0.0,
+        "cache_exact": true,
+        "managers": 1,
+        "workers": 4,
+        "prefill_reuse_windows": 34,
+        "decode_gemv_tasks": 68,
+        "tokens": [
+          116,
+          30,
+          16
+        ],
+        "prefill_end_cycle": 53712,
+        "decode_start_cycle": 53768,
+        "first_launch_cycle": 1,
+        "last_ack_cycle": 128373,
+        "total_cycles": 128372,
+        "memory_backend": "merlin_ramulator2",
+        "cycle_boundary": "first_task_launch_to_last_ack_including_phase_barrier",
+        "performance": {
+          "unit": "cycle",
+          "ticks_per_cycle": 1000,
+          "accelerator_clock": "1GHz",
+          "request_start_cycle": 1,
+          "request_end_cycle": 128373,
+          "token_ready_cycles": [
+            53712,
+            91039,
+            128373
+          ],
+          "generated_tokens": 3,
+          "decode_steps": 2,
+          "ttft_cycles": 53711,
+          "tpot_cycles": 37330.5,
+          "tpot_min_cycles": 37327,
+          "tpot_max_cycles": 37334,
+          "prefill": {
+            "start_cycle": 1,
+            "end_cycle": 53712,
+            "latency_cycles": 53711,
+            "tasks": 138,
+            "gemm_gemv_tasks": 34,
+            "sfu_vector_tasks": 56,
+            "attention_softmax_tasks": 4,
+            "hbm_read_bytes": 1275450,
+            "hbm_write_bytes": 194330,
+            "reuse_windows": 34,
+            "array_launches": 112,
+            "worker_service_sum_cycles": 169152,
+            "dispatch_reply_sum_cycles": 5921
+          },
+          "decode": {
+            "start_cycle": 53712,
+            "end_cycle": 128373,
+            "latency_cycles": 74661,
+            "mode_transition_cycles": 56,
+            "steps": [
+              {
+                "step": 1,
+                "start_cycle": 53712,
+                "token_ready_cycle": 91039,
+                "latency_cycles": 37327,
+                "task_start_cycle": 53768,
+                "tasks": 74,
+                "gemm_gemv_tasks": 34,
+                "sfu_vector_tasks": 20,
+                "attention_softmax_tasks": 4,
+                "hbm_read_bytes": 896690,
+                "hbm_write_bytes": 11698,
+                "reuse_windows": 8,
+                "array_launches": 112,
+                "worker_service_sum_cycles": 98671,
+                "dispatch_reply_sum_cycles": 2711
+              },
+              {
+                "step": 2,
+                "start_cycle": 91039,
+                "token_ready_cycle": 128373,
+                "latency_cycles": 37334,
+                "task_start_cycle": 91039,
+                "tasks": 74,
+                "gemm_gemv_tasks": 34,
+                "sfu_vector_tasks": 20,
+                "attention_softmax_tasks": 4,
+                "hbm_read_bytes": 897738,
+                "hbm_write_bytes": 11722,
+                "reuse_windows": 8,
+                "array_launches": 112,
+                "worker_service_sum_cycles": 98904,
+                "dispatch_reply_sum_cycles": 2718
+              }
+            ],
+            "tasks": 148,
+            "gemm_gemv_tasks": 68,
+            "sfu_vector_tasks": 40,
+            "attention_softmax_tasks": 8,
+            "hbm_read_bytes": 1794428,
+            "hbm_write_bytes": 23420,
+            "reuse_windows": 16,
+            "array_launches": 224,
+            "worker_service_sum_cycles": 197575,
+            "dispatch_reply_sum_cycles": 5429
+          },
+          "final_drain_cycles": 0,
+          "total_latency_cycles": 128372,
+          "total_counters": {
+            "tasks": 286,
+            "gemm_gemv_tasks": 102,
+            "sfu_vector_tasks": 96,
+            "attention_softmax_tasks": 12,
+            "hbm_read_bytes": 3069878,
+            "hbm_write_bytes": 217750,
+            "reuse_windows": 50,
+            "array_launches": 336,
+            "worker_service_sum_cycles": 366727,
+            "dispatch_reply_sum_cycles": 11350
+          },
+          "accounting_closed": true,
+          "token_boundary": "greedy token HBM write ACK plus completion received by owning manager",
+          "request_boundary": "HBM-resident prompt tokens admitted to final manager completion; excludes initialization/tokenizer/CPU instruction simulation",
+          "transport": "production_GlobalMemory_Merlin_Directory_MemController_Ramulator2"
+        },
+        "architecture_audit": "PASS",
+        "transport_evidence": {
+          "control_messages_received": 580,
+          "expected_control_messages": 580,
+          "router_packet_hops": 245436,
+          "memory_read_requests": 22459,
+          "memory_write_requests": 869,
+          "ramulator_read_commands": 95971,
+          "ramulator_write_commands": 6827,
+          "ramulator_channels": 32,
+          "sfu_stream_read_chunks": 12,
+          "sfu_stream_write_chunks": 12,
+          "kv_append_and_prefix_checked": true
+        }
+      },
+      "utilization": {
+        "definition": "sum actual TU compute busy cycles / (phase cycles * workers * 64 TU)",
+        "source": "native TileUnitArrayModel traceMacBegin/traceMacDone; start_tick/done_tick and group count client",
+        "ticks_per_cycle": 1000,
+        "complete_tu_launches": 2000,
+        "limitation": "Measures modeled TU compute occupancy, not worker service time or CU useful-MAC utilization; excludes weight programming, memory waiting, SFU and DMA from numerator",
+        "phases": {
+          "prefill": {
+            "start_cycle": 1,
+            "end_cycle": 53712,
+            "duration_cycles": 53711,
+            "tu_busy_cycles": 113664.0,
+            "total_tus": 256,
+            "compute_utilization_percent": 0.8266463108115656,
+            "mean_active_tus": 2.1162145556776077,
+            "peak_simultaneously_computing_tus": 68,
+            "peak_spatial_utilization_percent": 26.5625,
+            "any_tu_computing_cycles": 5327.0,
+            "mean_active_tus_when_any_computes": 21.337338088980665,
+            "per_worker_compute_utilization_percent": {
+              "0": 0.956973431885461,
+              "1": 0.956973431885461,
+              "2": 0.6963191897376702,
+              "3": 0.6963191897376702
+            }
+          },
+          "decode": {
+            "start_cycle": 53712,
+            "end_cycle": 128373,
+            "duration_cycles": 74661,
+            "tu_busy_cycles": 14336.0,
+            "total_tus": 256,
+            "compute_utilization_percent": 0.07500569239629794,
+            "mean_active_tus": 0.1920145725345227,
+            "peak_simultaneously_computing_tus": 4,
+            "peak_spatial_utilization_percent": 1.5625,
+            "any_tu_computing_cycles": 10936.0,
+            "mean_active_tus_when_any_computes": 1.3108997805413314,
+            "per_worker_compute_utilization_percent": {
+              "0": 0.0910783407669332,
+              "1": 0.0910783407669332,
+              "2": 0.05893304402566266,
+              "3": 0.05893304402566266
+            }
+          },
+          "end_to_end": {
+            "start_cycle": 1,
+            "end_cycle": 128373,
+            "duration_cycles": 128372,
+            "tu_busy_cycles": 128000.0,
+            "total_tus": 256,
+            "compute_utilization_percent": 0.3894930358645187,
+            "mean_active_tus": 0.997102171813168,
+            "peak_simultaneously_computing_tus": 68,
+            "peak_spatial_utilization_percent": 26.5625,
+            "any_tu_computing_cycles": 16263.0,
+            "mean_active_tus_when_any_computes": 7.870626575662547,
+            "per_worker_compute_utilization_percent": {
+              "0": 0.4533698937462998,
+              "1": 0.4533698937462998,
+              "2": 0.3256161779827377,
+              "3": 0.3256161779827377
+            }
+          }
+        },
+        "decode_steps": [
+          {
+            "step": 1,
+            "start_cycle": 53712,
+            "end_cycle": 91039,
+            "duration_cycles": 37327,
+            "tu_busy_cycles": 7168.0,
+            "total_tus": 256,
+            "compute_utilization_percent": 0.07501272537305435,
+            "mean_active_tus": 0.19203257695501916,
+            "peak_simultaneously_computing_tus": 4,
+            "peak_spatial_utilization_percent": 1.5625,
+            "any_tu_computing_cycles": 5522.0,
+            "mean_active_tus_when_any_computes": 1.2980804056501267,
+            "per_worker_compute_utilization_percent": {
+              "0": 0.09108688081013744,
+              "1": 0.09108688081013744,
+              "2": 0.05893856993597128,
+              "3": 0.05893856993597128
+            }
+          },
+          {
+            "step": 2,
+            "start_cycle": 91039,
+            "end_cycle": 128373,
+            "duration_cycles": 37334,
+            "tu_busy_cycles": 7168.0,
+            "total_tus": 256,
+            "compute_utilization_percent": 0.0749986607382011,
+            "mean_active_tus": 0.19199657148979482,
+            "peak_simultaneously_computing_tus": 4,
+            "peak_spatial_utilization_percent": 1.5625,
+            "any_tu_computing_cycles": 5414.0,
+            "mean_active_tus_when_any_computes": 1.323974879940894,
+            "per_worker_compute_utilization_percent": {
+              "0": 0.09106980232495848,
+              "1": 0.09106980232495848,
+              "2": 0.05892751915144372,
+              "3": 0.05892751915144372
+            }
+          }
+        ]
+      }
+    },
+    "serial_reference": {
+      "validation": {
+        "passed": true,
+        "bitwise_tensors": 173,
+        "total_tensors": 173,
+        "checked_values": 573956,
+        "failures": [],
+        "max_abs": 0.0,
+        "cache_exact": true,
+        "managers": 1,
+        "workers": 4,
+        "prefill_reuse_windows": 34,
+        "decode_gemv_tasks": 68,
+        "tokens": [
+          116,
+          30,
+          16
+        ],
+        "prefill_end_cycle": 53712,
+        "decode_start_cycle": 53768,
+        "first_launch_cycle": 1,
+        "last_ack_cycle": 121351,
+        "total_cycles": 121350,
+        "memory_backend": "merlin_ramulator2",
+        "cycle_boundary": "first_task_launch_to_last_ack_including_phase_barrier",
+        "performance": {
+          "unit": "cycle",
+          "ticks_per_cycle": 1000,
+          "accelerator_clock": "1GHz",
+          "request_start_cycle": 1,
+          "request_end_cycle": 121351,
+          "token_ready_cycles": [
+            53712,
+            86526,
+            121351
+          ],
+          "generated_tokens": 3,
+          "decode_steps": 2,
+          "ttft_cycles": 53711,
+          "tpot_cycles": 33819.5,
+          "tpot_min_cycles": 32814,
+          "tpot_max_cycles": 34825,
+          "prefill": {
+            "start_cycle": 1,
+            "end_cycle": 53712,
+            "latency_cycles": 53711,
+            "tasks": 138,
+            "gemm_gemv_tasks": 34,
+            "sfu_vector_tasks": 56,
+            "attention_softmax_tasks": 4,
+            "hbm_read_bytes": 1275450,
+            "hbm_write_bytes": 194330,
+            "reuse_windows": 34,
+            "array_launches": 112,
+            "worker_service_sum_cycles": 169152,
+            "dispatch_reply_sum_cycles": 5921
+          },
+          "decode": {
+            "start_cycle": 53712,
+            "end_cycle": 121351,
+            "latency_cycles": 67639,
+            "mode_transition_cycles": 56,
+            "steps": [
+              {
+                "step": 1,
+                "start_cycle": 53712,
+                "token_ready_cycle": 86526,
+                "latency_cycles": 32814,
+                "task_start_cycle": 53768,
+                "tasks": 74,
+                "gemm_gemv_tasks": 34,
+                "sfu_vector_tasks": 20,
+                "attention_softmax_tasks": 4,
+                "hbm_read_bytes": 896690,
+                "hbm_write_bytes": 11698,
+                "reuse_windows": 34,
+                "array_launches": 112,
+                "worker_service_sum_cycles": 86675,
+                "dispatch_reply_sum_cycles": 2697
+              },
+              {
+                "step": 2,
+                "start_cycle": 86526,
+                "token_ready_cycle": 121351,
+                "latency_cycles": 34825,
+                "task_start_cycle": 86526,
+                "tasks": 74,
+                "gemm_gemv_tasks": 34,
+                "sfu_vector_tasks": 20,
+                "attention_softmax_tasks": 4,
+                "hbm_read_bytes": 897738,
+                "hbm_write_bytes": 11722,
+                "reuse_windows": 34,
+                "array_launches": 112,
+                "worker_service_sum_cycles": 88653,
+                "dispatch_reply_sum_cycles": 2716
+              }
+            ],
+            "tasks": 148,
+            "gemm_gemv_tasks": 68,
+            "sfu_vector_tasks": 40,
+            "attention_softmax_tasks": 8,
+            "hbm_read_bytes": 1794428,
+            "hbm_write_bytes": 23420,
+            "reuse_windows": 68,
+            "array_launches": 224,
+            "worker_service_sum_cycles": 175328,
+            "dispatch_reply_sum_cycles": 5413
+          },
+          "final_drain_cycles": 0,
+          "total_latency_cycles": 121350,
+          "total_counters": {
+            "tasks": 286,
+            "gemm_gemv_tasks": 102,
+            "sfu_vector_tasks": 96,
+            "attention_softmax_tasks": 12,
+            "hbm_read_bytes": 3069878,
+            "hbm_write_bytes": 217750,
+            "reuse_windows": 102,
+            "array_launches": 336,
+            "worker_service_sum_cycles": 344480,
+            "dispatch_reply_sum_cycles": 11334
+          },
+          "accounting_closed": true,
+          "token_boundary": "greedy token HBM write ACK plus completion received by owning manager",
+          "request_boundary": "HBM-resident prompt tokens admitted to final manager completion; excludes initialization/tokenizer/CPU instruction simulation",
+          "transport": "production_GlobalMemory_Merlin_Directory_MemController_Ramulator2"
+        },
+        "architecture_audit": "PASS",
+        "transport_evidence": {
+          "control_messages_received": 580,
+          "expected_control_messages": 580,
+          "router_packet_hops": 245436,
+          "memory_read_requests": 22459,
+          "memory_write_requests": 869,
+          "ramulator_read_commands": 95971,
+          "ramulator_write_commands": 6827,
+          "ramulator_channels": 32,
+          "sfu_stream_read_chunks": 12,
+          "sfu_stream_write_chunks": 12,
+          "kv_append_and_prefix_checked": true
+        }
+      },
+      "utilization": {
+        "definition": "sum actual TU compute busy cycles / (phase cycles * workers * 64 TU)",
+        "source": "native TileUnitArrayModel traceMacBegin/traceMacDone; start_tick/done_tick and group count client",
+        "ticks_per_cycle": 1000,
+        "complete_tu_launches": 2000,
+        "limitation": "Measures modeled TU compute occupancy, not worker service time or CU useful-MAC utilization; excludes weight programming, memory waiting, SFU and DMA from numerator",
+        "phases": {
+          "prefill": {
+            "start_cycle": 1,
+            "end_cycle": 53712,
+            "duration_cycles": 53711,
+            "tu_busy_cycles": 113664.0,
+            "total_tus": 256,
+            "compute_utilization_percent": 0.8266463108115656,
+            "mean_active_tus": 2.1162145556776077,
+            "peak_simultaneously_computing_tus": 68,
+            "peak_spatial_utilization_percent": 26.5625,
+            "any_tu_computing_cycles": 5327.0,
+            "mean_active_tus_when_any_computes": 21.337338088980665,
+            "per_worker_compute_utilization_percent": {
+              "0": 0.956973431885461,
+              "1": 0.956973431885461,
+              "2": 0.6963191897376702,
+              "3": 0.6963191897376702
+            }
+          },
+          "decode": {
+            "start_cycle": 53712,
+            "end_cycle": 121351,
+            "duration_cycles": 67639,
+            "tu_busy_cycles": 14336.0,
+            "total_tus": 256,
+            "compute_utilization_percent": 0.0827924717988143,
+            "mean_active_tus": 0.2119487278049646,
+            "peak_simultaneously_computing_tus": 4,
+            "peak_spatial_utilization_percent": 1.5625,
+            "any_tu_computing_cycles": 9829.0,
+            "mean_active_tus_when_any_computes": 1.458541051989012,
+            "per_worker_compute_utilization_percent": {
+              "0": 0.10053371575570307,
+              "1": 0.10053371575570307,
+              "2": 0.06505122784192552,
+              "3": 0.06505122784192552
+            }
+          },
+          "end_to_end": {
+            "start_cycle": 1,
+            "end_cycle": 121351,
+            "duration_cycles": 121350,
+            "tu_busy_cycles": 128000.0,
+            "total_tus": 256,
+            "compute_utilization_percent": 0.4120313143798929,
+            "mean_active_tus": 1.0548001648125258,
+            "peak_simultaneously_computing_tus": 68,
+            "peak_spatial_utilization_percent": 26.5625,
+            "any_tu_computing_cycles": 15156.0,
+            "mean_active_tus_when_any_computes": 8.445500131960939,
+            "per_worker_compute_utilization_percent": {
+              "0": 0.4796044499381953,
+              "1": 0.4796044499381953,
+              "2": 0.34445817882159047,
+              "3": 0.34445817882159047
+            }
+          }
+        },
+        "decode_steps": [
+          {
+            "step": 1,
+            "start_cycle": 53712,
+            "end_cycle": 86526,
+            "duration_cycles": 32814,
+            "tu_busy_cycles": 7168.0,
+            "total_tus": 256,
+            "compute_utilization_percent": 0.08532943255927349,
+            "mean_active_tus": 0.21844334735174012,
+            "peak_simultaneously_computing_tus": 4,
+            "peak_spatial_utilization_percent": 1.5625,
+            "any_tu_computing_cycles": 4763.0,
+            "mean_active_tus_when_any_computes": 1.5049338652110014,
+            "per_worker_compute_utilization_percent": {
+              "0": 0.10361431096483209,
+              "1": 0.10361431096483209,
+              "2": 0.06704455415371488,
+              "3": 0.06704455415371488
+            }
+          },
+          {
+            "step": 2,
+            "start_cycle": 86526,
+            "end_cycle": 121351,
+            "duration_cycles": 34825,
+            "tu_busy_cycles": 7168.0,
+            "total_tus": 256,
+            "compute_utilization_percent": 0.08040201005025126,
+            "mean_active_tus": 0.20582914572864322,
+            "peak_simultaneously_computing_tus": 4,
+            "peak_spatial_utilization_percent": 1.5625,
+            "any_tu_computing_cycles": 5066.0,
+            "mean_active_tus_when_any_computes": 1.4149230161863402,
+            "per_worker_compute_utilization_percent": {
+              "0": 0.09763101220387653,
+              "1": 0.09763101220387653,
+              "2": 0.06317300789662599,
+              "3": 0.06317300789662599
+            }
+          }
+        ]
+      }
+    }
+  },
+  "same_build": true,
+  "tensors_bitwise_equal": true,
+  "build_sha256": {
+    "experiment/build/libgolem.so": "8774c42b0dbb72ca800b1f760fc9f7200b926059edd2988f7eaace065ad3e1ae",
+    "experiment/build/libhybrid.so": "f09d134e22341a18da42b87c2d40e2fcaf75462283c095438832c4f41925ca93",
+    "build/hybrid-elements/src/sst/elements/merlin/.libs/libmerlin.so": "86b7cb8c6023b4b865145172172b74ccd514354bb08546885daf8735c49aeea3",
+    "build/hybrid-elements/src/sst/elements/memHierarchy/.libs/libmemHierarchy.so": "2a766c2b2d5d9a4d7f93a750dcfec063dc8318f80a3e12c603d9ebdeb4b1d383",
+    "deps/ramulator2-2.1/libramulator.so": "fef846559f3e83166d419aea912eb1fd3ed200fec79838ef0754cff0f6f15fc1"
+  },
+  "utilization_definition": "TU compute busy cycles divided by phase cycles times 256 physical TUs",
+  "note": "Selected parallel_n_prefetch is slower on this small-N workload; no global default adoption based on wide GEMV results"
+}

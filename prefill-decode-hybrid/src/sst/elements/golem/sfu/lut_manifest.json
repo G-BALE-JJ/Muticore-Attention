@@ -1,0 +1,45 @@
+{
+  "format": "fp16-rom-v5-packed-single-port",
+  "rounding": "binary16 RNE, gradual underflow",
+  "exp_spans": {
+    "ExpNegative": [
+      -10.0,
+      0.0
+    ],
+    "ExpPositive": [
+      0.0,
+      11.0
+    ]
+  },
+  "tables": {
+    "ExpNegative": {
+      "entries": 1024,
+      "bytes": 4096,
+      "sha256": "8e27fe25b900816ef3b7f0ca61d0aaa574845855cf77a398320f311a0cf0ab0e"
+    },
+    "ExpPositive": {
+      "entries": 1024,
+      "bytes": 4096,
+      "sha256": "efab2bda02bf3d50c75be22fdd70f5877bf2af221a593138c6c0c5deeffa9740"
+    },
+    "Reciprocal": {
+      "entries": 3072,
+      "bytes": 6144,
+      "sha256": "be96d3eb940db6488d69a15b18171af5c62c376a32ff7fe00902ea957b9f3e0e"
+    },
+    "Sqrt": {
+      "entries": 2048,
+      "bytes": 4096,
+      "sha256": "aa3c6fe41a7b0d23c4f1d990ee027c1500024c5bb99c83ed927c3b05cc346460"
+    }
+  },
+  "exp_encoding": {
+    "segments": 1024,
+    "base_bits": 16,
+    "slope_bits": 16,
+    "fraction_bits": 8,
+    "decode_latency_cycles": 2
+  },
+  "logical_bytes": 18432,
+  "header_sha256": "5eba50ae33161d5c5aeca26cdd55b3dcb026a5557baf7a8624e830d52c972001"
+}

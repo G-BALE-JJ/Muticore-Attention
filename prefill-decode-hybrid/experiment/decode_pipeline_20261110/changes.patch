@@ -1,0 +1,222 @@
+--- a/src/sst/elements/golem/hybrid/parallelNGemv.h
++++ b/src/sst/elements/golem/hybrid/parallelNGemv.h
+@@ -18,6 +18,7 @@
+     using Loaded=std::function<void(const Values&)>;
+     using Input=std::function<void(uint32_t,Loaded)>;
+     using Weight=std::function<void(uint32_t,uint32_t,uint32_t,Loaded)>;
++    using WeightBatch=std::function<void(uint32_t,uint32_t,uint32_t,Loaded)>;
+     using Output=std::function<void(const Values&,std::function<void()>)>;
+     explicit ParallelNGemv(TileEngineAPI* te):te_(te) {}
+     bool active()const{return active_;}
+@@ -28,16 +29,21 @@
+     uint32_t maxTus()const{return ids_.size();}
+     uint32_t slotHighWater()const{return highWater_;}
+     void start(uint32_t tiles,uint32_t kTiles,Input input,Weight weight,Output output,
+-               std::function<void()> done,bool enablePrefetch=true) {
++               std::function<void()> done,bool enablePrefetch=true,bool streaming=false,WeightBatch weightBatch={}) {
+         if(active_ || !tiles || tiles>64 || !kTiles)throw std::runtime_error("invalid parallel N GEMV");
+         ids_.resize(tiles);for(uint32_t j=0;j<tiles;++j)ids_[j]=j;
+         kTiles_=kTiles;input_=std::move(input);weight_=std::move(weight);
+         output_=std::move(output);done_=std::move(done);
+         launches_=groups_=launchMask_=completionMask_=0;highWater_=0;active_=true;kt_=0;prefetchWeights_.clear();
+-        prefetchReady_=prefetchInputReady_=false;enablePrefetch_=enablePrefetch;beginK();
++        prefetchReady_=prefetchInputReady_=false;enablePrefetch_=enablePrefetch;streaming_=streaming;weightBatch_=std::move(weightBatch);
++        if(streaming_){
++            streamSlots_={};streamBusy_.fill(false);streamK_=streamNext_=streamLaunched_=0;
++            streamCompleted_=0;streamPrograms_=0;streamInputIssued_=streamInputReady_=streamDrain_=false;
++        }else beginK();
+     }
+     void tick(uint64_t cycle) {
+         cycle_=cycle;if(!active_)return;
++        if(streaming_){tickStreaming();return;}
+         if(stage_==Load) {
+             if(!inputIssued_) {
+                 inputIssued_=true;input_(kt_,[this](const Values& a){
+@@ -103,6 +109,100 @@
+         }
+     }
+ private:
++    // Exactly four existing 8-KiB GM staging slots. A slot is retained until
++    // matrix programming completes, so no additional software weight window is
++    // treated as free storage. Each TU keeps its sole operand/output context.
++    struct StreamSlot {
++        enum State {Empty,Loading,Ready,Programming,Programmed,Scattering,Launchable};
++        State state=Empty;uint32_t tile=0,k=0;Values values;
++    };
++    void tickStreaming(){
++        if(streamCompleted_==uint64_t(ids_.size())*kTiles_){
++            if(!streamDrain_){
++                streamDrain_=true;
++                if(!te_->readGemmOutputGroupClassAsync(ids_,2,AttentionClusterTrafficClass::ProjectionOutput,
++                    ++tag_,cycle_,[this](bool ok,uint64_t,const Values& values){
++                        check(ok);output_(values,[this]{active_=false;done_();});
++                    }))streamDrain_=false;
++            }
++            return;
++        }
++        if(streamK_>=kTiles_)return;
++        if(!streamInputIssued_){
++            streamInputIssued_=true;
++            input_(streamK_,[this](const Values& a){
++                if(a.size()!=64)throw std::runtime_error("invalid streaming GEMV input");
++                inputValues_=a;streamInputReady_=true;
++            });
++        }
++        // Coalesce at most four adjacent N tiles into the same bounded slots.
++        // Empty slots only: no staging region is overwritten before programming.
++        if(weightBatch_ && streamNext_<ids_.size() &&
++            std::all_of(streamSlots_.begin(),streamSlots_.end(),[](const StreamSlot& s){return s.state==StreamSlot::Empty;})){
++            uint32_t first=streamNext_,count=std::min<uint32_t>(4,ids_.size()-streamNext_);
++            for(uint32_t slot=0;slot<count;++slot){
++                auto& s=streamSlots_[slot];s.state=StreamSlot::Loading;s.tile=streamNext_++;s.k=streamK_;
++            }
++            highWater_=std::max(highWater_,count);
++            weightBatch_(first,count,streamK_,[this,count](const Values& b){
++                if(b.size()!=count*4096)throw std::runtime_error("invalid coalesced GEMV weight");
++                for(uint32_t slot=0;slot<count;++slot){
++                    auto& s=streamSlots_[slot];s.values.assign(b.begin()+slot*4096,b.begin()+(slot+1)*4096);
++                    s.state=StreamSlot::Ready;
++                }
++            });
++        }
++        for(uint32_t slot=0;slot<streamSlots_.size();++slot){
++            auto& s=streamSlots_[slot];
++            if(!weightBatch_ && s.state==StreamSlot::Empty && streamNext_<ids_.size()){
++                s.tile=streamNext_++;s.k=streamK_;s.state=StreamSlot::Loading;
++                uint32_t live=0;for(const auto& x:streamSlots_)live+=x.state!=StreamSlot::Empty;
++                highWater_=std::max(highWater_,live);
++                weight_(s.tile,s.k,slot,[this,slot](const Values& b){
++                    if(b.size()!=4096)throw std::runtime_error("invalid streaming GEMV weight");
++                    streamSlots_[slot].values=b;streamSlots_[slot].state=StreamSlot::Ready;
++                });
++            }
++            if(s.state==StreamSlot::Ready && !streamBusy_[s.tile] && streamPrograms_==0){
++                s.state=StreamSlot::Programming;++streamPrograms_;
++                if(!te_->programGemmMatrixGroupClassBankAsync({s.tile},0,s.values,2,
++                    AttentionClusterTrafficClass::ProjectionWeights,++tag_,cycle_,
++                    [this,slot](bool ok,uint64_t){
++                        check(ok);--streamPrograms_;auto& x=streamSlots_[slot];x.values.clear();x.state=StreamSlot::Programmed;
++                    })){--streamPrograms_;s.state=StreamSlot::Ready;}
++            }
++            if(s.state==StreamSlot::Programmed && streamInputReady_){
++                s.state=StreamSlot::Scattering;
++                if(!te_->programGemmInputScatterBankAsync({s.tile},0,inputValues_,2,
++                    AttentionClusterTrafficClass::ProjectionInputScatter,++tag_,cycle_,
++                    [this,slot](bool ok,uint64_t){check(ok);streamSlots_[slot].state=StreamSlot::Launchable;}))
++                    s.state=StreamSlot::Programmed;
++            }
++            if(s.state==StreamSlot::Launchable){
++                const uint32_t tile=s.tile,k=s.k;
++                // Never overwrite a TU before its preceding K accumulation ends.
++                if(te_->launchGemmArrayGroupActiveBank({tile},0,k?1:0,64,cycle_,
++                    [this](uint32_t tu,uint64_t){
++                        streamBusy_[tu]=false;completionMask_|=uint64_t(1)<<tu;++streamCompleted_;
++                    })){
++                    streamBusy_[tile]=true;launchMask_|=uint64_t(1)<<tile;
++                    ++launches_;++groups_;s=StreamSlot{};
++                    if(++streamLaunched_==ids_.size()){
++                        // Every old input scatter has completed before input scratch
++                        // is reused. Last TU computes may overlap the next K load.
++                        ++streamK_;streamNext_=streamLaunched_=0;
++                        streamInputIssued_=streamInputReady_=false;
++                        break;
++                    }
++                }
++            }
++        }
++    }
++    WeightBatch weightBatch_;
++    std::array<StreamSlot,4>streamSlots_{};std::array<bool,64>streamBusy_{};
++    uint32_t streamK_=0,streamNext_=0,streamLaunched_=0,streamPrograms_=0;
++    uint64_t streamCompleted_=0;
++    bool streaming_=false,streamInputIssued_=false,streamInputReady_=false,streamDrain_=false;
+     enum Stage {Load,Scatter,Launch,Computing,WaitPrefetch,Drain,Writing};
+     struct Slot {bool busy=false,ready=false,pending=false;uint32_t tile=0;Values values;};
+     static void check(bool ok){if(!ok)throw std::runtime_error("parallel GEMV TE command failed");}
+--- a/src/sst/elements/golem/hybrid/hybridRuntime.cc
++++ b/src/sst/elements/golem/hybrid/hybridRuntime.cc
+@@ -206,8 +206,18 @@
+   std::printf("[KV_COMMIT] layer=%llu head=%llu k=%llu v=%llu valid=%llu prefix_unchanged=1 cycle=%llu\n",(unsigned long long)t[20],(unsigned long long)t[21],(unsigned long long)c.k,(unsigned long long)c.v,(unsigned long long)c.valid,(unsigned long long)cycle);finishTask(i);
+  }
+  void parallelGemv(uint32_t i,const Task&t){
+-  require(t[2]==1&&t[7]==1&&t[16]==0&&t[26]==2&&t[8]<=4096,"invalid parallel N task");
++  require(t[2]<=1&&t[7]==1&&t[16]==0&&t[26]==2&&t[8]<=4096,"invalid parallel N task");
+   auto&w=*workers[i];
++  ParallelNGemv::WeightBatch batchWeight=[this,i,t](uint32_t nt,uint32_t tiles,uint32_t kt,ParallelNGemv::Loaded cb){
++    uint64_t nr=std::min<uint64_t>(tiles*64,t[8]-nt*64),kr=std::min<uint64_t>(64,t[9]-kt*64);
++    readMatrix(i,t[5]+kt*64*t[12]+nt*64*t[13],nr,kr,t[13],t[12],2,
++     [this,i,nr,kr,tiles,cb](const Bytes& b){
++      Bytes packed(tiles*8192,0);
++      for(uint64_t n=0;n<nr;++n)std::copy_n(b.begin()+n*kr*2,kr*2,packed.begin()+n*128);
++      localWrite(i,0x90000,packed,[this,i,tiles,cb]{
++       localRead(i,0x90000,tiles*8192,[cb](const Bytes& bytes){cb(unpack(bytes,2));});});
++     });
++   };
+   w.parallel->start((t[8]+63)/64,(t[9]+63)/64,
+    [this,i,t](uint32_t kt,ParallelNGemv::Loaded cb){
+     uint64_t count=std::min<uint64_t>(64,t[9]-kt*64);
+@@ -228,7 +238,7 @@
+    [this,i,t](const Values& values,std::function<void()> done){
+     require(values.size()==((t[8]+63)/64)*64,"parallel output shape mismatch");
+     writeResult(i,Values(values.begin(),values.begin()+t[8]),t[6],1,t[8],t[14],t[15],2,std::move(done));
+-   },[this,i]{finishTask(i);},t[31]==3);
++   },[this,i]{finishTask(i);},t[31]==3,(t[31]&4)!=0,((t[31]&8)&&t[8]>=2048&&t[9]%64==0)?batchWeight:ParallelNGemv::WeightBatch{});
+  }
+  void gemm(uint32_t i,const Task&t){auto&w=*workers[i];std::vector<uint32_t>tiles((t[8]+63)/64);for(uint32_t n=0;n<tiles.size();++n)tiles[n]=n;
+   w.gemm->start(t[7],(t[9]+63)/64,tiles,w.ltcm->getBaseAddr()+0x10000,w.ltcm->getBaseAddr()+0x90000,w.ltcm->getBaseAddr()+0xa0000,
+--- a/experiment/program.py
++++ b/experiment/program.py
+@@ -35,7 +35,9 @@
+ class Program:
+     def __init__(self, managers=1, prompt=17, decode=2, layers=1, heads=4, kv_heads=2,
+                  dim=64, intermediate=256, vocab=128, capacity=None, seed=11,decode_mapping='serial_n',
+-                 prefill_mapping='adaptive_2d',decode_tu_limit=64,hbm_node_mib=128,optimized_dataflow=False):
++                 prefill_mapping='adaptive_2d',decode_tu_limit=64,hbm_node_mib=128,optimized_dataflow=False,
++                 gemv_pipeline=False,prefill_single_row_n=False,gemv_coalesce=False):
++        if gemv_coalesce and not gemv_pipeline:raise ValueError('gemv_coalesce requires gemv_pipeline')
+         if not 1 <= decode_tu_limit <= 64:raise ValueError('decode_tu_limit must be 1..64')
+         if hbm_node_mib not in (128,256,512,1024,2048):raise ValueError('unsupported HBM node capacity')
+         capacity = capacity if capacity is not None else prompt+decode+3
+@@ -50,6 +52,7 @@
+                            hidden=heads*dim, intermediate=intermediate, vocab=vocab,
+                            capacity=capacity, seed=seed, requests=1,decode_mapping=decode_mapping,
+                            prefill_mapping=prefill_mapping,decode_tu_limit=decode_tu_limit,hbm_node_mib=hbm_node_mib,optimized_dataflow=optimized_dataflow,token_id_bytes=4 if vocab>65536 else 2,
++                           gemv_pipeline=gemv_pipeline,prefill_single_row_n=prefill_single_row_n,gemv_coalesce=gemv_coalesce,
+                            memory_backend='bounded_interface_not_noc_or_ramulator',
+                            architecture=CONTRACT,ltcm=LTCM_LAYOUT,attention_contract='hybrid-online-tile64-fp16-v5',
+                            sfu_precision='fp16', sfu_nonlinear='lut', norm_reduction='tree')
+@@ -115,7 +118,11 @@
+         assert a.cols==b.rows
+         c=self.allocate(a.rows,b.cols,name,elem=elem)
+         raw=[]
+-        if self.mode==0:
++        single_row_n=self.mode==0 and semantics==0 and a.rows==1 and self.config['prefill_single_row_n'] and b.cols>=self.workers*2048 and a.cols%64==0
++        if single_row_n:
++            raw=[(worker,0,1,start,count) for worker,start,count in
++                 partition_n(b.cols,self.workers,'parallel_n_prefetch',self.config['decode_tu_limit'])]
++        elif self.mode==0:
+             if semantics==0 and self.config['prefill_mapping']=='adaptive_2d':
+                 if a.rows<=64:
+                     n_tiles=(b.cols+63)//64
+@@ -146,7 +153,8 @@
+             if w in used:flush()
+             x=a.view(r,0,n);y=b.view(0,col,cols=ncol);z=c.view(r,col,n,ncol)
+             f=self.fields(x,y,z);f.update({9:a.cols,16:semantics,26:elem})
+-            f[31]=(3 if self.config['decode_mapping']=='parallel_n_prefetch' else 1) if self.mode==1 and semantics==0 and self.config['decode_mapping']!='serial_n' else 0
++            parallel=single_row_n or (self.mode==1 and semantics==0 and self.config['decode_mapping']!='serial_n')
++            f[31]=((13 if self.config['gemv_coalesce'] else 5) if self.config['gemv_pipeline'] else (3 if single_row_n or self.config['decode_mapping']=='parallel_n_prefetch' else 1)) if parallel else 0
+             pending.append((w,(x,y,z),f));used.add(w)
+         flush();return c
+     def vector(self,a,b,name,op,out=None):
+--- a/experiment/run.py
++++ b/experiment/run.py
+@@ -135,6 +135,9 @@
+     p.add_argument('--decode-tu-limit',type=int,default=64,help='Software TU budget per worker, 1..64; used by parallel mappings')
+     p.add_argument('--prefill-mapping',choices=['row_m','adaptive_2d'],default='adaptive_2d')
+     p.add_argument('--optimized-dataflow',action='store_true')
++    p.add_argument('--gemv-coalesce',action='store_true',help='Coalesce up to four N tiles for wide projections with full K tiles')
++    p.add_argument('--gemv-pipeline',action='store_true',help='Stream ready N tiles using existing four weight slots')
++    p.add_argument('--prefill-single-row-n',action='store_true',help='Use N-parallel TU mapping for wide single-row Prefill projections')
+     p.add_argument('--hbm-node-mib',type=int,default=128);p.add_argument('--sim-timeout',type=int,default=600);p.add_argument('--max-cycles',type=int,default=100000000)
+     p.add_argument('--dim',type=int,default=64);p.add_argument('--intermediate',type=int,default=256);p.add_argument('--vocab',type=int,default=128);p.add_argument('--capacity',type=int)
+     print(json.dumps(run(**vars(p.parse_args())),indent=2))

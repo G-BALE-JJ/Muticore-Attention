@@ -1,0 +1,95 @@
+{
+  "upstream": "/data/jjgong/LLM/Muticore-Attention-all-gemm",
+  "unchanged_upstream_files": [
+    "src/sst/elements/golem/sfu/silu_lut_tables.h",
+    "src/sst/elements/golem/sfu/vector_math.h",
+    "src/sst/elements/golem/sfu/lut_manifest.json",
+    "src/sst/elements/golem/sfu/lut_tables.h",
+    "src/sst/elements/golem/sfu/hardware_pipeline.h",
+    "src/sst/elements/golem/sfu/lut.h",
+    "src/sst/elements/golem/sfu/norm_compensated.h",
+    "src/sst/elements/golem/sfu/arithmetic.h",
+    "src/sst/elements/golem/sfu/row_pipeline.h",
+    "src/sst/elements/golem/sfu/vector_pipeline.h",
+    "src/sst/elements/golem/alu/workerAlu.h",
+    "src/sst/elements/golem/tileengine/input_converter.h",
+    "src/sst/elements/golem/tileengine/conversionPort.h",
+    "src/sst/elements/golem/tileengine/tileEngine.h",
+    "src/sst/elements/golem/attention/projectionJobAbi.h",
+    "src/sst/elements/golem/attention/attentionCluster.h",
+    "src/sst/elements/golem/attention/reuseWeightInterface.h",
+    "src/sst/elements/golem/attention/softwareLayerResidency.h",
+    "src/sst/elements/golem/attention/decoderOpJob.h",
+    "src/sst/elements/golem/attention/projectionJob.h",
+    "src/sst/elements/golem/attention/decoderOpAbi.h",
+    "src/sst/elements/golem/attention/attentionTileResidency.h",
+    "src/sst/elements/golem/attention/pvWoInputInterface.h",
+    "src/sst/elements/golem/attention/diagnosticOracle.h",
+    "src/sst/elements/golem/attention/pvSliceAssembly.h",
+    "src/sst/elements/golem/attention/pvWoHandoff.h",
+    "src/sst/elements/golem/attention/ffnTileReadiness.h",
+    "src/sst/elements/golem/attention/resourceTrace.h",
+    "src/sst/elements/golem/attention/reuseWeightCohort.h",
+    "src/sst/elements/golem/attention/decoderMemoryLayout.h",
+    "src/sst/elements/golem/globalmemory/localGmBankScheduler.h",
+    "src/sst/elements/golem/requestscheduler/requestscheduler.h",
+    "src/sst/elements/golem/requestscheduler/requestscheduler.cc",
+    "src/sst/elements/golem/rocc/roccAnalog.h",
+    "src/sst/elements/golem/rocc/roccAnalogInt.h",
+    "src/sst/elements/golem/rocc/roccAnalogFloat.h",
+    "src/sst/elements/golem/groupctrl/groupctrl.cc",
+    "src/sst/elements/golem/groupctrl/groupctrl.h"
+  ],
+  "hybrid_adapted_files": [
+    "src/sst/elements/golem/sfu/sfu.h",
+    "src/sst/elements/golem/sfu/sfu.cc",
+    "src/sst/elements/golem/attention/reuseWindowGemm.h",
+    "src/sst/elements/golem/globalmemory/globalmemory.h",
+    "src/sst/elements/golem/globalmemory/globalmemory.cc"
+  ],
+  "removed_active_modules": [
+    "src/sst/elements/golem/workercmdproc/workercmdproc.h"
+  ],
+  "removed_build_headers": [
+    "build/hybrid-elements/src/sst/elements/golem/workercmdproc/partialCPrefetch.h",
+    "build/hybrid-elements/src/sst/elements/golem/workercmdproc/workercmdproc.h"
+  ],
+  "architecture": {
+    "version": "hybrid-te-sfu-v5-20261109",
+    "tu_per_worker": 64,
+    "special_banks_per_worker": 4,
+    "fp16_alu_lanes_per_worker": 32,
+    "te_converters_per_worker": 1,
+    "sfu_converters_per_worker": 0,
+    "converter_lanes": 32,
+    "converter_latency_cycles": 2,
+    "converter_ii_cycles": 1,
+    "converter_inflight_beats": 2,
+    "rom_bytes_per_special_bank": 22528,
+    "rom_bytes_per_worker": 90112,
+    "rom_functions": [
+      "exp",
+      "silu",
+      "sqrt",
+      "rcp"
+    ],
+    "rsqrt": "fp16_sqrt_then_fp16_rcp",
+    "silu_max_abs_budget": 0.001,
+    "rounding": "rne",
+    "subnormals": "gradual",
+    "extra_payload_fifo_bytes": 0,
+    "extra_memory_ports": 0,
+    "latency_basis": "architectural_assumption"
+  },
+  "build_sha256": {
+    "experiment/build/libgolem.so": "661d5116de84a4bf19ebbd353274b61cb308cc2780d2a3851e8f50ba8329dc5d",
+    "experiment/build/libhybrid.so": "9651caa4a27553ee7417e3275525d857e825ed95304cb26933f34d2fc3c27159",
+    "build/hybrid-elements/src/sst/elements/merlin/.libs/libmerlin.so": "86b7cb8c6023b4b865145172172b74ccd514354bb08546885daf8735c49aeea3",
+    "build/hybrid-elements/src/sst/elements/memHierarchy/.libs/libmemHierarchy.so": "2a766c2b2d5d9a4d7f93a750dcfec063dc8318f80a3e12c603d9ebdeb4b1d383",
+    "deps/ramulator2-2.1/libramulator.so": "fef846559f3e83166d419aea912eb1fd3ed200fec79838ef0754cff0f6f15fc1"
+  },
+  "notes": [
+    "Old architecture backup: before/architecture.tar.gz; not compiled or loaded.",
+    "Hybrid native TU numerical semantics retained; upstream TE/SFU integration uses hybrid transport and GEMM adapters."
+  ]
+}

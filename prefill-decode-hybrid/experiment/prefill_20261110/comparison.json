@@ -1,0 +1,187 @@
+{
+  "unit": "cycles",
+  "shape": {
+    "prompt": 512,
+    "hidden": 2048,
+    "intermediate": 8192,
+    "vocab": 128256,
+    "layers": 2,
+    "managers": 4,
+    "workers": 16,
+    "heads": 32,
+    "kv_heads": 8,
+    "dim": 64,
+    "hbm_node_mib": 2048
+  },
+  "contract": {
+    "version": "hybrid-te-sfu-v5-20261109",
+    "tu_per_worker": 64,
+    "special_banks_per_worker": 4,
+    "fp16_alu_lanes_per_worker": 32,
+    "te_converters_per_worker": 1,
+    "sfu_converters_per_worker": 0,
+    "converter_lanes": 32,
+    "converter_latency_cycles": 2,
+    "converter_ii_cycles": 1,
+    "converter_inflight_beats": 2,
+    "rom_bytes_per_special_bank": 22528,
+    "rom_bytes_per_worker": 90112,
+    "rom_functions": [
+      "exp",
+      "silu",
+      "sqrt",
+      "rcp"
+    ],
+    "rsqrt": "fp16_sqrt_then_fp16_rcp",
+    "silu_max_abs_budget": 0.001,
+    "rounding": "rne",
+    "subnormals": "gradual",
+    "extra_payload_fifo_bytes": 0,
+    "extra_memory_ports": 0,
+    "latency_basis": "architectural_assumption"
+  },
+  "same_compiled_libraries": {
+    "experiment/build/libgolem.so": "4c31dfd3cdf05ae99681f8658fde6340429a929c70b55e1566a47e30f7b5038a",
+    "experiment/build/libhybrid.so": "595cb098bfbcc678f3e2d8706d7a66955248ae2f6ac3d2b8f4e8a8d79ad2a3b9",
+    "experiment/build/libreference_gemm.so": "d1893d5a2f3328fbb333a090d2e7016adc6b13f4052686c6286ec3c41a34e9dc",
+    "build/hybrid-elements/src/sst/elements/merlin/.libs/libmerlin.so": "86b7cb8c6023b4b865145172172b74ccd514354bb08546885daf8735c49aeea3",
+    "build/hybrid-elements/src/sst/elements/memHierarchy/.libs/libmemHierarchy.so": "2a766c2b2d5d9a4d7f93a750dcfec063dc8318f80a3e12c603d9ebdeb4b1d383",
+    "deps/ramulator2-2.1/libramulator.so": "fef846559f3e83166d419aea912eb1fd3ed200fec79838ef0754cff0f6f15fc1"
+  },
+  "records": [
+    {
+      "variant": "S512_control",
+      "label": "\u539f\u89c4\u5219",
+      "prefill_cycles": 37637204,
+      "tu_busy_cycles": 996057088,
+      "tu_utilization_percent": 2.584442776355013,
+      "peak_tus": 288,
+      "total_cycles": 48277349,
+      "decode_cycles": 10640145,
+      "hbm_read_bytes": 2731508480,
+      "hbm_write_bytes": 107195140,
+      "tensors": 21727,
+      "passed": true,
+      "oracle_equivalence": "PASS: every initialized/oracle byte unchanged except reversible in-place static weight permutations",
+      "dependency_edges": 144153,
+      "options": {
+        "packed_weights": false,
+        "retain_prefill_input": false,
+        "exact_dependencies": false,
+        "prefill_n_split": false
+      },
+      "host_timing": {
+        "unit": "host_wall_seconds",
+        "preparation": 5.410307746962644,
+        "simulation": 1333.4708990040235,
+        "output_collection": 0.8048509570071474,
+        "validation": 3.8570962409721687,
+        "total": 1343.5431539489655,
+        "boundary": "run_prepared: serialization/build checks/HBM preparation through validation; excludes oracle generation",
+        "accelerator_latency_unit": "cycles"
+      },
+      "prefill_reduction_percent": 0.0
+    },
+    {
+      "variant": "S512_packed_retain",
+      "label": "\u8fde\u7eed\u6743\u91cd tile\uff0bA \u590d\u7528",
+      "prefill_cycles": 27613911,
+      "tu_busy_cycles": 996057088,
+      "tu_utilization_percent": 3.522543402128007,
+      "peak_tus": 352,
+      "total_cycles": 33860190,
+      "decode_cycles": 6246279,
+      "hbm_read_bytes": 2701964032,
+      "hbm_write_bytes": 107195140,
+      "tensors": 21727,
+      "passed": true,
+      "oracle_equivalence": "PASS: every initialized/oracle byte unchanged except reversible in-place static weight permutations",
+      "dependency_edges": 144153,
+      "options": {
+        "packed_weights": true,
+        "retain_prefill_input": true,
+        "exact_dependencies": false,
+        "prefill_n_split": false
+      },
+      "host_timing": {
+        "unit": "host_wall_seconds",
+        "preparation": 4.2247883409727365,
+        "simulation": 778.2473219140084,
+        "output_collection": 0.8334223779966123,
+        "validation": 3.8171038440195844,
+        "total": 787.1226364769973,
+        "boundary": "run_prepared: serialization/build checks/HBM preparation through validation; excludes oracle generation",
+        "accelerator_latency_unit": "cycles"
+      },
+      "prefill_reduction_percent": 26.631343284692456
+    },
+    {
+      "variant": "S512_exact",
+      "label": "\u518d\u4fee\u6b63\u5207\u7247\u4f9d\u8d56",
+      "prefill_cycles": 27610937,
+      "tu_busy_cycles": 996057088,
+      "tu_utilization_percent": 3.522922818591778,
+      "peak_tus": 320,
+      "total_cycles": 33868786,
+      "decode_cycles": 6257849,
+      "hbm_read_bytes": 2700784384,
+      "hbm_write_bytes": 106932996,
+      "tensors": 21727,
+      "passed": true,
+      "oracle_equivalence": "PASS: every initialized/oracle byte unchanged except reversible in-place static weight permutations",
+      "dependency_edges": 56009,
+      "options": {
+        "packed_weights": true,
+        "retain_prefill_input": true,
+        "exact_dependencies": true,
+        "prefill_n_split": false
+      },
+      "host_timing": {
+        "unit": "host_wall_seconds",
+        "preparation": 4.224494108988438,
+        "simulation": 786.0451248110039,
+        "output_collection": 0.844916636007838,
+        "validation": 3.8504889849573374,
+        "total": 794.9650245409575,
+        "boundary": "run_prepared: serialization/build checks/HBM preparation through validation; excludes oracle generation",
+        "accelerator_latency_unit": "cycles"
+      },
+      "prefill_reduction_percent": 26.639245040625227
+    },
+    {
+      "variant": "S512_exact_n_split",
+      "label": "\u518d\u542f\u7528\u7a7a\u95f2 worker \u7684 N \u5206\u5217",
+      "prefill_cycles": 14493339,
+      "tu_busy_cycles": 996057088,
+      "tu_utilization_percent": 6.711441718157562,
+      "peak_tus": 480,
+      "total_cycles": 20690081,
+      "decode_cycles": 6196742,
+      "hbm_read_bytes": 2816389888,
+      "hbm_write_bytes": 126069508,
+      "tensors": 21727,
+      "passed": true,
+      "oracle_equivalence": "PASS: every initialized/oracle byte unchanged except reversible in-place static weight permutations",
+      "dependency_edges": 61497,
+      "options": {
+        "packed_weights": true,
+        "retain_prefill_input": true,
+        "exact_dependencies": true,
+        "prefill_n_split": true
+      },
+      "host_timing": {
+        "unit": "host_wall_seconds",
+        "preparation": 4.26310849096626,
+        "simulation": 858.0698685829993,
+        "output_collection": 0.8691987320198677,
+        "validation": 3.661302655003965,
+        "total": 866.8634784609894,
+        "boundary": "run_prepared: serialization/build checks/HBM preparation through validation; excludes oracle generation",
+        "accelerator_latency_unit": "cycles"
+      },
+      "prefill_reduction_percent": 61.49198808710658
+    }
+  ],
+  "selected": "S512_exact_n_split",
+  "selection": "Lowest complete Prefill/TTFT latency among bitwise accepted fixed-resource candidates; not a proof of global optimality"
+}

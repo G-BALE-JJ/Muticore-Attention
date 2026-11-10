@@ -1,0 +1,62 @@
+[
+  {
+    "variant": "formal_baseline",
+    "label": "\u539f\u89c4\u5219",
+    "ttft_cycles": 44550922,
+    "tpot_cycles": 5557123.5,
+    "decode_cycles": 11114247,
+    "total_cycles": 55665169,
+    "reduction_percent": 0.0,
+    "worker0_prefill_util_pct": 4.431351611533427,
+    "worker0_decode_util_pct": 0.11070475579677148,
+    "passed": true
+  },
+  {
+    "variant": "formal_candidate",
+    "label": "\u6d41\u6c34\uff0b\u5408\u5e76\uff0bPrefill \u91cd\u65b0\u5206\u5217",
+    "ttft_cycles": 44888699,
+    "tpot_cycles": 6494599.5,
+    "decode_cycles": 12989199,
+    "total_cycles": 57877898,
+    "reduction_percent": -3.975069221473126,
+    "worker0_prefill_util_pct": 4.3981492981117585,
+    "worker0_decode_util_pct": 0.0947248556281261,
+    "passed": true
+  },
+  {
+    "variant": "formal_decode_only",
+    "label": "\u4ec5 Decode\uff1a\u6d41\u6c34\uff0b\u5408\u5e76",
+    "ttft_cycles": 44550922,
+    "tpot_cycles": 6639016.0,
+    "decode_cycles": 13278032,
+    "total_cycles": 57828954,
+    "reduction_percent": -3.887143502609325,
+    "worker0_prefill_util_pct": 4.431351611533427,
+    "worker0_decode_util_pct": 0.09266433459416275,
+    "passed": true
+  },
+  {
+    "variant": "formal_owner_preserved",
+    "label": "\u6d41\u6c34\uff0b\u5408\u5e76\uff0bPrefill \u4fdd\u7559 worker \u5f52\u5c5e",
+    "ttft_cycles": 44809268,
+    "tpot_cycles": 6485465.5,
+    "decode_cycles": 12970931,
+    "total_cycles": 57780199,
+    "reduction_percent": -3.7995573138383896,
+    "worker0_prefill_util_pct": 4.405802835252743,
+    "worker0_decode_util_pct": 0.09485826422174322,
+    "passed": true
+  },
+  {
+    "variant": "formal_stream_only",
+    "label": "\u4ec5 Decode\uff1a\u9010 TU \u6d41\u6c34\uff0c\u4e0d\u5408\u5e76",
+    "ttft_cycles": 44550922,
+    "tpot_cycles": 5409936.0,
+    "decode_cycles": 10819872,
+    "total_cycles": 55370794,
+    "reduction_percent": 0.5288315930559736,
+    "worker0_prefill_util_pct": 4.431351611533427,
+    "worker0_decode_util_pct": 0.11371668722143848,
+    "passed": true
+  }
+]

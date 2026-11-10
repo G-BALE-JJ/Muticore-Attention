@@ -1,0 +1,25 @@
+{
+  "shape": {
+    "prompt": 512,
+    "hidden": 2048,
+    "intermediate": 8192,
+    "vocab": 128256,
+    "layers": 2,
+    "managers": 4,
+    "workers": 16,
+    "heads": 32,
+    "kv_heads": 8,
+    "dim": 64,
+    "hbm_node_mib": 2048
+  },
+  "variant": "S512_exact_n_split",
+  "options": {
+    "packed_weights": true,
+    "retain_prefill_input": true,
+    "exact_dependencies": true,
+    "prefill_n_split": true
+  },
+  "prefill_cycles": 14493339,
+  "tu_utilization_percent": 6.711441718157562,
+  "scope": "S=512 formal workload only; retain original defaults for other shapes"
+}

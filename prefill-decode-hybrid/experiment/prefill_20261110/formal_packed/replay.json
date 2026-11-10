@@ -1,0 +1,9 @@
+{
+  "source": "/data/jjgong/LLM/prefill-decode-hybrid/experiment/decode_pipeline_20261110/formal_stream_only",
+  "unchanged": "Computed oracle outputs, KV bytes and non-weight initialization; static weights permuted in place",
+  "changes": "Static projection weight layout and descriptor field 38; no additional HBM capacity",
+  "pipeline": true,
+  "coalesce": false,
+  "prefill_single_row_n": false,
+  "packed_weights": true
+}

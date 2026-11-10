@@ -1,0 +1,8 @@
+{
+  "source": "/data/jjgong/LLM/prefill-decode-hybrid/experiment/decode_pipeline_20261110/wide_prefill_baseline",
+  "unchanged": "Initial HBM bytes and full independent expected tensor image",
+  "changes": "Projection scheduling descriptors only",
+  "pipeline": true,
+  "coalesce": true,
+  "prefill_single_row_n": true
+}

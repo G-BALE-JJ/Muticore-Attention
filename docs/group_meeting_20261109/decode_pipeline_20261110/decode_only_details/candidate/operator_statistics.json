@@ -1,0 +1,779 @@
+{
+  "source": "/data/jjgong/LLM/prefill-decode-hybrid/experiment/decode_pipeline_20261110/formal_decode_only",
+  "ticks_per_cycle": 1000,
+  "workers": 16,
+  "tus": 1024,
+  "rows": [
+    {
+      "phase": "prefill",
+      "operator": "QKV",
+      "tasks": 96,
+      "window_cycles": 4321167,
+      "phase_cycles": 44550922,
+      "tu_busy_cycles": 201326592,
+      "peak_tus": 416,
+      "peak_spatial_pct": 40.625,
+      "window_compute_util_pct": 4.549882011040073,
+      "phase_compute_contribution_pct": 0.441310732020316,
+      "useful_macs": 12884901888,
+      "logical_compute_lb_cycles": 196608,
+      "padded_compute_lb_cycles": 196608,
+      "hbm_read_bytes": 402653184,
+      "hbm_write_bytes": 2097152,
+      "memory_endpoint_lb_cycles": 1006633,
+      "worker_endpoint_lb_cycles": 251659,
+      "payload_lb_cycles": 1006633,
+      "combined_lb_cycles": 1006633,
+      "reference_cycles": 4321167,
+      "reference_over_lb": 4.29269356359269
+    },
+    {
+      "phase": "prefill",
+      "operator": "WO",
+      "tasks": 32,
+      "window_cycles": 1795707,
+      "phase_cycles": 44550922,
+      "tu_busy_cycles": 134217728,
+      "peak_tus": 416,
+      "peak_spatial_pct": 40.625,
+      "window_compute_util_pct": 7.299186337191981,
+      "phase_compute_contribution_pct": 0.29420715468021064,
+      "useful_macs": 8589934592,
+      "logical_compute_lb_cycles": 131072,
+      "padded_compute_lb_cycles": 131072,
+      "hbm_read_bytes": 331350016,
+      "hbm_write_bytes": 262144,
+      "memory_endpoint_lb_cycles": 828376,
+      "worker_endpoint_lb_cycles": 209716,
+      "payload_lb_cycles": 828376,
+      "combined_lb_cycles": 828376,
+      "reference_cycles": 1795707,
+      "reference_over_lb": 2.167743874762185
+    },
+    {
+      "phase": "prefill",
+      "operator": "Gate/Up",
+      "tasks": 64,
+      "window_cycles": 15450520,
+      "phase_cycles": 44550922,
+      "tu_busy_cycles": 1073741824,
+      "peak_tus": 384,
+      "peak_spatial_pct": 37.5,
+      "window_compute_util_pct": 6.786671257666408,
+      "phase_compute_contribution_pct": 2.353657237441685,
+      "useful_macs": 68719476736,
+      "logical_compute_lb_cycles": 1048576,
+      "padded_compute_lb_cycles": 1048576,
+      "hbm_read_bytes": 2147483648,
+      "hbm_write_bytes": 67108864,
+      "memory_endpoint_lb_cycles": 5368710,
+      "worker_endpoint_lb_cycles": 1342178,
+      "payload_lb_cycles": 5368710,
+      "combined_lb_cycles": 5368710,
+      "reference_cycles": 15450520,
+      "reference_over_lb": 2.877883141387782
+    },
+    {
+      "phase": "prefill",
+      "operator": "Down",
+      "tasks": 32,
+      "window_cycles": 16060733,
+      "phase_cycles": 44550922,
+      "tu_busy_cycles": 536870912,
+      "peak_tus": 352,
+      "peak_spatial_pct": 34.375,
+      "window_compute_util_pct": 3.2644089158321727,
+      "phase_compute_contribution_pct": 1.1768286187208425,
+      "useful_macs": 34359738368,
+      "logical_compute_lb_cycles": 524288,
+      "padded_compute_lb_cycles": 524288,
+      "hbm_read_bytes": 1207959552,
+      "hbm_write_bytes": 8388608,
+      "memory_endpoint_lb_cycles": 3019899,
+      "worker_endpoint_lb_cycles": 754975,
+      "payload_lb_cycles": 3019899,
+      "combined_lb_cycles": 3019899,
+      "reference_cycles": 16060733,
+      "reference_over_lb": 5.318301373655212
+    },
+    {
+      "phase": "prefill",
+      "operator": "LM Head",
+      "tasks": 16,
+      "window_cycles": 4818254,
+      "phase_cycles": 44550922,
+      "tu_busy_cycles": 4104192,
+      "peak_tus": 8,
+      "peak_spatial_pct": 0.78125,
+      "window_compute_util_pct": 0.08318365947498824,
+      "phase_compute_contribution_pct": 0.008996446807543062,
+      "useful_macs": 262668288,
+      "logical_compute_lb_cycles": 4008,
+      "padded_compute_lb_cycles": 4008,
+      "hbm_read_bytes": 527421440,
+      "hbm_write_bytes": 240384,
+      "memory_endpoint_lb_cycles": 1318554,
+      "worker_endpoint_lb_cycles": 331613,
+      "payload_lb_cycles": 1318554,
+      "combined_lb_cycles": 1318554,
+      "reference_cycles": 4818254,
+      "reference_over_lb": 3.6541954292353593
+    },
+    {
+      "phase": "prefill",
+      "operator": "Attention QK",
+      "tasks": 8704,
+      "window_cycles": 4897637,
+      "phase_cycles": 44550922,
+      "tu_busy_cycles": 35651584,
+      "peak_tus": 160,
+      "peak_spatial_pct": 15.625,
+      "window_compute_util_pct": 0.7108734273283218,
+      "phase_compute_contribution_pct": 0.07814877546193096,
+      "useful_macs": 2281701376,
+      "logical_compute_lb_cycles": 34816,
+      "padded_compute_lb_cycles": 34816,
+      "hbm_read_bytes": 142606336,
+      "hbm_write_bytes": 0,
+      "memory_endpoint_lb_cycles": 356516,
+      "worker_endpoint_lb_cycles": 89129,
+      "payload_lb_cycles": 356516,
+      "combined_lb_cycles": 356516,
+      "reference_cycles": 4897637,
+      "reference_over_lb": 13.737495652369038
+    },
+    {
+      "phase": "prefill",
+      "operator": "Attention PV",
+      "tasks": 8704,
+      "window_cycles": 4762562,
+      "phase_cycles": 44550922,
+      "tu_busy_cycles": 35651584,
+      "peak_tus": 160,
+      "peak_spatial_pct": 15.625,
+      "window_compute_util_pct": 0.7310351025351481,
+      "phase_compute_contribution_pct": 0.07814877546193096,
+      "useful_macs": 2281701376,
+      "logical_compute_lb_cycles": 34816,
+      "padded_compute_lb_cycles": 34816,
+      "hbm_read_bytes": 142606336,
+      "hbm_write_bytes": 0,
+      "memory_endpoint_lb_cycles": 356516,
+      "worker_endpoint_lb_cycles": 89129,
+      "payload_lb_cycles": 356516,
+      "combined_lb_cycles": 356516,
+      "reference_cycles": 4762562,
+      "reference_over_lb": 13.358620650966577
+    },
+    {
+      "phase": "prefill",
+      "operator": "Other (SFU / data / control)",
+      "tasks": 35345,
+      "window_cycles": 14298045,
+      "phase_cycles": 44550922,
+      "tu_busy_cycles": 0,
+      "peak_tus": 0,
+      "peak_spatial_pct": 0.0,
+      "window_compute_util_pct": 0.0,
+      "phase_compute_contribution_pct": 0.0,
+      "useful_macs": 0,
+      "logical_compute_lb_cycles": 0,
+      "padded_compute_lb_cycles": 0,
+      "hbm_read_bytes": 201833216,
+      "hbm_write_bytes": 203948036,
+      "memory_endpoint_lb_cycles": 509871,
+      "worker_endpoint_lb_cycles": 204585,
+      "payload_lb_cycles": 509871,
+      "combined_lb_cycles": 509871,
+      "reference_cycles": 14298045,
+      "reference_over_lb": 28.042475449672565
+    },
+    {
+      "phase": "prefill",
+      "operator": "TOTAL",
+      "tasks": 52993,
+      "window_cycles": 44528923,
+      "phase_cycles": 44550922,
+      "tu_busy_cycles": 2021564416,
+      "peak_tus": 416,
+      "peak_spatial_pct": 40.625,
+      "window_compute_util_pct": 4.433486972051851,
+      "phase_compute_contribution_pct": 4.431297740594459,
+      "useful_macs": 129380122624,
+      "logical_compute_lb_cycles": 1974184,
+      "padded_compute_lb_cycles": 1974184,
+      "hbm_read_bytes": 5103913728,
+      "hbm_write_bytes": 282045188,
+      "memory_endpoint_lb_cycles": 12759785,
+      "worker_endpoint_lb_cycles": 3231038,
+      "payload_lb_cycles": 12759785,
+      "combined_lb_cycles": 12759785,
+      "reference_cycles": 44550922,
+      "reference_over_lb": 3.4915103977065445
+    },
+    {
+      "phase": "decode",
+      "operator": "QKV",
+      "tasks": 128,
+      "window_cycles": 454875,
+      "phase_cycles": 13278032,
+      "tu_busy_cycles": 393216,
+      "peak_tus": 8,
+      "peak_spatial_pct": 0.78125,
+      "window_compute_util_pct": 0.08441879637262985,
+      "phase_compute_contribution_pct": 0.0028919948377892145,
+      "useful_macs": 25165824,
+      "logical_compute_lb_cycles": 384,
+      "padded_compute_lb_cycles": 384,
+      "hbm_read_bytes": 50855936,
+      "hbm_write_bytes": 22528,
+      "memory_endpoint_lb_cycles": 127140,
+      "worker_endpoint_lb_cycles": 42435,
+      "payload_lb_cycles": 127140,
+      "combined_lb_cycles": 127140,
+      "reference_cycles": 454875,
+      "reference_over_lb": 3.5777489381783862
+    },
+    {
+      "phase": "decode",
+      "operator": "WO",
+      "tasks": 64,
+      "window_cycles": 240214,
+      "phase_cycles": 13278032,
+      "tu_busy_cycles": 262144,
+      "peak_tus": 9,
+      "peak_spatial_pct": 0.87890625,
+      "window_compute_util_pct": 0.1065716402874104,
+      "phase_compute_contribution_pct": 0.001927996558526143,
+      "useful_macs": 16777216,
+      "logical_compute_lb_cycles": 256,
+      "padded_compute_lb_cycles": 256,
+      "hbm_read_bytes": 33816576,
+      "hbm_write_bytes": 15360,
+      "memory_endpoint_lb_cycles": 84542,
+      "worker_endpoint_lb_cycles": 21136,
+      "payload_lb_cycles": 84542,
+      "combined_lb_cycles": 84542,
+      "reference_cycles": 240214,
+      "reference_over_lb": 2.8413569586714296
+    },
+    {
+      "phase": "decode",
+      "operator": "Gate/Up",
+      "tasks": 128,
+      "window_cycles": 1623414,
+      "phase_cycles": 13278032,
+      "tu_busy_cycles": 2097152,
+      "peak_tus": 9,
+      "peak_spatial_pct": 0.87890625,
+      "window_compute_util_pct": 0.12615389543271155,
+      "phase_compute_contribution_pct": 0.015423972468209144,
+      "useful_macs": 134217728,
+      "logical_compute_lb_cycles": 2048,
+      "padded_compute_lb_cycles": 2048,
+      "hbm_read_bytes": 268959744,
+      "hbm_write_bytes": 122880,
+      "memory_endpoint_lb_cycles": 672400,
+      "worker_endpoint_lb_cycles": 168100,
+      "payload_lb_cycles": 672400,
+      "combined_lb_cycles": 672400,
+      "reference_cycles": 1623414,
+      "reference_over_lb": 2.4143575252825697
+    },
+    {
+      "phase": "decode",
+      "operator": "Down",
+      "tasks": 64,
+      "window_cycles": 1730962,
+      "phase_cycles": 13278032,
+      "tu_busy_cycles": 1048576,
+      "peak_tus": 7,
+      "peak_spatial_pct": 0.68359375,
+      "window_compute_util_pct": 0.05915785557395252,
+      "phase_compute_contribution_pct": 0.007711986234104572,
+      "useful_macs": 67108864,
+      "logical_compute_lb_cycles": 1024,
+      "padded_compute_lb_cycles": 1024,
+      "hbm_read_bytes": 135266304,
+      "hbm_write_bytes": 15360,
+      "memory_endpoint_lb_cycles": 338166,
+      "worker_endpoint_lb_cycles": 84542,
+      "payload_lb_cycles": 338166,
+      "combined_lb_cycles": 338166,
+      "reference_cycles": 1730962,
+      "reference_over_lb": 5.118675443421278
+    },
+    {
+      "phase": "decode",
+      "operator": "LM Head",
+      "tasks": 64,
+      "window_cycles": 8794241,
+      "phase_cycles": 13278032,
+      "tu_busy_cycles": 8208384,
+      "peak_tus": 12,
+      "peak_spatial_pct": 1.171875,
+      "window_compute_util_pct": 0.09115056091821909,
+      "phase_compute_contribution_pct": 0.06037039223884985,
+      "useful_macs": 525336576,
+      "logical_compute_lb_cycles": 8016,
+      "padded_compute_lb_cycles": 8016,
+      "hbm_read_bytes": 1050935296,
+      "hbm_write_bytes": 480256,
+      "memory_endpoint_lb_cycles": 2627339,
+      "worker_endpoint_lb_cycles": 671253,
+      "payload_lb_cycles": 2627339,
+      "combined_lb_cycles": 2627339,
+      "reference_cycles": 8794241,
+      "reference_over_lb": 3.347204528993023
+    },
+    {
+      "phase": "decode",
+      "operator": "Attention QK",
+      "tasks": 2176,
+      "window_cycles": 336841,
+      "phase_cycles": 13278032,
+      "tu_busy_cycles": 139264,
+      "peak_tus": 5,
+      "peak_spatial_pct": 0.48828125,
+      "window_compute_util_pct": 0.04037513248090345,
+      "phase_compute_contribution_pct": 0.0010242481717170134,
+      "useful_macs": 8400896,
+      "logical_compute_lb_cycles": 129,
+      "padded_compute_lb_cycles": 136,
+      "hbm_read_bytes": 17062912,
+      "hbm_write_bytes": 0,
+      "memory_endpoint_lb_cycles": 42658,
+      "worker_endpoint_lb_cycles": 10676,
+      "payload_lb_cycles": 42658,
+      "combined_lb_cycles": 42658,
+      "reference_cycles": 336841,
+      "reference_over_lb": 7.8963148764592805
+    },
+    {
+      "phase": "decode",
+      "operator": "Attention PV",
+      "tasks": 2176,
+      "window_cycles": 335764,
+      "phase_cycles": 13278032,
+      "tu_busy_cycles": 139264,
+      "peak_tus": 4,
+      "peak_spatial_pct": 0.390625,
+      "window_compute_util_pct": 0.04050464016392466,
+      "phase_compute_contribution_pct": 0.0010242481717170134,
+      "useful_macs": 8400896,
+      "logical_compute_lb_cycles": 129,
+      "padded_compute_lb_cycles": 136,
+      "hbm_read_bytes": 17064320,
+      "hbm_write_bytes": 0,
+      "memory_endpoint_lb_cycles": 42661,
+      "worker_endpoint_lb_cycles": 10666,
+      "payload_lb_cycles": 42661,
+      "combined_lb_cycles": 42661,
+      "reference_cycles": 335764,
+      "reference_over_lb": 7.870514052647617
+    },
+    {
+      "phase": "decode",
+      "operator": "Other (SFU / data / control)",
+      "tasks": 7058,
+      "window_cycles": 429024,
+      "phase_cycles": 13278032,
+      "tu_busy_cycles": 0,
+      "peak_tus": 0,
+      "peak_spatial_pct": 0.0,
+      "window_compute_util_pct": 0.0,
+      "phase_compute_contribution_pct": 0.0,
+      "useful_macs": 0,
+      "logical_compute_lb_cycles": 0,
+      "padded_compute_lb_cycles": 0,
+      "hbm_read_bytes": 1061896,
+      "hbm_write_bytes": 728456,
+      "memory_endpoint_lb_cycles": 2655,
+      "worker_endpoint_lb_cycles": 7855,
+      "payload_lb_cycles": 7855,
+      "combined_lb_cycles": 7855,
+      "reference_cycles": 429024,
+      "reference_over_lb": 54.617950350095484
+    },
+    {
+      "phase": "decode",
+      "operator": "TOTAL",
+      "tasks": 11858,
+      "window_cycles": 13276080,
+      "phase_cycles": 13278032,
+      "tu_busy_cycles": 12288000,
+      "peak_tus": 12,
+      "peak_spatial_pct": 1.171875,
+      "window_compute_util_pct": 0.09038812661568776,
+      "phase_compute_contribution_pct": 0.09037483868091295,
+      "useful_macs": 785408000,
+      "logical_compute_lb_cycles": 11985,
+      "padded_compute_lb_cycles": 12000,
+      "hbm_read_bytes": 1575022984,
+      "hbm_write_bytes": 1384840,
+      "memory_endpoint_lb_cycles": 3937558,
+      "worker_endpoint_lb_cycles": 1016485,
+      "payload_lb_cycles": 3937558,
+      "combined_lb_cycles": 3937558,
+      "reference_cycles": 13278032,
+      "reference_over_lb": 3.3721489308855896
+    }
+  ],
+  "array_resources": {
+    "prefill/QKV": {
+      "matrix_broadcast": {
+        "events": 98304,
+        "bytes": 805306368,
+        "service_cycles": 3735552.0
+      },
+      "input_scatter": {
+        "events": 98304,
+        "bytes": 402653184,
+        "service_cycles": 1671168.0
+      },
+      "compute": {
+        "events": 98304,
+        "bytes": 0,
+        "service_cycles": 6291456.0
+      },
+      "output_scatter_gather": {
+        "events": 1536,
+        "bytes": 12582912,
+        "service_cycles": 50688.0
+      }
+    },
+    "prefill/WO": {
+      "matrix_broadcast": {
+        "events": 65536,
+        "bytes": 536870912,
+        "service_cycles": 2490368.0
+      },
+      "input_scatter": {
+        "events": 65536,
+        "bytes": 268435456,
+        "service_cycles": 1114112.0
+      },
+      "compute": {
+        "events": 65536,
+        "bytes": 0,
+        "service_cycles": 4194304.0
+      },
+      "output_scatter_gather": {
+        "events": 1024,
+        "bytes": 8388608,
+        "service_cycles": 33792.0
+      }
+    },
+    "prefill/Gate/Up": {
+      "matrix_broadcast": {
+        "events": 524288,
+        "bytes": 4294967296,
+        "service_cycles": 19922944.0
+      },
+      "input_scatter": {
+        "events": 524288,
+        "bytes": 2147483648,
+        "service_cycles": 8912896.0
+      },
+      "compute": {
+        "events": 524288,
+        "bytes": 0,
+        "service_cycles": 33554432.0
+      },
+      "output_scatter_gather": {
+        "events": 8192,
+        "bytes": 67108864,
+        "service_cycles": 270336.0
+      }
+    },
+    "prefill/Down": {
+      "matrix_broadcast": {
+        "events": 262144,
+        "bytes": 2147483648,
+        "service_cycles": 9961472.0
+      },
+      "input_scatter": {
+        "events": 262144,
+        "bytes": 1073741824,
+        "service_cycles": 4456448.0
+      },
+      "compute": {
+        "events": 262144,
+        "bytes": 0,
+        "service_cycles": 16777216.0
+      },
+      "output_scatter_gather": {
+        "events": 7168,
+        "bytes": 109051904,
+        "service_cycles": 433152.0
+      }
+    },
+    "prefill/LM Head": {
+      "matrix_broadcast": {
+        "events": 64128,
+        "bytes": 525336576,
+        "service_cycles": 2116224.0
+      },
+      "input_scatter": {
+        "events": 64128,
+        "bytes": 8208384,
+        "service_cycles": 128256.0
+      },
+      "compute": {
+        "events": 64128,
+        "bytes": 0,
+        "service_cycles": 4104192.0
+      },
+      "output_scatter_gather": {
+        "events": 2004,
+        "bytes": 256512,
+        "service_cycles": 4008.0
+      }
+    },
+    "prefill/Attention QK": {
+      "matrix_broadcast": {
+        "events": 17408,
+        "bytes": 142606336,
+        "service_cycles": 661504.0
+      },
+      "input_scatter": {
+        "events": 17408,
+        "bytes": 71303168,
+        "service_cycles": 295936.0
+      },
+      "compute": {
+        "events": 17408,
+        "bytes": 0,
+        "service_cycles": 1114112.0
+      },
+      "output_scatter_gather": {
+        "events": 8704,
+        "bytes": 142606336,
+        "service_cycles": 565760.0
+      }
+    },
+    "prefill/Attention PV": {
+      "matrix_broadcast": {
+        "events": 17408,
+        "bytes": 142606336,
+        "service_cycles": 661504.0
+      },
+      "input_scatter": {
+        "events": 17408,
+        "bytes": 71303168,
+        "service_cycles": 295936.0
+      },
+      "compute": {
+        "events": 17408,
+        "bytes": 0,
+        "service_cycles": 1114112.0
+      },
+      "output_scatter_gather": {
+        "events": 8704,
+        "bytes": 142606336,
+        "service_cycles": 565760.0
+      }
+    },
+    "prefill/Other (SFU / data / control)": {},
+    "prefill/TOTAL": {
+      "matrix_broadcast": {
+        "events": 1049216,
+        "bytes": 8595177472,
+        "service_cycles": 39549568.0
+      },
+      "input_scatter": {
+        "events": 1049216,
+        "bytes": 4043128832,
+        "service_cycles": 16874752.0
+      },
+      "compute": {
+        "events": 1049216,
+        "bytes": 0,
+        "service_cycles": 67149824.0
+      },
+      "output_scatter_gather": {
+        "events": 37332,
+        "bytes": 482601472,
+        "service_cycles": 1923496.0
+      }
+    },
+    "decode/QKV": {
+      "matrix_broadcast": {
+        "events": 6144,
+        "bytes": 50331648,
+        "service_cycles": 202752.0
+      },
+      "input_scatter": {
+        "events": 6144,
+        "bytes": 786432,
+        "service_cycles": 12288.0
+      },
+      "compute": {
+        "events": 6144,
+        "bytes": 0,
+        "service_cycles": 393216.0
+      },
+      "output_scatter_gather": {
+        "events": 128,
+        "bytes": 24576,
+        "service_cycles": 256.0
+      }
+    },
+    "decode/WO": {
+      "matrix_broadcast": {
+        "events": 4096,
+        "bytes": 33554432,
+        "service_cycles": 135168.0
+      },
+      "input_scatter": {
+        "events": 4096,
+        "bytes": 524288,
+        "service_cycles": 8192.0
+      },
+      "compute": {
+        "events": 4096,
+        "bytes": 0,
+        "service_cycles": 262144.0
+      },
+      "output_scatter_gather": {
+        "events": 64,
+        "bytes": 16384,
+        "service_cycles": 128.0
+      }
+    },
+    "decode/Gate/Up": {
+      "matrix_broadcast": {
+        "events": 32768,
+        "bytes": 268435456,
+        "service_cycles": 1081344.0
+      },
+      "input_scatter": {
+        "events": 32768,
+        "bytes": 4194304,
+        "service_cycles": 65536.0
+      },
+      "compute": {
+        "events": 32768,
+        "bytes": 0,
+        "service_cycles": 2097152.0
+      },
+      "output_scatter_gather": {
+        "events": 128,
+        "bytes": 131072,
+        "service_cycles": 640.0
+      }
+    },
+    "decode/Down": {
+      "matrix_broadcast": {
+        "events": 16384,
+        "bytes": 134217728,
+        "service_cycles": 540672.0
+      },
+      "input_scatter": {
+        "events": 16384,
+        "bytes": 2097152,
+        "service_cycles": 32768.0
+      },
+      "compute": {
+        "events": 16384,
+        "bytes": 0,
+        "service_cycles": 1048576.0
+      },
+      "output_scatter_gather": {
+        "events": 64,
+        "bytes": 16384,
+        "service_cycles": 128.0
+      }
+    },
+    "decode/LM Head": {
+      "matrix_broadcast": {
+        "events": 128256,
+        "bytes": 1050673152,
+        "service_cycles": 4232448.0
+      },
+      "input_scatter": {
+        "events": 128256,
+        "bytes": 16416768,
+        "service_cycles": 256512.0
+      },
+      "compute": {
+        "events": 128256,
+        "bytes": 0,
+        "service_cycles": 8208384.0
+      },
+      "output_scatter_gather": {
+        "events": 64,
+        "bytes": 513024,
+        "service_cycles": 2068.0
+      }
+    },
+    "decode/Attention QK": {
+      "matrix_broadcast": {
+        "events": 2176,
+        "bytes": 17825792,
+        "service_cycles": 71808.0
+      },
+      "input_scatter": {
+        "events": 2176,
+        "bytes": 278528,
+        "service_cycles": 4352.0
+      },
+      "compute": {
+        "events": 2176,
+        "bytes": 0,
+        "service_cycles": 139264.0
+      },
+      "output_scatter_gather": {
+        "events": 2176,
+        "bytes": 557056,
+        "service_cycles": 4352.0
+      }
+    },
+    "decode/Attention PV": {
+      "matrix_broadcast": {
+        "events": 2176,
+        "bytes": 17825792,
+        "service_cycles": 71808.0
+      },
+      "input_scatter": {
+        "events": 2176,
+        "bytes": 278528,
+        "service_cycles": 4352.0
+      },
+      "compute": {
+        "events": 2176,
+        "bytes": 0,
+        "service_cycles": 139264.0
+      },
+      "output_scatter_gather": {
+        "events": 2176,
+        "bytes": 557056,
+        "service_cycles": 4352.0
+      }
+    },
+    "decode/Other (SFU / data / control)": {},
+    "decode/TOTAL": {
+      "matrix_broadcast": {
+        "events": 192000,
+        "bytes": 1572864000,
+        "service_cycles": 6336000.0
+      },
+      "input_scatter": {
+        "events": 192000,
+        "bytes": 24576000,
+        "service_cycles": 384000.0
+      },
+      "compute": {
+        "events": 192000,
+        "bytes": 0,
+        "service_cycles": 12288000.0
+      },
+      "output_scatter_gather": {
+        "events": 4800,
+        "bytes": 1815552,
+        "service_cycles": 11924.0
+      }
+    }
+  },
+  "validation": "Every task TU launch count matches descriptor; phase busy/read/write totals match formal evidence"
+}
