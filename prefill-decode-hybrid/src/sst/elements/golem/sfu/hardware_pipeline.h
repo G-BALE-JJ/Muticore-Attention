@@ -40,6 +40,7 @@ struct TensorHardwarePipeline {
     };
     std::vector<Replica> replicas;
     size_t lastReplica = 0;
+    uint64_t lastReservationIssue = 0; // observation only, never used for scheduling
     void configureReplicas(size_t count) {
         if (!count || acceptedTokens) throw std::invalid_argument("invalid live pipeline replication");
         replicas.clear();
@@ -87,6 +88,7 @@ struct TensorHardwarePipeline {
             if (!completionCycle || chosen == replicas.end()) { ++backpressureEvents; return false; }
             const auto bank=size_t(chosen-replicas.begin());
             const auto issue = issueAt(chosen->nextIssue,bank);
+            lastReservationIssue = issue;
             *completionCycle = consume(issue,bank);
             chosen->nextIssue = issue + std::max(initiationInterval,rom ? uint64_t(count) : uint64_t{1});
             chosen->completions.push_back(*completionCycle); ++chosen->accepted;
@@ -105,6 +107,7 @@ struct TensorHardwarePipeline {
             return false;
         }
         const uint64_t issue = issueAt(nextIssueCycle,0);
+        lastReservationIssue = issue;
         *completionCycle = consume(issue,0);
         nextIssueCycle = issue + std::max(initiationInterval,rom ? uint64_t(count) : uint64_t{1});
         completionCycles.push_back(*completionCycle);

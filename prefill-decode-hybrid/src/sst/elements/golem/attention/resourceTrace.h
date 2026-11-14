@@ -6,6 +6,11 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <vector>
+#include <sstream>
+#include <utility>
+#include <algorithm>
+#include <stdexcept>
 
 namespace SST { namespace Golem {
 
@@ -20,12 +25,36 @@ inline bool resourceTraceEnabled() {
     return enabled;
 }
 
+// Output-only filters. Window endpoints are accelerator cycles; the default
+// tick conversion matches the canonical 1-ps / 1-GHz hybrid configuration.
+inline bool resourceTraceLocationSelected(int64_t core,uint64_t submit,uint64_t done) {
+    static const std::vector<int64_t> cores=[] {
+        std::vector<int64_t> out;const char* env=std::getenv("GOLEM_RESOURCE_TRACE_CORES");
+        std::stringstream s(env?env:"");std::string item;
+        while(std::getline(s,item,','))if(!item.empty())out.push_back(std::stoll(item));
+        return out;
+    }();
+    if(!cores.empty()&&std::find(cores.begin(),cores.end(),core)==cores.end())return false;
+    static const uint64_t tpc=[] {const char* s=std::getenv("GOLEM_RESOURCE_TRACE_TICKS_PER_CYCLE");return s?std::stoull(s):1000ull;}();
+    static const std::vector<std::pair<uint64_t,uint64_t>> windows=[] {
+        std::vector<std::pair<uint64_t,uint64_t>> out;const char* env=std::getenv("GOLEM_RESOURCE_TRACE_CYCLE_WINDOWS");
+        std::stringstream s(env?env:"");std::string item;
+        while(std::getline(s,item,',')){auto p=item.find(':');if(p==std::string::npos)throw std::invalid_argument("trace window must be begin:end");
+            auto a=std::stoull(item.substr(0,p)),b=std::stoull(item.substr(p+1));if(b<=a)throw std::invalid_argument("empty trace window");out.emplace_back(a,b);}
+        return out;
+    }();
+    if(windows.empty())return true;
+    for(auto w:windows)if(submit<w.second*tpc&&done>=w.first*tpc)return true;
+    return false;
+}
+
 inline void traceResourceInterval(const char* domain, const char* resource,
         int64_t core, uint64_t request, uint64_t tag, uint64_t generation,
         uint64_t submit, uint64_t start, uint64_t done, uint64_t visible,
         uint64_t bytes, uint64_t depth, uint64_t address = 0,
         int64_t client = -1, int64_t traffic = -1, bool ok = true) {
     if (!resourceTraceEnabled()) return;
+    if (!resourceTraceLocationSelected(core,submit,visible)) return;
     // Optional output filtering retains phase/control records and permits
     // experiment matrices without tens of GiB of per-lane SFU/HBM logs.
     static const std::string domains = []() {

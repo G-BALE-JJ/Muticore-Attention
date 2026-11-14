@@ -18,7 +18,7 @@ def record_provenance(path,libraries,backend):
            ROOT/'experiment/program.py',ROOT/'experiment/metrics.py',path/'program.bin']
     files.extend(sorted((ROOT/'src/sst/elements/golem').rglob('*.h')))
     files.extend(sorted((ROOT/'src/sst/elements/golem').rglob('*.cc')))
-    files.extend([ROOT/'experiment/resident_evidence.py',ROOT/'experiment/dataflow_plan.py',ROOT/'experiment/reference_gemm.py',ROOT/'experiment/reference_gemm.cpp',ROOT/'experiment/architecture.py',ROOT/'experiment/decode_mapping.py',ROOT/'experiment/weight_layout.py',ROOT/'experiment/prefill_mapping.py',ROOT/'experiment/run.py',ROOT/'experiment/build.py',ROOT/'experiment/elements.cpp',
+    files.extend([ROOT/'experiment/resident_evidence.py',ROOT/'experiment/dataflow_plan.py',ROOT/'experiment/reference_gemm.py',ROOT/'experiment/reference_gemm.cpp',ROOT/'experiment/architecture.py',ROOT/'experiment/decode_mapping.py',ROOT/'experiment/weight_layout.py',ROOT/'experiment/prefill_mapping.py',ROOT/'experiment/attention_pipeline.py',ROOT/'experiment/run.py',ROOT/'experiment/build.py',ROOT/'experiment/elements.cpp',
                   ROOT/'test/attention_cluster_8qk_8pv/sfu_fp16_v5_reference.py'])
     for directory in libraries:
         files.extend(directory.glob('lib*.so'))

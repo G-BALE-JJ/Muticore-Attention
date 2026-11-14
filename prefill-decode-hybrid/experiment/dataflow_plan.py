@@ -56,6 +56,21 @@ def rectangles_overlap(v,w,storage):
     return a[0]<b[1] and b[0]<a[1] and a[2]<b[3] and b[2]<a[3]
 
 def plan(program,path):
+    program.config['attention_residency']=os.environ.get('HYBRID_ATTENTION_RESIDENCY')=='1'
+    program.config['attention_softmax_lookahead']=os.environ.get('HYBRID_ATTENTION_SOFTMAX_LOOKAHEAD')=='1'
+    program.config['attention_task_completion']=os.environ.get('HYBRID_ATTENTION_TASK_COMPLETION')=='1'
+    program.config['attention_direct_score']=os.environ.get('HYBRID_ATTENTION_DIRECT_SCORE')=='1'
+    program.config['attention_packed_local']=os.environ.get('HYBRID_ATTENTION_PACKED_LOCAL')=='1'
+    kv_cache=os.environ.get('HYBRID_ATTENTION_KV_CACHE')=='1'
+    program.config['attention_kv_cache']=kv_cache
+    program.config['attention_q_reuse']=kv_cache and os.environ.get('HYBRID_ATTENTION_Q_REUSE')=='1'
+    program.config['attention_kv_prefetch']=kv_cache and os.environ.get('HYBRID_ATTENTION_KV_PREFETCH')=='1'
+    regions=((0xb0000,0x110000),(0x120000,0x160000)) if kv_cache else REGIONS
+    deep=os.environ.get('HYBRID_ATTENTION_DEEP')=='1'
+    program.config['attention_deep']=deep
+    concurrent=deep or os.environ.get('HYBRID_ATTENTION_CONCURRENT')=='1'
+    program.config['attention_concurrent']=concurrent
+    ffn_pipeline=os.environ.get('GOLEM_FFN_PRODUCER_PIPELINE')=='1'
     tasks=program.tasks;views=[memory_views(t) for t in tasks]
     checks=sorted(program.checks,key=lambda x:x[1].address)
     bases=[t.address for _,t in checks]
@@ -65,18 +80,24 @@ def plan(program,path):
         return not exact or rectangles_overlap(v,old,checks[key][1])
     # Coarse row intervals, with exact output/input rectangle bounding boxes.
     # Dependencies are conservative; only actual producers create RAW edges.
-    writers=defaultdict(list);readers=defaultdict(list);last_worker={};dependencies=[]
-    consumer_workers=defaultdict(set);last_use={};producer_by_task={}
+    writers=defaultdict(list);readers=defaultdict(list);dependencies=[]
+    consumer_workers=defaultdict(set);consumers=defaultdict(set);last_use={};producer_by_task={}
+    lane_last={}
     for i,(t,(rr,ww)) in enumerate(zip(tasks,views)):
         deps=set()
         if t[3]==7:dependencies.append([]);continue
-        if t[1] in last_worker:deps.add(last_worker[t[1]])
-        last_worker[t[1]]=i
+        # Only Prefill QK and online Softmax may overlap. Other operations
+        # drain both lanes. Softmax order preserves online job state updates.
+        eligible=concurrent and t[2]==0 and (t[3]==4 or (t[3]==1 and (t[16]==1 or (deep and t[16]==2) or (ffn_pipeline and t[16]==0))) or (deep and t[3]==2))
+        lanes=('sfu',) if eligible and t[3] in (2,4) else ('te',) if eligible else ('te','sfu')
+        for lane in lanes:
+            if (t[1],lane) in lane_last:deps.add(lane_last[t[1],lane])
+            lane_last[t[1],lane]=i
         for v in rr:
             lo,hi=extent(v);key=tensor(v)
             for a,b,j,old in writers[key]:
                 if lo<b and a<hi and overlap(v,old,key):
-                    deps.add(j);consumer_workers[j].add(t[1]);last_use[j]=i
+                    deps.add(j);consumer_workers[j].add(t[1]);consumers[j].add(i);last_use[j]=i
             readers[key].append((lo,hi,i,v))
         for v in ww:
             lo,hi=extent(v);key=tensor(v)
@@ -85,10 +106,24 @@ def plan(program,path):
             writers[key].append((lo,hi,i,v))
             producer_by_task[i]=v
         dependencies.append(sorted(deps-{i}))
+    if concurrent:
+        # Keep a QK score slot until the next full-lane operation, permitting
+        # the following QK to use a distinct existing slot while SFU reads it.
+        for i,t in enumerate(tasks):
+            if t[2]==0 and t[3]==1 and t[16]==1 and i in last_use:
+                barrier=next((j for j in range(i+1,len(tasks)) if tasks[j][1]==t[1]
+                              and not (tasks[j][3]==4 or (tasks[j][3]==1 and tasks[j][16]==1))),None)
+                if barrier is not None:last_use[i]=max(last_use[i],barrier)
+    def output_consumers(i,v):
+        lo,hi=extent(v);key=tensor(v)
+        return {j for j in consumers[i] if any(lo<extent(r)[1] and extent(r)[0]<hi
+                and tensor(r)==key and overlap(r,v,key) for r in views[j][0])}
     # Allocate pinned producer outputs only when every future reader is on
     # that same worker. Slots cannot be reused before the final consumer task
     # has retired (per-worker task order is an explicit dependency above).
-    free={w:list(REGIONS) for w in range(program.workers)};live=defaultdict(list);resident={}
+    rotate_ffn=ffn_pipeline and os.environ.get('GOLEM_FFN_ROTATE_RESIDENT')=='1'
+    resident_cursor={}
+    free={w:list(regions) for w in range(program.workers)};live=defaultdict(list);resident={}
     def release(w,i):
         keep=[]
         for end,a,b in live[w]:
@@ -102,20 +137,50 @@ def plan(program,path):
     for i,t in enumerate(tasks):
         w=t[1];release(w,i)
         rr,ww=views[i]
-        if len(ww)!=1 or t[3] in (5,6,8) or consumer_workers[i]!={w}:continue
-        v=ww[0];a,r,c,rs,cs,e=v
-        # Producer outputs are packed when stored locally. Admission does not
-        # allow arbitrary address aliasing or cross-worker zero-cost sharing.
-        if cs!=e:continue
-        # KV is shared persistent HBM state, never an elided private output.
-        if any(lo<rec[key]+rec['capacity']*rec['dim']*2 and rec[key]<hi
-               for rec in program.cache_records for key in ('k_address','v_address')
-               for lo,hi in [extent(v)]):continue
-        size=(r*c*e+63)//64*64
-        for j,(lo,hi) in enumerate(free[w]):
-            if hi-lo>=size:
-                resident[i]=(lo,last_use[i],v)
-                free[w][j]=(lo+size,hi);live[w].append((last_use[i],lo,lo+size));break
+        multi=os.environ.get('HYBRID_ATTENTION_RESIDENCY')=='1' and t[3]==4
+        if (len(ww)!=1 and not multi) or t[3] in (5,6,8) or consumer_workers[i]!={w}:continue
+        for output_index,v in enumerate(ww):
+            a,r,c,rs,cs,e=v
+            # Producer outputs are packed when stored locally. Admission does not
+            # allow arbitrary address aliasing or cross-worker zero-cost sharing.
+            if cs!=e:continue
+            # KV is shared persistent HBM state, never an elided private output.
+            if any(lo<rec[key]+rec['capacity']*rec['dim']*2 and rec[key]<hi
+                   for rec in program.cache_records for key in ('k_address','v_address')
+                   for lo,hi in [extent(v)]):continue
+            size=(r*c*e+63)//64*64
+            users=output_consumers(i,v)
+            if not users:continue
+            end=max(users)
+            if concurrent and t[2]==0 and t[3]==1 and t[16]==1:end=max(end,last_use[i])
+            rotating=rotate_ffn and t[2]==0 and t[3]==1 and t[16]==0 and t[7]==64 and t[9]==2048 and t[14]==16384 and t[8]==512
+            choices=[(j,lo,hi) for j,(lo,hi) in enumerate(free[w]) if hi-lo>=size]
+            if rotating:
+                cursor=resident_cursor.get(w,regions[0][0])
+                ahead=[(j,max(lo,cursor),hi) for j,lo,hi in choices if hi-max(lo,cursor)>=size]
+                choices=sorted(ahead,key=lambda x:x[1]) if ahead else choices
+            for j,lo,hi in choices:
+                resident[(i,output_index)]=(lo,end,v)
+                original_lo=free[w][j][0]
+                fragments=[(original_lo,lo)] if original_lo<lo else []
+                free[w][j:j+1]=fragments+[(lo+size,hi)]
+                live[w].append((end,lo,lo+size))
+                if rotating:resident_cursor[w]=lo+size
+                break
+    if concurrent:
+        # Task indices are topological labels, not completion order across
+        # TE/SFU lanes. The release fence must follow every reader, including
+        # PV when a later-index scale operation can otherwise finish first.
+        # P and scale have separate reader sets, so their lifetimes do not
+        # force the independent SFU scale computation to wait for PV.
+        for (producer,_),(_,end,v) in resident.items():
+            dependencies[end]=sorted(set(dependencies[end])|(output_consumers(producer,v)-{end}))
+        allocations=sorted((i,local,local+v[1]*v[2]*v[5],last,tasks[i][1])
+                           for (i,_),(local,last,v) in resident.items())
+        for j,(i,a,b,last,w) in enumerate(allocations):
+            for old,c,d,end,ww in allocations[:j]:
+                if old<i and ww==w and a<d and c<b:
+                    dependencies[i]=sorted(set(dependencies[i])|{end})
     if os.environ.get('HYBRID_DISABLE_RESIDENCY')=='1':resident={}
     with (path/'schedule.bin').open('wb') as f:
         f.write(struct.pack('<Q',len(tasks)))
@@ -124,13 +189,14 @@ def plan(program,path):
             if deps:f.write(struct.pack('<'+'Q'*len(deps),*deps))
     with (path/'residency.bin').open('wb') as f:
         f.write(struct.pack('<Q',len(resident)))
-        for i,(local,last,v) in resident.items():f.write(struct.pack('<9Q',i,local,last,*v))
+        for (i,_),(local,last,v) in resident.items():f.write(struct.pack('<9Q',i,local,last,*v))
     return dict(dependency_edges=sum(map(len,dependencies)),resident_outputs=len(resident),
                 dependency_precision='aligned byte rectangles with conservative strided fallback' if exact else 'conservative extent bounding boxes',
-                reserved_ltcm_regions=REGIONS,reserved_bytes=sum(b-a for a,b in REGIONS),
+                reserved_ltcm_regions=regions,reserved_bytes=sum(b-a for a,b in regions),
+                attention_kv_cache_region=(0x160000,0x180000) if kv_cache else None,
                 residency='Pinned single-worker producer-consumer intervals; no HBM write/read for admitted outputs',
                 scheduling='Task dependency DAG with per-worker order, global barrier only for phase switch',
-                resident_tasks=list(resident))
+                resident_tasks=sorted({i for i,_ in resident}))
 
 def fuse_add_norm(program):
     """One SFU Add then RMSNorm descriptor, preserving rounded Add output."""

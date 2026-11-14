@@ -9,6 +9,26 @@ from program import Program
 from dataflow_plan import REGIONS,memory_views,rectangles_overlap
 
 class DataflowTests(unittest.TestCase):
+    def test_softmax_outputs_reside_in_distinct_live_slots(self):
+        import os
+        from unittest.mock import patch
+        p=Program(prompt=65,decode=1,layers=1,heads=4,kv_heads=2,
+                  dim=8,intermediate=32,vocab=64,optimized_dataflow=True).build()
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {'HYBRID_ATTENTION_RESIDENCY':'1'}):
+            path=Path(tmp);p.save(path)
+            data=(path/'residency.bin').read_bytes()
+            n=struct.unpack_from('<Q',data)[0];slots={}
+            for j in range(n):
+                rec=struct.unpack_from('<9Q',data,8+72*j)
+                slots.setdefault(rec[0],[]).append(rec)
+            multi=[records for task,records in slots.items() if p.tasks[task][3]==4]
+            self.assertTrue(multi)
+            for records in multi:
+                self.assertEqual(len(records),2)
+                a,b=records
+                self.assertNotEqual(a[3],b[3])
+                self.assertFalse(a[1]<b[1]+b[4]*b[5]*b[8] and b[1]<a[1]+a[4]*a[5]*a[8])
+
     def test_disjoint_columns_do_not_create_false_dependencies(self):
         from dataflow_plan import plan
         import numpy as np

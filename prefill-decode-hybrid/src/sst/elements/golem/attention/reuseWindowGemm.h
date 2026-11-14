@@ -74,6 +74,10 @@ public:
         std::printf("[GEMM_A_PIPELINE] core=%u epoch=%u stage=%u operator=%s enabled=%u entries=2 high_water=%llu ready_hits=%llu live_at_finish=%u\n",
             core,epoch,stage,name,inputPrefetch_?1u:0u,(unsigned long long)inputHighWater_,
             (unsigned long long)inputHits_,inputLive);
+        std::printf("[GEMM_A_PINNED_WINDOW] core=%u epoch=%u stage=%u operator=%s enabled=%u pinned_bytes=%llu reuse_windows=%llu saved_input_bytes=%llu capacity_added=0\n",
+            core,epoch,stage,name,pinFirstA_?1u:0u,
+            (unsigned long long)(pinFirstA_?aWindowBytes_:0),
+            (unsigned long long)pinnedAReuses_,(unsigned long long)(pinnedAReuses_*aWindowBytes_));
         std::printf("[GEMM_WINDOW_FLOW] core=%u epoch=%u stage=%u operator=%s groups=%u early_a=%u output_overlap=%u gm_lookahead=%u a_first=%u demand_order=%u b_head_bypass_admissions=%llu b_head_bypass_cycles=%llu b_gm_deferred=%llu active_cycles=%llu wait_b_dma=%llu wait_b_gm=%llu wait_a=%llu wait_array=%llu wait_output=%llu output_pending=%llu output_compute_overlap=%llu phase_load=%llu phase_restore=%llu phase_acquire=%llu phase_matrix=%llu phase_scatter=%llu phase_launch=%llu phase_drain=%llu phase_output=%llu phase_finish=%llu\n",
             core,epoch,stage,name,groups_,earlyA_?1:0,detachOutput_?1:0,gmLookahead_,aFirst_?1:0,
             demandOrder_?1u:0u,(unsigned long long)headBypassAdmissions_,(unsigned long long)headBypassCycles_,
@@ -91,7 +95,8 @@ public:
                Output output,std::function<void(bool)> done,Initial initial={},
                std::function<uint64_t(uint32_t)> inputAddress={},bool independentOutput=false,Fetch fetch={},
                Acquire acquire={},Release release={},uint32_t gmLookaheadOverride=0,bool demandOrder=false,
-               InputReady inputReady={},bool boundaryLease=false,Admission admission={},Semantics semantics=Semantics::Projection) {
+               InputReady inputReady={},bool boundaryLease=false,Admission admission={},Semantics semantics=Semantics::Projection,uint32_t finalBytes=2) {
+        if(finalBytes!=2&&finalBytes!=4)throw std::invalid_argument("GEMM final width");finalBytes_=finalBytes;
         semantics_=semantics;
         rows_=rows;kTiles_=kTiles;tiles_=std::move(tiles);aBase_=aScratch;bBase_=bScratch;cBase_=cScratch;
         input_=std::move(input);weight_=std::move(weight);output_=std::move(output);
@@ -111,6 +116,15 @@ public:
         // scratch for the entire task. Reuse it across N windows only when K
         // fits in that window; no snapshot, capacity or operand bank is added.
         retainA_=!inputAddress_ && kTiles_<=kWindow_ && option("GOLEM_REUSE_WINDOW_RETAIN_A",0,0,1);
+        aWindowBytes_=uint64_t(std::min(kWindow_,kTiles_))*rows_*128;
+        // Keep the first K window in the original A region. Other K windows
+        // stream through the otherwise unused gap before B. Both allocations
+        // use existing LTCM and must fit without touching B/C or residency.
+        pinFirstA_=semantics_==Semantics::Projection && !inputAddress_ &&
+            kTiles_>kWindow_ && tiles_.size()>4 && bBase_>=aBase_ &&
+            aWindowBytes_<=(bBase_-aBase_)/2 &&
+            option("GOLEM_REUSE_WINDOW_PIN_FIRST_A_WINDOW",0,0,1);
+        firstAReady_=false;pinnedAReuses_=0;
         aWindowLoaded_=false;
         inputSlots_={};inputHighWater_=inputHits_=0;
         gmDeferred_=0;
@@ -125,7 +139,7 @@ public:
         // may share the parent's writer state, so those remain synchronized.
         detachOutput_=independentOutput && !initial_ && option("GOLEM_REUSE_WINDOW_OUTPUT_OVERLAP",0,0,1);
         arrays_.resize(rows);for(uint32_t i=0;i<rows;++i)arrays_[i]=i;
-        const uint64_t aBytes=uint64_t(std::min(kWindow_,kTiles_))*rows_*128;
+        const uint64_t aBytes=aWindowBytes_*(pinFirstA_?2:1);
         const uint64_t bBytes=slotCount_*8192,cBytes=uint64_t(std::min<size_t>(4,tiles_.size()))*rows_*256;
         auto fits=[this](uint64_t addr,uint64_t bytes){return addr>=gm_->getBaseAddr() &&
             addr-gm_->getBaseAddr()<=gm_->getSize()-64 && bytes<=gm_->getSize()-64-(addr-gm_->getBaseAddr());};
@@ -237,7 +251,9 @@ private:
         ++windows_;nCount_=std::min<uint32_t>(4,tiles_.size()-nBase_);kCount_=std::min(kWindow_,kTiles_-kBase_);
         n_=k_=loadedA_=0;preparedSeq_=~uint32_t(0);
         if(!bridgeWeights_ || !nBase_){nextPrefetch_=0;for(auto& slot:slots_)slot=WeightSlot{};}
-        fillPrefetch();schedule((inputAddress_ || (retainA_ && aWindowLoaded_))?
+        const bool pinnedReady=pinFirstA_ && kBase_==0 && firstAReady_;
+        if(pinnedReady)++pinnedAReuses_;
+        fillPrefetch();schedule((inputAddress_ || (retainA_ && aWindowLoaded_) || pinnedReady)?
             std::function<void()>([this]{restoreC();}):std::function<void()>([this]{loadA();}));
     }
     void fillPrefetch(){
@@ -262,8 +278,10 @@ private:
     }
     void loadA(){phase_=0;pending_=true;input_(kBase_+loadedA_,[this](bool ok,const Values& a){pending_=false;
         if(!ok || a.size()!=rows_*64){finish(false);return;}
-        write(aBase_+uint64_t(loadedA_)*rows_*128,pack(a,2),[this]{
-            if(++loadedA_<kCount_)schedule([this]{loadA();});else{aWindowLoaded_=true;schedule([this]{restoreC();});}});});
+        write(aStorageBase()+uint64_t(loadedA_)*rows_*128,pack(a,2),[this]{
+            if(++loadedA_<kCount_)schedule([this]{loadA();});else{
+                aWindowLoaded_=true;if(pinFirstA_ && kBase_==0)firstAReady_=true;
+                schedule([this]{restoreC();});}});});
     }
     bool acquireArrays(){
         // Do not reserve the physical C context while the producer's GM
@@ -329,14 +347,14 @@ private:
                 if(s.valid){if(s.seq!=next){finish(false);return;}continue;}
                 s=InputSlot{};s.valid=true;s.seq=next;
                 const uint32_t k=next%kCount_;
-                s.address=inputAddress_?inputAddress_(kBase_+k):aBase_+uint64_t(k)*rows_*128;
+                s.address=inputAddress_?inputAddress_(kBase_+k):aStorageBase()+uint64_t(k)*rows_*128;
                 s.bytes.resize(rows_*128);
             }
             uint64_t live=0;for(const auto& s:inputSlots_)if(s.valid)++live;
             inputHighWater_=std::max(inputHighWater_,live);return;
         }
         inputOffset_=0;inputPending_=inputReady_=false;inputReading_=true;inputBytes_.assign(rows_*128,0);
-        inputReadAddress_=inputAddress_?inputAddress_(kBase_+k_):aBase_+uint64_t(k_)*rows_*128;
+        inputReadAddress_=inputAddress_?inputAddress_(kBase_+k_):aStorageBase()+uint64_t(k_)*rows_*128;
     }
     void pumpInput(){
         if(inputPrefetch_){
@@ -427,7 +445,7 @@ private:
         if(remaining_[0] || remaining_[1]){++waitArray_;schedule([this]{drain();});return;}
         if(outputWaiting_){++waitOutput_;schedule([this]{drain();});return;}
         pending_=true;
-        const uint32_t bytes=(kBase_+kCount_<kTiles_ || semantics_!=Semantics::Projection)?4:2;
+        const uint32_t bytes=(kBase_+kCount_<kTiles_ || semantics_!=Semantics::Projection)?4:finalBytes_;
         if(!te_->readGemmOutputGroupClassAsync(arrays_,bytes,AttentionClusterTrafficClass::ProjectionOutput,++tag_,cycle_,
             [this](bool ok,uint64_t,const Values& v){pending_=false;if(!ok || v.size()!=rows_*64){finish(false);return;}++drains_;
                 // C is now in the acknowledged read snapshot; no array state
@@ -447,7 +465,10 @@ private:
         schedule([this]{beginWindow();});
     }
     void waitFinish(){phase_=8;if(outputWaiting_){++waitOutput_;schedule([this]{waitFinish();});return;}finish(true);}
-    Semantics semantics_=Semantics::Projection;
+    uint32_t finalBytes_=2;Semantics semantics_=Semantics::Projection;
+    uint64_t aStorageBase()const{return aBase_+(pinFirstA_ && kBase_!=0?aWindowBytes_:0);}
+    bool pinFirstA_=false,firstAReady_=false;
+    uint64_t aWindowBytes_=0,pinnedAReuses_=0;
     GlobalMemoryAPI* gm_;TileEngineAPI* te_;
     bool active_=false,pending_=false,outputWaiting_=false;
     bool earlyA_=false,lateLease_=false,detachOutput_=false,outputAdvanced_=false,aFirst_=false;

@@ -15,12 +15,12 @@ public:
  uint32_t owner(uint32_t w)const{check(w);return w/4;}
  Mode mode(uint32_t w)const{return mode_.at(owner(w));}
  uint64_t generation()const{return generation_;}
- bool drained()const{for(bool b:busy_)if(b)return false;return true;}
- void begin(uint32_t w,Mode requested,uint64_t generation){check(w);
-  if(mode(w)!=requested || generation!=generation_ || busy_[w])throw std::logic_error("worker mode/generation/admission mismatch");busy_[w]=true;
+ bool drained()const{for(uint32_t b:busy_)if(b)return false;return true;}
+ void begin(uint32_t w,Mode requested,uint64_t generation,bool overlap=false){check(w);
+  if(mode(w)!=requested || generation!=generation_ || (busy_[w]&&!overlap))throw std::logic_error("worker mode/generation/admission mismatch");++busy_[w];
  }
  void complete(uint32_t w,uint64_t generation){check(w);
-  if(!busy_[w] || generation!=generation_)throw std::logic_error("stale/duplicate completion");busy_[w]=false;
+  if(!busy_[w] || generation!=generation_)throw std::logic_error("stale/duplicate completion");--busy_[w];
  }
  // A manager may select a mode for its four workers. First version uses a
  // conservative global barrier even for an individual manager update.
@@ -39,7 +39,7 @@ public:
  }
 private:
  void check(uint32_t w)const{if(w>=busy_.size())throw std::out_of_range("worker");}
- std::vector<Mode> mode_;std::vector<bool>busy_;uint64_t generation_=0;
+ std::vector<Mode> mode_;std::vector<uint32_t>busy_;uint64_t generation_=0;
 };
 struct KVLayout {
  uint64_t kBase,vBase;uint32_t layers,heads,capacity,dim;

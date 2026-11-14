@@ -14,6 +14,7 @@
 #include <sst/elements/golem/sfu/sfu.h>
 #include <sst/elements/golem/attention/resourceTrace.h>
 #include <sst/elements/golem/fp16.h>
+#include <sst/elements/golem/attention/expPredication.h>
 
 namespace SST {
 namespace Golem {
@@ -2861,6 +2862,11 @@ AttentionClusterAdmission SFU::attentionTileAdmission(
          tileBytes > rowEngineScratchpadBytes_)) {
         return AttentionClusterAdmission::Invalid;
     }
+    if(request.localPackedPAddr && (request.directScoreMode || request.directPMode ||
+       request.localPackedPAddr<globalMem_->getBaseAddr() ||
+       request.localPackedPAddr+tileBytes/2<request.localPackedPAddr ||
+       request.localPackedPAddr+tileBytes/2>globalMem_->getBaseAddr()+globalMem_->getSize()))
+        return AttentionClusterAdmission::Invalid;
     if (request.directScoreMode) {
         if (!attentionScoreTiles_.reserved(request.scoreSlot, request.scoreTag)) {
             return AttentionClusterAdmission::Invalid;
@@ -2930,6 +2936,7 @@ bool SFU::issueAttentionTile(const AttentionTileRequest& request,
     const double scale = arithmetic_.rsqrt(static_cast<double>(request.headDim));
     worker.dispatch.value = request.causal ? -scale : scale;
     worker.scratchAddr = request.localScoreAddr;
+    worker.localPackedPAddr = request.localPackedPAddr;
     worker.nextRow = request.globalRowBegin;
     worker.rowsCompleted = 0;
     worker.localTileMode = true;
@@ -2952,6 +2959,16 @@ bool SFU::issueAttentionTile(const AttentionTileRequest& request,
         const size_t tileElements = static_cast<size_t>(request.rows) * request.cols;
         worker.tileScoreValues.resize(tileElements);
         worker.tilePValues.assign(tileElements, 0.0f);
+    }
+    const char* bandEnv=std::getenv("GOLEM_ATTENTION_BAND_STREAM");
+    worker.bandStream=worker.tileStreamActive && request.rows<=rowEngineContexts_ && globalMem_->localMaxRequestBytes()%(request.cols*sizeof(float))==0 && bandEnv && std::strcmp(bandEnv,"0")!=0;
+    const char* outputEnv=std::getenv("GOLEM_ATTENTION_OUTPUT_BAND_ROWS");
+    const size_t outputBand=outputEnv?std::stoul(outputEnv):0;
+    worker.overlapOutput=outputBand && request.rows<=rowEngineContexts_ && worker.tileStreamActive && worker.localPackedPAddr &&
+        outputBand*request.cols*2<=globalMem_->localMaxRequestBytes();
+    if(worker.overlapOutput) {
+        worker.outputDrain.configure(request.rows,outputBand);
+        worker.attentionResult.observedPackedP.resize(size_t(request.rows)*request.cols*2);
     }
     worker.attentionResult.rows = request.rows;
     worker.localTileCallback = std::move(callback);
@@ -3062,6 +3079,15 @@ void SFU::issueAttentionTileStreamRead(const TensorWorkerKey& key)
             std::memcpy(reinterpret_cast<uint8_t*>(callbackWorker.tileScoreValues.data()) + offset,
                         raw.data(), chunkBytes);
             callbackWorker.tileStreamOffsetBytes += chunkBytes;
+            if(callbackWorker.bandStream) {
+                // Existing tile payload buffer, no additional FIFO. Publish only
+                // whole rows whose real LTCM reads have ACKed.
+                const size_t rowBytes=callbackWorker.dispatch.expectedCols*sizeof(float);
+                const uint32_t first=offset/rowBytes;
+                const uint32_t end=callbackWorker.tileStreamOffsetBytes/rowBytes;
+                for(uint32_t row=first;row<end && row<callbackWorker.contexts.size();++row)
+                    issueTensorInputDma(key,row);
+            }
             if (callbackWorker.tileStreamOffsetBytes < tileBytes) {
                 issueAttentionTileStreamRead(key);
                 return;
@@ -3115,7 +3141,7 @@ void SFU::issueAttentionTileStreamWrite(const TensorWorkerKey& key)
         return;
     }
     TensorWorkerState& worker = workerIt->second;
-    const size_t tileBytes = worker.tilePValues.size() * sizeof(float);
+    const size_t tileBytes = worker.tilePValues.size() * (worker.localPackedPAddr ? 2 : sizeof(float));
     if (tileBytes == 0) {
         finishTensorWorker(key, false);
         return;
@@ -3123,14 +3149,19 @@ void SFU::issueAttentionTileStreamWrite(const TensorWorkerKey& key)
     const size_t offset = worker.tileStreamOffsetBytes;
     const size_t chunkBytes = std::min(tileBytes - offset, globalMem_->localMaxRequestBytes());
     std::vector<uint8_t> raw(chunkBytes);
-    std::memcpy(raw.data(), reinterpret_cast<const uint8_t*>(worker.tilePValues.data()) + offset, chunkBytes);
+    if (worker.localPackedPAddr) {
+        for(size_t j=0;j<chunkBytes/2;++j) {
+            const uint16_t bits=golem_float_to_fp16(worker.tilePValues[offset/2+j]);
+            std::memcpy(raw.data()+j*2,&bits,2);
+        }
+    } else std::memcpy(raw.data(), reinterpret_cast<const uint8_t*>(worker.tilePValues.data()) + offset, chunkBytes);
     worker.pendingTileStreamTag = nextTensorLocalTag_++;
     const uint64_t localTag = worker.pendingTileStreamTag;
     if (offset == 0) worker.tileStreamReadyCycle = rowEngineCurrentCycle() +
         tileStreamBaseLatencyCycles_ + ceilDiv(tileBytes, tileStreamBytesPerCycle_);
     const bool accepted = globalMem_->localWriteAsync(
-        worker.scratchAddr + offset, raw, LocalMemoryClient::SFU, localTag,
-        [this, key, tileBytes, offset, chunkBytes](bool ok, uint64_t tag) {
+        (worker.localPackedPAddr ? worker.localPackedPAddr : worker.scratchAddr) + offset, raw, LocalMemoryClient::SFU, localTag,
+        [this, key, tileBytes, offset, chunkBytes, raw](bool ok, uint64_t tag) {
             auto it = tensorWorkerOps_.find(key);
             if (it == tensorWorkerOps_.end()) return;
             TensorWorkerState& callbackWorker = it->second;
@@ -3138,6 +3169,12 @@ void SFU::issueAttentionTileStreamWrite(const TensorWorkerKey& key)
                 callbackWorker.tileStreamOffsetBytes != offset) {
                 finishTensorWorker(key, false);
                 return;
+            }
+            if(callbackWorker.localPackedPAddr) {
+                // Observation is published only after the physical write ACK.
+                auto& observed=callbackWorker.attentionResult.observedPackedP;
+                if(offset==0)observed.resize(tileBytes);
+                std::copy(raw.begin(),raw.end(),observed.begin()+offset);
             }
             callbackWorker.tileStreamOffsetBytes += chunkBytes;
             if (callbackWorker.tileStreamOffsetBytes < tileBytes) {
@@ -3159,6 +3196,43 @@ void SFU::issueAttentionTileStreamWrite(const TensorWorkerKey& key)
         rowEngineCurrentCycle() + 1);
 }
 
+void SFU::pumpAttentionPackedOutput(const TensorWorkerKey& key)
+{
+    auto it=tensorWorkerOps_.find(key);
+    if(it==tensorWorkerOps_.end())return;
+    auto& w=it->second;
+    if(!w.overlapOutput || w.outputRetryScheduled)return;
+    size_t first=0,count=0;
+    if(!w.outputDrain.reserve(first,count)) {
+        if(w.outputDrain.done() && w.rowsCompleted==w.dispatch.expectedRows)finishTensorWorker(key,true);
+        return;
+    }
+    const size_t offset=first*w.dispatch.expectedCols*2,bytes=count*w.dispatch.expectedCols*2;
+    std::vector<uint8_t> raw(bytes);
+    for(size_t j=0;j<bytes/2;++j) {
+        const uint16_t bits=golem_float_to_fp16(w.tilePValues[offset/2+j]);
+        std::memcpy(raw.data()+j*2,&bits,2);
+    }
+    const uint64_t tag=w.pendingOutputTag=nextTensorLocalTag_++;
+    const uint64_t submit=getCurrentSimCycle();
+    const bool accepted=globalMem_->localWriteAsync(w.localPackedPAddr+offset,raw,
+        LocalMemoryClient::SFU,tag,[this,key,first,count,offset,raw,tag,submit](bool ok,uint64_t returned) {
+            auto found=tensorWorkerOps_.find(key);if(found==tensorWorkerOps_.end())return;
+            auto& state=found->second;
+            if(!ok || returned!=tag || state.pendingOutputTag!=tag){finishTensorWorker(key,false);return;}
+            state.outputDrain.complete(first,count);
+            std::copy(raw.begin(),raw.end(),state.attentionResult.observedPackedP.begin()+offset);
+            tensorNormalizeLocalWriteBytes_+=raw.size();
+            traceResourceInterval("attention_output","band_write",coreId_,tag,state.attentionJobId,
+                state.generation,submit,submit,getCurrentSimCycle(),getCurrentSimCycle(),raw.size(),0,state.localPackedPAddr+offset);
+            pumpAttentionPackedOutput(key);
+        });
+    if(accepted){++tensorTileStreamWriteRequests_;return;}
+    w.outputDrain.cancel();w.outputRetryScheduled=true;++tensorLocalRetryEvents_;
+    rowEngineSelfLink_->send(1,new TensorRowEngineEvent(std::get<1>(key),std::get<2>(key),0,
+        TensorRowEngineStage::Max,TensorRowEngineEventKind::PackedOutputRetry,tag,w.generation));
+}
+
 void SFU::issueTensorInputDma(const TensorWorkerKey& key, uint32_t contextIndex)
 {
     auto workerIt = tensorWorkerOps_.find(key);
@@ -3175,6 +3249,7 @@ void SFU::issueTensorInputDma(const TensorWorkerKey& key, uint32_t contextIndex)
 
     context.busy = true;
     context.row = worker.nextRow++;
+    traceAttentionMark(key,contextIndex,"row_begin");
     context.laneValues.clear();
     context.laneValues.reserve(rowEngineVectorLanes_);
     const uint64_t rowBytes = static_cast<uint64_t>(worker.dispatch.expectedCols) * sizeof(float);
@@ -3231,6 +3306,7 @@ void SFU::beginTensorRowStage(const TensorWorkerKey& key,
     TensorWorkerState::Context& context = workerIt->second.contexts[contextIndex];
     context.stage = stage;
     context.chunkBegin = 0;
+    traceAttentionMark(key,contextIndex,"stage_begin");
     context.laneValues.clear();
     if (stage == TensorRowEngineStage::Max) {
         context.rowMax = -std::numeric_limits<float>::infinity();
@@ -3362,6 +3438,7 @@ void SFU::issueTensorLocalRead(const TensorWorkerKey& key, uint32_t contextIndex
         if(!accepted){attentionScoreTiles_.finishRead(slot,tag);scheduleTensorLocalRetry(key,contextIndex,TensorRowEngineEventKind::LocalReadRetry);}
         return;
     }
+    traceAttentionMark(key,contextIndex,"local_read_submit");
     const bool accepted = globalMem_->localReadAsync(
         context.scratchAddr + static_cast<uint64_t>(context.chunkBegin) * sizeof(float),
         chunkBytes,
@@ -3390,6 +3467,7 @@ void SFU::issueTensorLocalRead(const TensorWorkerKey& key, uint32_t contextIndex
             } else {
                 tensorNormalizeLocalReadBytes_ += chunkBytes;
             }
+            traceAttentionMark(key,contextIndex,"local_read_done");
             scheduleTensorRowStage(key, contextIndex, callbackContext.stage);
         });
     if (!accepted) {
@@ -3448,6 +3526,7 @@ void SFU::issueTensorLocalWrite(const TensorWorkerKey& key, uint32_t contextInde
         if(!accepted){attentionPTiles_.finishWrite(slot,tag,begin,count,false);scheduleTensorLocalRetry(key,contextIndex,TensorRowEngineEventKind::LocalWriteRetry);}
         return;
     }
+    traceAttentionMark(key,contextIndex,"local_write_submit");
     const bool accepted = globalMem_->localWriteAsync(
         context.scratchAddr + static_cast<uint64_t>(context.chunkBegin) * sizeof(float),
         raw,
@@ -3470,6 +3549,7 @@ void SFU::issueTensorLocalWrite(const TensorWorkerKey& key, uint32_t contextInde
             } else {
                 tensorNormalizeLocalWriteBytes_ += chunkBytes;
             }
+            traceAttentionMark(key,contextIndex,"local_write_done");
             advanceTensorRowChunk(key, contextIndex);
         });
     if (!accepted) {
@@ -3504,6 +3584,7 @@ void SFU::scheduleTensorRowStage(const TensorWorkerKey& key,
     if (inputConversionEnabled_ && stage == TensorRowEngineStage::Max && !context.inputConverted) {
         if (context.conversionPending) return;
         context.conversionPending = true;
+        traceAttentionMark(key,contextIndex,"convert_submit");
         const uint64_t tag=context.pendingLocalTag;
         auto valid=[this,key,contextIndex,tag]() {
             auto it=tensorWorkerOps_.find(key);
@@ -3518,6 +3599,7 @@ void SFU::scheduleTensorRowStage(const TensorWorkerKey& key,
                 for(size_t i=begin;i<begin+count;++i) values[i]=TEInputConversionAPI::round(values[i]);
             },[this,key,contextIndex]() {
                 auto& c=tensorWorkerOps_.at(key).contexts[contextIndex];
+                traceAttentionMark(key,contextIndex,"convert_done");
                 c.conversionPending=false;c.inputConverted=true;
                 scheduleTensorRowStage(key,contextIndex,c.stage);
             });
@@ -3556,6 +3638,26 @@ TensorHardwarePipeline* SFU::tensorHardwarePipeline(
     if (stage == TensorRowEngineStage::ExpSum) return &expPipeline_;
     if (stage == TensorRowEngineStage::Normalize) return &normalizePipeline_;
     return nullptr;
+}
+
+void SFU::traceAttentionMath(const TensorWorkerKey& key,uint32_t index,
+    const char* channel,const char* op,uint64_t attempt,uint64_t specialBegin,
+    uint64_t inputDone,uint64_t issue,uint64_t computeDone,uint64_t visible,size_t elements)
+{
+    static const bool enabled=[] {const char* s=std::getenv("GOLEM_ATTENTION_MATH_TRACE");return s&&std::strcmp(s,"0")!=0;}();
+    if(!enabled||!resourceTraceEnabled())return;
+    auto it=tensorWorkerOps_.find(key);if(it==tensorWorkerOps_.end()||!it->second.localTileMode||index>=it->second.contexts.size())return;
+    const auto ticks=[this](uint64_t c){return ceilMulDiv(c,rowEngineTimebaseTicksPerSecond_,rowEngineAcceleratorClockHz_);};
+    if(!resourceTraceLocationSelected(coreId_,ticks(attempt),ticks(visible)))return;
+    const auto&w=it->second;const auto&c=w.contexts[index];
+    std::printf("[ATTENTION_MATH] core=%u tag=%llu job=%llu kv=%u row=%u context=%u chunk=%u stage=%u channel=%s op=%s attempt=%llu special_begin=%llu input_done=%llu issue=%llu compute_done=%llu visible=%llu elements=%zu local_tag=%llu\n",
+        coreId_,(unsigned long long)std::get<1>(key),(unsigned long long)w.attentionJobId,w.attentionKvTileIndex,c.row,index,c.chunkBegin,unsigned(c.stage),channel,op,
+        (unsigned long long)attempt,(unsigned long long)specialBegin,(unsigned long long)inputDone,(unsigned long long)issue,(unsigned long long)computeDone,(unsigned long long)visible,elements,(unsigned long long)c.pendingLocalTag);
+}
+
+void SFU::traceAttentionMark(const TensorWorkerKey& key,uint32_t index,const char* event)
+{
+    auto now=rowEngineCurrentCycle();traceAttentionMath(key,index,"mark",event,now,now,now,now,now,now,0);
 }
 
 void SFU::scheduleTensorHardwareOperation(
@@ -3601,7 +3703,10 @@ void SFU::scheduleTensorHardwareOperation(
                     if(!attentionSoftmaxOverlap_ ||
                        context.prefetchedSoftmaxSubChunk!=context.chunkBegin)
                         add(AluOp::Sub,n);
-                    context.aluProgram.emplace_back(100,n);
+                    const char* predEnv=std::getenv("GOLEM_ATTENTION_EXP_PREDICATION");
+                    const size_t active=(predEnv && std::strcmp(predEnv,"0")!=0 && w.localTileMode && w.dispatch.value<0.0)
+                        ? attentionExpActiveLanes(context.row,w.attentionKeyBegin,context.chunkBegin,n):n;
+                    if(active)context.aluProgram.emplace_back(100,active);
                 }
                 else if(context.stage==TensorRowEngineStage::Normalize)add(AluOp::Mul,n);
                 break;
@@ -3617,6 +3722,7 @@ void SFU::scheduleTensorHardwareOperation(
             return;
         }
         const auto micro=context.aluProgram[context.aluMicroIndex];uint64_t done=0,first=now;
+        if(!context.traceMathAttempt)context.traceMathAttempt=now;
         const char* unit=nullptr;
         if(micro.first<100) {
             WorkerAlu::Grant grant;
@@ -3644,15 +3750,22 @@ void SFU::scheduleTensorHardwareOperation(
                     const size_t nextCount = std::min<size_t>(rowEngineExpLanes_,
                         workerIt->second.dispatch.expectedCols - nextChunk);
                     WorkerAlu::Grant grant;
-                    if (!workerAlu_->reserve(AluOp::Sub, nextCount, now, &grant)) {
+                    const bool prefetchAccepted = workerAlu_->reserve(AluOp::Sub, nextCount, now, &grant);
+                    const char* nonblockingEnv = std::getenv("GOLEM_ATTENTION_NONBLOCKING_PREFETCH");
+                    const bool nonblocking = nonblockingEnv && std::strcmp(nonblockingEnv,"0") != 0;
+                    if (!prefetchAccepted && !nonblocking) {
                         rowEngineSelfLink_->send(1, new TensorRowEngineEvent(
                             std::get<1>(key), std::get<2>(key), contextIndex,
                             context.stage, TensorRowEngineEventKind::HardwareRetry,
                             context.pendingLocalTag, workerIt->second.generation));
                         return;
                     }
+                    // Failed speculation never gates ready demand work. If no
+                    // prefetch is accepted, the next chunk issues its own Sub.
+                    if (prefetchAccepted) {
                     context.prefetchedSoftmaxSubChunk = nextChunk;
                     context.prefetchedSoftmaxSubDone = grant.done;
+                    traceAttentionMath(key,contextIndex,"prefetch","sub",now,now,now,grant.first,grant.done,grant.done,nextCount);
                     if (resourceTraceEnabled()) {
                         const uint64_t start = ceilMulDiv(
                             grant.first, rowEngineTimebaseTicksPerSecond_,
@@ -3664,6 +3777,7 @@ void SFU::scheduleTensorHardwareOperation(
                             ++traceResourceSequence_, context.pendingLocalTag,
                             workerIt->second.generation, start, start, end, end,
                             nextCount * sizeof(float) * 2, 0, 0, contextIndex);
+                    }
                     }
                 }
             }
@@ -3696,6 +3810,9 @@ void SFU::scheduleTensorHardwareOperation(
             traceResourceInterval(micro.first<100?"worker_alu":"sfu",unit,coreId_,++traceResourceSequence_,
                 context.pendingLocalTag,workerIt->second.generation,start,start,end,end,micro.second*2,0,0,contextIndex);
         }
+        if(micro.first<100)traceAttentionMath(key,contextIndex,"main",unit,context.traceMathAttempt,now,now,first,done,done,micro.second);
+        else {const auto&s=context.aluSpecial;traceAttentionMath(key,contextIndex,"main",unit,context.traceMathAttempt,s.traceAttempt,s.traceInputDone,s.tracePipelineIssue,s.computeDone,done,micro.second);}
+        context.traceMathAttempt=0;
         context.aluSpecial={};
         ++context.aluMicroIndex;
         const bool last=context.aluMicroIndex==context.aluProgram.size();
@@ -3808,6 +3925,7 @@ void SFU::pumpTensorChunkReduction(const TensorWorkerKey& key, uint32_t contextI
     if (context.chunkReductionWidth > 1) {
         WorkerAlu::Grant grant;
         if (workerAlu_->reserve(AluOp::Add, context.chunkReductionWidth / 2, now, &grant)) {
+            traceAttentionMath(key,contextIndex,"reduce","add",now,now,now,grant.first,grant.done,grant.done,grant.elements);
             context.chunkReductionWidth = (context.chunkReductionWidth + 1) / 2;
             delay = std::max<uint64_t>(1, grant.done - now);
             if (resourceTraceEnabled()) {
@@ -3844,6 +3962,15 @@ void SFU::issueTensorOnlineAlpha(const TensorWorkerKey& key, uint32_t contextInd
     TensorWorkerState& worker = workerIt->second;
     TensorWorkerState::Context& context = worker.contexts[contextIndex];
     const uint64_t now = rowEngineCurrentCycle();
+    const char* predEnv=std::getenv("GOLEM_ATTENTION_EXP_PREDICATION");
+    if(predEnv && std::strcmp(predEnv,"0")!=0 && worker.attentionKvTileIndex==0) {
+        // Initial m=-inf implies alpha=0. Keep the normal completion/join and
+        // all downstream FP16 Mul/Add boundaries; no fabricated ROM service.
+        rowEngineSelfLink_->send(1,new TensorRowEngineEvent(std::get<1>(key),std::get<2>(key),
+            contextIndex,context.stage,TensorRowEngineEventKind::OnlineAlphaDone,
+            context.pendingLocalTag,worker.generation));
+        return;
+    }
     if (!context.onlineAlphaSubIssued) {
         WorkerAlu::Grant grant;
         if (!workerAlu_->reserve(AluOp::Sub, 1, now, &grant)) {
@@ -3866,6 +3993,7 @@ void SFU::issueTensorOnlineAlpha(const TensorWorkerKey& key, uint32_t contextInd
                 0, 0, contextIndex);
         }
         context.onlineAlphaSubIssued = true;
+        traceAttentionMath(key,contextIndex,"alpha","sub",now,now,now,grant.first,grant.done,grant.done,1);
         if (grant.done > now) {
             rowEngineSelfLink_->send(grant.done - now, new TensorRowEngineEvent(
                 std::get<1>(key), std::get<2>(key), contextIndex,
@@ -3883,6 +4011,7 @@ void SFU::issueTensorOnlineAlpha(const TensorWorkerKey& key, uint32_t contextInd
             context.pendingLocalTag, worker.generation));
         return;
     }
+    {const auto&s=context.onlineAlphaSpecial;traceAttentionMath(key,contextIndex,"alpha","exp",s.traceAttempt,s.traceAttempt,s.traceInputDone,s.tracePipelineIssue,s.computeDone,done,1);}
     if (resourceTraceEnabled()) {
         const uint64_t computeDone = context.onlineAlphaSpecial.computeDone
             ? context.onlineAlphaSpecial.computeDone : done;
@@ -3912,6 +4041,7 @@ void SFU::completeTensorRow(const TensorWorkerKey& key, uint32_t contextIndex)
     TensorWorkerState& worker = workerIt->second;
     TensorWorkerState::Context& mutableContext = worker.contexts[contextIndex];
     if (worker.localTileMode) {
+        traceAttentionMark(key,contextIndex,"row_done");
         const uint32_t resultIndex = mutableContext.row - worker.dispatch.row;
         if (resultIndex >= worker.attentionResult.oldOutputScale.size()) {
             finishTensorWorker(key, false);
@@ -3923,13 +4053,20 @@ void SFU::completeTensorRow(const TensorWorkerKey& key, uint32_t contextIndex)
         mutableContext.residentValues.clear();
         worker.rowsCompleted += 1;
         statSoftmaxRows_->addData(1);
+        if(worker.overlapOutput) {
+            worker.outputDrain.ready(resultIndex);
+            pumpAttentionPackedOutput(key);
+            return;
+        }
         if (worker.rowsCompleted == worker.dispatch.expectedRows) {
             if (worker.tileStreamActive) {
                 issueAttentionTileStreamWrite(key);
             } else {
                 finishTensorWorker(key, true);
             }
-        } else {
+        } else if (!worker.bandStream) {
+            // Band mode assigns each row once after its source read ACK;
+            // a completed early row must not pull an unread future row.
             issueTensorInputDma(key, contextIndex);
         }
         return;
@@ -3990,6 +4127,12 @@ void SFU::handleTensorRowEngineEvent(SST::Event* event)
         return;
     }
     TensorWorkerState& worker = workerIt->second;
+    if(kind==TensorRowEngineEventKind::PackedOutputRetry) {
+        if(worker.overlapOutput && worker.outputRetryScheduled && localTag==worker.pendingOutputTag) {
+            worker.outputRetryScheduled=false;pumpAttentionPackedOutput(key);
+        }
+        return;
+    }
     if (kind == TensorRowEngineEventKind::AttentionStart) {
         if (worker.attentionFirstTileForJob) {
             statAttentionRsqrtReadyTick_->addData(getCurrentSimCycle());
@@ -4031,7 +4174,7 @@ void SFU::handleTensorRowEngineEvent(SST::Event* event)
         if (kind == TensorRowEngineEventKind::TileStreamReadDone) {
             tensorMaxLocalReadBytes_ +=
                 worker.tileScoreValues.size() * sizeof(float);
-            scheduleAttentionRowDispatch(key);
+            if(!worker.bandStream)scheduleAttentionRowDispatch(key);
             return;
         }
         tensorNormalizeLocalWriteBytes_ +=
@@ -4068,6 +4211,7 @@ void SFU::handleTensorRowEngineEvent(SST::Event* event)
             ? 0.0 : arithmetic_.exp(arithmetic_.sub(online.m, context.pendingMNew));
         context.pendingBeta = 1.0;
         context.onlineAlphaReady = true;
+        traceAttentionMark(key,contextIndex,"alpha_ready");
         if (context.onlineRowSumReady)
             scheduleTensorHardwareOperation(
                 key, contextIndex, TensorRowEngineEventKind::OnlineMulDone);
@@ -4159,6 +4303,7 @@ void SFU::handleTensorRowEngineEvent(SST::Event* event)
             context.reductionPartials.clear();
             if (worker.localTileMode && workerAlu_ && attentionSoftmaxOverlap_) {
                 context.onlineRowSumReady = true;
+                traceAttentionMark(key,contextIndex,"rowsum_ready");
                 if (context.onlineAlphaReady)
                     scheduleTensorHardwareOperation(
                         key, contextIndex, TensorRowEngineEventKind::OnlineMulDone);

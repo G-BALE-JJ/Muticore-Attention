@@ -18,6 +18,18 @@ int main(){
  rejects([&]{split.switchAll(Mode::Decode,true);});
  split.begin(4,Mode::Decode,1);rejects([&]{split.switchManager(0,Mode::Decode,true);});split.complete(4,1);
  split.switchManager(0,Mode::Decode,true);assert(split.mode(0)==Mode::Decode);
+ Managers concurrent(1);
+ concurrent.begin(0,Mode::Prefill,0);
+ concurrent.begin(0,Mode::Prefill,0,true);
+ assert(!concurrent.drained());
+ concurrent.complete(0,0);
+ assert(!concurrent.drained());
+ rejects([&]{concurrent.switchAll(Mode::Decode,true);});
+ rejects([&]{concurrent.begin(0,Mode::Prefill,0);});
+ rejects([&]{concurrent.complete(0,1);});
+ concurrent.complete(0,0);assert(concurrent.drained());
+ rejects([&]{concurrent.complete(0,0);});
+ concurrent.switchAll(Mode::Decode,true);
  KVLayout kv{0x10000,0x50000,2,2,17,64};kv.validate();
  auto first=kv.address(false,1,1,0);auto append=kv.address(false,1,1,5);
  assert(append-first==5*64*2);assert(kv.address(false,1,1,0)==first);

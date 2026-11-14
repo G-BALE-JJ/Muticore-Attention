@@ -86,7 +86,8 @@ public:
     }
     // A special operation advances through input transfer, physical pipeline,
     // and output forwarding without retiring resources at a future timestamp.
-    struct SpecialRequest {unsigned stage=0;size_t elements=0,inputs=0;uint64_t ready=0,computeDone=0,done=0;};
+    struct SpecialRequest {unsigned stage=0;size_t elements=0,inputs=0;uint64_t ready=0,computeDone=0,done=0;
+        uint64_t traceAttempt=0,traceInputDone=0,tracePipelineIssue=0;};
     bool special(TensorHardwarePipeline& p,size_t count,size_t inputs,uint64_t now,SpecialRequest& s,uint64_t& done) {
         // Readiness of pooled banks must be refreshed even while a client
         // waits; never leave an old all-banks-full sentinel blocking progress.
@@ -96,11 +97,14 @@ public:
             return p.reserve(now,&done,count);
         }
         if(!s.stage) {
+            if(!s.traceAttempt)s.traceAttempt=now;
             if(!transfer(0,count*inputs*2,now,now,s.ready))return false;
+            s.traceInputDone=s.ready;
             s.elements=count;s.inputs=inputs;s.stage=1;
         }
         if(s.stage==1) {
             if(now<s.ready || now<p.nextIssueCycle || !p.reserve(now,&s.computeDone,count))return false;
+            s.tracePipelineIssue=p.lastReservationIssue;
             s.stage=2;
         }
         if(s.stage==2) {

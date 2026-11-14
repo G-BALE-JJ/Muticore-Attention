@@ -57,10 +57,21 @@ class Replay:
   if prefill_n_split:
    from prefill_mapping import split_n
    self.tasks=split_n(self.tasks,self.workers)
+  if __import__('os').environ.get('HYBRID_ATTENTION_KV_AFFINITY')=='1':
+   from attention_pipeline import kv_affinity
+   kv_affinity(self)
+  if __import__('os').environ.get('HYBRID_ATTENTION_CONCURRENT')=='1' or __import__('os').environ.get('HYBRID_ATTENTION_DEEP')=='1':
+   from attention_pipeline import lookahead_qk
+   lookahead_qk(self)
+  if __import__('os').environ.get('HYBRID_ATTENTION_DIRECT_SCORE')=='1':
+   from attention_pipeline import direct_scores
+   direct_scores(self)
  def save(self,path):
   path=Path(path);path.mkdir(parents=True,exist_ok=True)
   image=path/'program.bin';shutil.copyfile(self.source/'program.bin',image)
-  shutil.copyfile(self.source/'golden.bin',path/'golden.bin')
+  if __import__('os').environ.get('HYBRID_SHARED_ORACLE')=='1' and not self.pack_weights:
+   __import__('os').link(self.source/'golden.bin',path/'golden.bin')
+  else:shutil.copyfile(self.source/'golden.bin',path/'golden.bin')
   if self.pack_weights:
    from weight_layout import prepare_files
    prepare_files(self,image,path/'golden.bin')
@@ -70,13 +81,24 @@ class Replay:
    for task in self.tasks:f.write(struct.pack('<40Q',*task))
    f.truncate()
   manifest=dict(self.manifest,config=self.config,tasks=len(self.tasks),waves=1+max(t[0] for t in self.tasks))
+  if __import__('os').environ.get('HYBRID_ATTENTION_PIPELINE')=='1':
+   from attention_pipeline import split_stages
+   split_stages(self)
+   # Persist changed descriptors before generating the dependency graph.
+   with open(image,'r+b') as f:
+    f.seek(32+self.header[3])
+    for task in self.tasks:f.write(struct.pack('<40Q',*task))
+   manifest['config']=self.config
   manifest['dataflow']=plan(self,path)
-  if not self.config['prefill_single_row_n'] and not self.config['prefill_n_split'] and not self.config['exact_dependencies']:
+  if not self.config.get('attention_concurrent') and not self.config.get('attention_pipeline_tasks') and not self.config.get('attention_residency') and not self.config['prefill_single_row_n'] and not self.config['prefill_n_split'] and not self.config['exact_dependencies']:
    for name in ('schedule.bin','residency.bin'):
     assert (path/name).read_bytes()==(self.source/name).read_bytes(),'Replay changed original dependency/residency graph'
   (path/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
   unchanged=('Computed oracle outputs, KV bytes and non-weight initialization; static weights permuted in place' if self.pack_weights else 'Initial HBM bytes and full independent expected tensor image')
   changes=('Static projection weight layout and descriptor field 38; no additional HBM capacity' if self.pack_weights else 'Projection scheduling descriptors only')
+  if self.config.get('attention_qk_lookahead'):changes+='; Attention QK/Softmax lookahead with explicit TE/SFU dependencies'
+  if self.config.get('attention_kv_affinity_jobs'):changes+='; KV-head worker affinity'
+  if self.config.get('attention_direct_score_tasks'):changes+='; single-reader destructive score handoff'
   if self.config['exact_dependencies']:changes+='; aligned rectangle dependency proof'
   if self.config['prefill_n_split']:changes+='; disjoint projection N stripes on idle workers'
   if self.config['retain_prefill_input']:changes+='; retain existing complete A scratch across N windows'

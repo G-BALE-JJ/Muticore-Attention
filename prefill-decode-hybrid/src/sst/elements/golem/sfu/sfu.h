@@ -24,6 +24,7 @@
 #include <sst/elements/golem/attention/attentionCluster.h>
 #include <sst/elements/golem/attention/attentionTileResidency.h>
 #include <sst/elements/golem/sfu/vector_math.h>
+#include <sst/elements/golem/attention/rowDrain.h>
 #include <sst/elements/golem/sfu/vector_pipeline.h>
 #include <sst/elements/golem/sfu/row_pipeline.h>
 #include <memory>
@@ -58,6 +59,7 @@ enum class TensorRowEngineEventKind : uint8_t {
     TileStreamReadRetry,
     TileStreamReadDone,
     TileStreamWriteRetry,
+    PackedOutputRetry,
     TileStreamWriteDone,
     RowDispatch,
     AttentionStart,
@@ -292,6 +294,7 @@ struct AttentionTileRequest {
     uint64_t jobId = 0;
     uint32_t onlineHeadIndex = 0;
     uint64_t localScoreAddr = 0;
+    uint64_t localPackedPAddr = 0; // optional final FP16 LTCM destination
     uint32_t globalRowBegin = 0;
     uint32_t keyBegin = 0;
     uint32_t rows = 0;
@@ -319,6 +322,7 @@ enum class AttentionClusterAdmission : uint8_t {
 struct AttentionTileResult {
     uint32_t rows = 0;
     std::array<float, 64> oldOutputScale = {};
+    std::vector<uint8_t> observedPackedP; // validation only, never a consumer operand
 };
 
 struct SFUVectorResult {
@@ -720,6 +724,7 @@ private:
             bool aluProgramActive = false;
             std::vector<std::pair<int,size_t>> aluProgram;
             uint64_t traceHardwareSubmit = 0, traceHardwareStart = 0, traceHardwareRequest = 0;
+            uint64_t traceMathAttempt = 0;
             const char* traceHardwareResource = "unknown";
             std::vector<float> laneValues;
             std::vector<float> residentValues;
@@ -727,6 +732,7 @@ private:
 
         ControlTransportMessage dispatch;
         uint64_t scratchAddr;
+        uint64_t localPackedPAddr = 0;
         uint32_t nextRow;
         uint32_t rowsCompleted;
         bool localTileMode = false;
@@ -744,6 +750,10 @@ private:
         uint32_t pSlot = UINT32_MAX;
         AttentionClusterTag pTag = {};
         bool tileStreamActive = false;
+        bool bandStream = false;
+        bool overlapOutput = false, outputRetryScheduled = false;
+        uint64_t pendingOutputTag = 0;
+        AttentionRowDrain outputDrain;
         size_t tileStreamOffsetBytes = 0;
         uint64_t pendingTileStreamTag = 0;
         uint64_t tileStreamReadyCycle = 0;
@@ -813,12 +823,17 @@ private:
     void issueTensorLocalWrite(const TensorWorkerKey& key, uint32_t contextIndex);
     void issueAttentionTileStreamRead(const TensorWorkerKey& key);
     void issueAttentionTileStreamWrite(const TensorWorkerKey& key);
+    void pumpAttentionPackedOutput(const TensorWorkerKey& key);
     void scheduleAttentionTileStreamEvent(
         const TensorWorkerKey& key, TensorRowEngineEventKind kind,
         uint64_t localTag, uint64_t readyCycle);
     void scheduleAttentionRowDispatch(const TensorWorkerKey& key);
     void advanceTensorRowChunk(const TensorWorkerKey& key, uint32_t contextIndex);
     void issueTensorOnlineAlpha(const TensorWorkerKey& key, uint32_t contextIndex);
+    void traceAttentionMath(const TensorWorkerKey& key,uint32_t contextIndex,
+        const char* channel,const char* op,uint64_t attempt,uint64_t specialBegin,
+        uint64_t inputDone,uint64_t issue,uint64_t computeDone,uint64_t visible,size_t elements);
+    void traceAttentionMark(const TensorWorkerKey& key,uint32_t contextIndex,const char* event);
     void pumpTensorChunkReduction(const TensorWorkerKey& key, uint32_t contextIndex);
     void completeTensorRow(const TensorWorkerKey& key, uint32_t contextIndex);
     void scheduleTensorLocalRetry(const TensorWorkerKey& key,
