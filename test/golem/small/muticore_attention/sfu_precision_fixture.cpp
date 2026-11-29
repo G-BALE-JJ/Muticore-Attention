@@ -1,6 +1,7 @@
 // Test-only SST driver: real SFU scheduling and arithmetic with an in-memory GM.
 #include <sst/core/component.h>
 #include <sst/elements/golem/sfu/sfu.h>
+#include <sst/elements/golem/tileengine/tileEngine.h>
 #include <cassert>
 #include <cstring>
 #include <fstream>
@@ -11,10 +12,19 @@ using namespace SST::Golem;
 
 class SFUTestMemory : public GlobalMemoryAPI {
 public:
+public:
     SST_ELI_REGISTER_SUBCOMPONENT(SFUTestMemory, "golem", "SFUTestMemory",
         SST_ELI_ELEMENT_VERSION(1,0,0), "SFU regression memory", GlobalMemoryAPI)
     SFUTestMemory(ComponentId_t id, Params& p):GlobalMemoryAPI(id,p){}
     std::map<uint64_t,uint8_t> bytes;
+    bool delayed=false;uint64_t memoryCycle=0,attempts=0;
+    std::multimap<uint64_t,std::function<void()>> completions;
+    void advance(uint64_t cycle) {
+        memoryCycle=cycle;
+        while(!completions.empty() && completions.begin()->first<=cycle) {
+            auto callback=std::move(completions.begin()->second);completions.erase(completions.begin());callback();
+        }
+    }
     void wr_to_globalmem(uint64_t a,size_t n,const std::vector<uint8_t>& v) override {
         for(size_t i=0;i<n;++i)bytes[a+i]=v.at(i);
     }
@@ -22,9 +32,18 @@ public:
         v.resize(n);for(size_t i=0;i<n;++i)v[i]=bytes[a+i];
     }
     bool localReadAsync(uint64_t a,size_t n,LocalMemoryClient,uint64_t t,LocalReadCallback cb) override {
+        if(delayed) {
+            if(t!=778 && (++attempts%7==0 || completions.size()>=4))return false;
+            completions.emplace(memoryCycle+5,[this,a,n,t,cb]{std::vector<uint8_t> v;rd_from_globalmem(a,n,v);cb(true,t,v);});
+            return true;
+        }
         std::vector<uint8_t> v;rd_from_globalmem(a,n,v);cb(true,t,v);return true;
     }
     bool localWriteAsync(uint64_t a,const std::vector<uint8_t>& v,LocalMemoryClient,uint64_t t,LocalWriteCallback cb) override {
+        if(delayed) {
+            if(t!=777 && (++attempts%7==0 || completions.size()>=4))return false;
+            completions.emplace(memoryCycle+5,[this,a,v,t,cb]{wr_to_globalmem(a,v.size(),v);cb(true,t);});return true;
+        }
         wr_to_globalmem(a,v.size(),v);cb(true,t);return true;
     }
     size_t localMaxRequestBytes() const override{return 256;}
@@ -62,24 +81,34 @@ public:
     SST_ELI_REGISTER_COMPONENT(SFUPrecisionTest,"golem","SFUPrecisionTest",
         SST_ELI_ELEMENT_VERSION(1,0,0),"SFU precision regression",COMPONENT_CATEGORY_UNCATEGORIZED)
     SST_ELI_DOCUMENT_PARAMS({"output","Numerical evidence file",""})
-    SST_ELI_DOCUMENT_SUBCOMPONENT_SLOTS({"sfu","Production SFU","SST::Golem::SFUAPI"})
+    SST_ELI_DOCUMENT_SUBCOMPONENT_SLOTS({"sfu","Production SFU","SST::Golem::SFUAPI"}, {"tile_engine","Production TE","SST::Golem::TileEngineAPI"})
     SFUPrecisionTest(ComponentId_t id,Params& p):Component(id),out(p.find<std::string>("output")) {
         sfu=loadUserSubComponent<SFUAPI>("sfu");assert(sfu);
         Params mp;gm=static_cast<SFUTestMemory*>(loadAnonymousSubComponent<GlobalMemoryAPI>(
             "golem.SFUTestMemory","gm",0,ComponentInfo::SHARE_NONE,mp));assert(gm);
+        te=loadUserSubComponent<TileEngineAPI>("tile_engine");assert(te);
+        te->bindResources(0,nullptr,gm,nullptr,nullptr,sfu);
         sfu->bindGlobalMemory(gm);sfu->setCoreInfo(0,1);
+        if (p.find<int>("worker_alu_test",0)) {
+            WorkerAlu::Config config;config.lanes=32;config.explicitLinks=true;
+            config.readOperandsPerCycle=128;config.writeResultsPerCycle=128;
+            config.issuePerCycle=64;
+            alu.reset(new WorkerAlu(config));sfu->bindWorkerAlu(alu.get());
+        }
         registerAsPrimaryComponent();primaryComponentDoNotEndSim();
         registerClock("1GHz",new Clock::Handler2<SFUPrecisionTest,&SFUPrecisionTest::tick>(this));
         out<<std::setprecision(17);
     }
-    SFUAPI* sfu;SFUTestMemory* gm;std::ofstream out;
+    void finish() override { te->finish();sfu->finish(); }
+    TileEngineAPI* te;SFUAPI* sfu;SFUTestMemory* gm;std::unique_ptr<WorkerAlu> alu;std::ofstream out;
     unsigned phase=0;bool pending=false,done=false,inputReady=false;uint64_t now=0;
     SFUVectorResult result;std::vector<double>x,y;std::vector<uint32_t>positions{0};
     void emit(const std::string& name,const std::vector<double>& values) {
         out<<name<<" "<<now;for(double v:values)out<<" "<<v;out<<"\n";
     }
     bool tick(Cycle_t cycle) {
-        now=cycle;assert(cycle<100000);
+        now=cycle;if(cycle>=100000)std::fprintf(stderr,"SFU fixture stalled phase=%u pending=%u\n",phase,unsigned(pending));assert(cycle<100000);
+        gm->advance(cycle);
         if(phase<5) {
             if(!pending) {
                 x.resize(258);y.resize(258);
@@ -110,6 +139,8 @@ public:
                 }
                 pending=true;done=false;inputReady=!direct;
                 if(direct) {
+                    gm->delayed=true;
+                    assert(sfu->configureAttentionTileStorage(0x30000,65536));
                     assert(sfu->reserveAttentionScoreSlot(0,tag,35));
                     assert(sfu->reserveAttentionPSlot(0,tag,35));
                     assert(sfu->writeAttentionScoreBeatAsync(0,tag,0,scores,777,
@@ -123,8 +154,12 @@ public:
                 r.firstTileForJob=tile==0;r.causal=false;
                 r.generation=1;r.directScoreMode=direct;r.scoreSlot=0;r.scoreTag=tag;
                 r.directPMode=direct;r.pSlot=0;r.pTag=tag;
-                assert(sfu->issueAttentionTile(r,[this,tile,direct,tag](bool ok,const AttentionTileResult& r){
+                const uint64_t issued = getCurrentSimCycle();
+                assert(sfu->issueAttentionTile(r,[this,tile,direct,tag,issued](bool ok,const AttentionTileResult& r){
                     assert(ok);
+                    std::printf("[SOFTMAX_BENCH] direct=%u tile=%u elapsed_ticks=%llu\n",
+                        unsigned(direct),tile,
+                        (unsigned long long)(getCurrentSimCycle()-issued));
                     if(direct) {
                         const float scale=r.oldOutputScale[0];
                         assert(sfu->readAttentionPRowAsync(0,tag,0,35,778,
@@ -141,7 +176,7 @@ public:
                     }
                 }));
             }
-            if(done){pending=false;++phase;}
+            if(done){pending=false;++phase;if(phase==9)gm->delayed=false;}
             return false;
         }
         if(phase<12) {
@@ -254,6 +289,43 @@ public:
                 assert(status==0);std::vector<double> v;
                 for(unsigned i=0;i<(phase==19?1:8192);++i)v.push_back(gm->get<float>(0x16000+i*4));
                 emit(phase==19?"boundary_long_reduce":"boundary_long_softmax",v);pending=false;++phase;
+            }
+            return false;
+        }
+        if(phase==21) {
+            if(!pending) {
+                gm->put<float>(0x4000,.25f);gm->put<float>(0x4004,.5f);
+                gm->put<uint16_t>(0x4100,golem_float_to_fp16(.25f));gm->put<uint16_t>(0x4102,golem_float_to_fp16(.5f));
+                SFUPrimitiveDesc a{};a.input0_gm_addr=0x4000;a.output_gm_addr=0x5000;
+                a.elem_count=2;a.dtype=1;a.input0_stride_bytes=a.output_stride_bytes=4;a.op=uint32_t(SFUPrimitiveOp::REDUCE_SUM);
+                gm->put(0x6200,a);a.input0_gm_addr=0x4100;a.output_gm_addr=0x5100;a.dtype=2;
+                a.input0_stride_bytes=a.output_stride_bytes=2;gm->put(0x6200+sizeof(a),a);
+                SFUPrimitiveBatchDesc b{};b.desc_array_gm_addr=0x6200;b.desc_count=2;
+                gm->put(0x6000,b);assert(sfu->issuePrimitiveBatch(0x6000,phase));pending=true;
+            }
+            uint64_t status=0;
+            if(sfu->wait(phase,&status)) {
+                assert(status==0);emit("mixed_batch",{gm->get<float>(0x5000),golem_fp16_to_float(gm->get<uint16_t>(0x5100))});
+                pending=false;++phase;
+            }
+            return false;
+        }
+        if(phase==22) {
+            if(!pending) {
+                for(unsigned i=0;i<65;++i)gm->put<float>(0x4000+i*4,.25f);
+                SFUJobDesc d{};d.job_id=22;d.input0_addr=0x4000;d.output_addr=0x5000;
+                d.op_type=uint32_t(SFUJobOp::SOFTMAX_ROW);d.dtype=1;d.rows=1;d.cols=65;
+                d.worker_cores=1;d.chunk_elems=17;gm->put(0x6000,d);
+                assert(sfu->issueJob(0x6000,phase));assert(sfu->issueJob(0x6000,phase));
+                uint64_t status=0;assert(sfu->wait(phase,&status));assert(status!=0);
+                // Reuse the poisoned tag before its old converter beats retire.
+                d.cols=32;gm->put(0x6000,d);assert(sfu->issueJob(0x6000,phase));pending=true;
+            }
+            uint64_t status=0;
+            if(sfu->wait(phase,&status)) {
+                assert(status==0);std::vector<double> v;
+                for(unsigned i=0;i<32;++i)v.push_back(gm->get<float>(0x5000+i*4));
+                emit("reused_job_tag",v);pending=false;++phase;
             }
             return false;
         }

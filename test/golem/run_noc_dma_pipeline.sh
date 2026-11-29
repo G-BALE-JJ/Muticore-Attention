@@ -309,7 +309,7 @@ for SST_ARG in "${REQUESTED_SST_ARGS[@]}"; do
 			;;
 	esac
 done
-GOLEM_SST_ARGS="--lib-path=$WORKTREE_ROOT/install/lib/sst-elements-library --no-env-config"
+GOLEM_SST_ARGS="--lib-path=$SST_INSTALL_LIB_PATH --no-env-config"
 if [[ "${#FILTERED_SST_ARGS[@]}" -gt 0 ]]; then
 	GOLEM_SST_ARGS+=" ${FILTERED_SST_ARGS[*]}"
 fi
@@ -2412,7 +2412,7 @@ echo "  GOLEM_IDENTITY_BASE=${GOLEM_IDENTITY_BASE:-<unset>}"
 echo "  GOLEM_HBM_DUMP_OUTPUT=$GOLEM_HBM_DUMP_OUTPUT"
 echo "  GOLEM_GLOBAL_STRIDE_KB=$GOLEM_GLOBAL_STRIDE_KB"
 echo "  GOLEM_GLOBAL_STRIDE_BYTES=$GOLEM_GLOBAL_STRIDE_BYTES"
-echo "  GOLEM_LOCAL_GM_BYTES_PER_CYCLE=${GOLEM_LOCAL_GM_BYTES_PER_CYCLE:-64}"
+echo "  GOLEM_LOCAL_GM_BYTES_PER_CYCLE=${GOLEM_LOCAL_GM_BYTES_PER_CYCLE:-256}"
 echo "  GOLEM_GM_C_BUFFER_BYTES=$GOLEM_GM_C_BUFFER_BYTES"
 echo "  GOLEM_GM_C_BUFFER_READ_BPC=$GOLEM_GM_C_BUFFER_READ_BPC"
 echo "  GOLEM_GM_C_BUFFER_WRITE_BPC=$GOLEM_GM_C_BUFFER_WRITE_BPC"
@@ -3642,7 +3642,7 @@ record = {
     "noc_vn_starvation_vn": os.environ.get("GOLEM_NOC_VN_STARVATION_VN", ""),
     "noc_vn_max_starvation_cycles": os.environ.get("GOLEM_NOC_VN_MAX_STARVATION_CYCLES", ""),
     "gm_link_bw": os.environ.get("GOLEM_GM_LINK_BW", ""),
-    "local_gm_bytes_per_cycle": os.environ.get("GOLEM_LOCAL_GM_BYTES_PER_CYCLE", "64"),
+    "local_gm_bytes_per_cycle": os.environ.get("GOLEM_LOCAL_GM_BYTES_PER_CYCLE", "256"),
     "gm_c_buffer_bytes": os.environ.get("GOLEM_GM_C_BUFFER_BYTES", ""),
     "gm_c_buffer_read_bytes_per_cycle": os.environ.get("GOLEM_GM_C_BUFFER_READ_BPC", ""),
     "gm_c_buffer_write_bytes_per_cycle": os.environ.get("GOLEM_GM_C_BUFFER_WRITE_BPC", ""),

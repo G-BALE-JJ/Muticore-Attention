@@ -14,7 +14,7 @@ using namespace SST::Golem;
 std::vector<uint8_t> run(unsigned parallel,unsigned tiles,unsigned owner,bool prefetch) {
  setenv("GOLEM_DECODER_LM_N_PARALLEL",std::to_string(parallel).c_str(),1);
  setenv("GOLEM_DECODER_GEMM_PREFETCH",prefetch?"1":"0",1);
- GlobalMemoryAPI gm;WorkerCommandProcessorAPI wcp;SFUAPI sfu;DecoderOpJob job(&gm,&wcp,&sfu);
+ GlobalMemoryAPI gm;TileEngineAPI wcp;SFUAPI sfu;DecoderOpJob job(&gm,&wcp,&sfu);
  DecoderOpDesc d{};d.magic=GOLEM_DECODER_OP_MAGIC;d.size_bytes=sizeof(d);d.op=1;d.rows=1;
  d.input_dim=192;d.output_dim=tiles*64;d.manager=owner%4;d.lane=owner/4;d.output_tile_begin=128;
  d.input_addr=0x40000000;d.output_addr=0x60000000;d.node_stride=0x08000000;d.weights_offset=0x01000000;
@@ -63,12 +63,12 @@ int main() {
 
 class DecoderLmParallelTest(unittest.TestCase):
     def test_distinct_N_tiles_K_order_and_timed_single_context_ports(self):
-        a=ASYNC_STUB.index('struct GlobalMemoryAPI {');b=ASYNC_STUB.index('struct WorkerCommandProcessorAPI {')
-        stub=timed_stub();c=stub.index('struct GlobalMemoryAPI {');d=stub.index('struct WorkerCommandProcessorAPI {')
+        a=ASYNC_STUB.index('struct GlobalMemoryAPI {');b=ASYNC_STUB.index('struct TileEngineAPI {')
+        stub=timed_stub();c=stub.index('struct GlobalMemoryAPI {');d=stub.index('struct TileEngineAPI {')
         stub=stub[:c]+ASYNC_STUB[a:b]+stub[d:]
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)
-            for name in ('globalmemory/globalmemory.h','workercmdproc/workercmdproc.h'):
+            for name in ('globalmemory/globalmemory.h','tileengine/tileEngine.h'):
                 p=root/'sst/elements/golem'/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text('#include "stub.h"\n')
             (root/'stub.h').write_text(stub);(root/'test.cc').write_text(SOURCE)
             subprocess.run(['g++','-std=c++17','-O2','-I',str(root),'-I',str(ROOT/'src'),str(root/'test.cc'),'-o',str(root/'test')],check=True)

@@ -114,7 +114,7 @@ class DecoderPvWoDirectTest(unittest.TestCase):
                           'delayedReads.push_back([this,addr,data,tag,cb]{for(size_t i=0;i<data.size();++i)bytes[addr+i]=data[i];cb(true,tag);});return true;')
         with tempfile.TemporaryDirectory() as directory:
             path=Path(directory)
-            for name in ('globalmemory/globalmemory.h','workercmdproc/workercmdproc.h'):
+            for name in ('globalmemory/globalmemory.h','tileengine/tileEngine.h'):
                 p=path/'sst/elements/golem'/name;p.parent.mkdir(parents=True,exist_ok=True)
                 p.write_text('#include "stub.h"\n')
             if fail_input:

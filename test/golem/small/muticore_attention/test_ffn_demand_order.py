@@ -26,7 +26,7 @@ class DemandOrderTest(unittest.TestCase):
                           'for(size_t i=0;i<size;++i)data[i]=bytes[addr+i];cb(true,tag,data);});return true;')
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)
-            for name in ('globalmemory/globalmemory.h','workercmdproc/workercmdproc.h'):
+            for name in ('globalmemory/globalmemory.h','tileengine/tileEngine.h'):
                 path=root/'sst/elements/golem'/name
                 path.parent.mkdir(parents=True,exist_ok=True)
                 path.write_text('#include "stub.h"\n')

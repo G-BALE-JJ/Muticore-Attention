@@ -8,7 +8,7 @@
 #include <sst/elements/golem/attention/resourceTrace.h>
 #include <sst/elements/golem/attention/diagnosticOracle.h>
 #include <sst/elements/golem/globalmemory/globalmemory.h>
-#include <sst/elements/golem/workercmdproc/workercmdproc.h>
+#include <sst/elements/golem/tileengine/tileEngine.h>
 
 #include <array>
 #include <algorithm>
@@ -28,7 +28,7 @@ namespace SST { namespace Golem {
 // 256-token input block in bounded local GM. Both retain one V tile.
 class ProjectionJob {
 public:
-    ProjectionJob(GlobalMemoryAPI* memory, WorkerCommandProcessorAPI* processor, SFUAPI* vectorEngine)
+    ProjectionJob(GlobalMemoryAPI* memory, TileEngineAPI* processor, SFUAPI* vectorEngine)
         : vectorEngine_(vectorEngine), memory_(memory), processor_(processor), window_(memory,processor) {
         allGemmWindow_=enabledOptIn("GOLEM_ALL_GEMM_REUSE_WINDOW");
         windowPackInput_=enabledOptIn("GOLEM_REUSE_WINDOW_QKV_INPUT_PACK");
@@ -113,6 +113,17 @@ public:
              enabledOptIn("GOLEM_PROJECTION_ROW_FIRST") || vectorEngine_ == nullptr)) ||
             (fuseNorm_ && (!desc.gamma_addr || !desc.norm_output_addr)) ||
             (fuseRope_ && !desc.rope_table_addr)) return false;
+        normQkvStream_ = enabledOptIn("GOLEM_PROJECTION_NORM_QKV_STREAM");
+        if (normQkvStream_) {
+            if (std::getenv("GOLEM_PROJECTION_ARRAYS") == nullptr || std::strcmp(std::getenv("GOLEM_PROJECTION_ARRAYS"),"64") != 0 ||
+                !fuseNorm_ || !pairedWeights_ || audit_ || fuseRope_ || allGemmWindow_ || layerInput_ || layerSeed_ ||
+                enabledOptIn("GOLEM_PROJECTION_ROW_FIRST") ||
+                !enabledOptIn("GOLEM_PROJECTION_RETAIN_OUTPUT")) return false;
+            // 64 physical TUs remain; software computes one 32-row M block.
+            arrays_.resize(32);
+        }
+        streamState_=StreamNormState::Idle; streamBusy_=false; streamReadyRows_=streamProducedRows_=0;
+        streamOverlap_=streamWait_=streamFirstLaunchTick_=streamLastNormTick_=streamConsumedRows_=0; streamInput_.clear(); streamGamma_.clear(); streamRaw_.clear(); streamResult_={};
         gammaReady_ = false;
         ropeCacheBlock_ = ~uint32_t{0};
         normRow_ = 0;
@@ -123,7 +134,7 @@ public:
         rowFirst_ = pairedWeights_ && enabledOptIn("GOLEM_PROJECTION_ROW_FIRST");
         // One row group owns the existing output vector for the entire dot
         // product. No other rows overwrite it between hidden-tile pairs.
-        retainOutput_ = pairedWeights_ && !rowFirst_ && rowGroup() == 64 &&
+        retainOutput_ = pairedWeights_ && !rowFirst_ && (rowGroup() == 64 || normQkvStream_) &&
             enabledOptIn("GOLEM_PROJECTION_RETAIN_OUTPUT");
         retainedPairs_ = 0;
         cBufferPartial_ = pairedWeights_ && !rowFirst_ && !retainOutput_ &&
@@ -142,7 +153,11 @@ public:
             !rowFirst_ &&
             reuseBytes + stagingBytes() <= gmSize - 64 - (desc.scratch_addr - gmBase);
         inputPairPrefetch_ = enabledOptIn("GOLEM_PROJECTION_INPUT_PAIR_PREFETCH");
-        localWeightPrefetch_ = enabledOptIn("GOLEM_PROJECTION_LOCAL_WEIGHT_PREFETCH");
+        localWeightPrefetch_ = !normQkvStream_ && enabledOptIn("GOLEM_PROJECTION_LOCAL_WEIGHT_PREFETCH");
+        // Producer (2*H input + H gamma, FP16) and 32-row GEMM snapshots
+        // reuse the pre-existing 64-row staging allowance; no extra GM space.
+        if (normQkvStream_ && (reuseBytes + 32768 > gmSize - 64 - (desc.scratch_addr-gmBase) ||
+            stagingBytes() + size_t(desc.hidden_dim)*6 > 32768)) return false;
         const char* groups = std::getenv("GOLEM_PROJECTION_ARRAY_GROUPS");
         arrayGroups_ = groups ? static_cast<uint32_t>(std::strtoul(groups, nullptr, 10)) : 1;
         overlapTrace_ = enabledOptIn("GOLEM_PROJECTION_OVERLAP_TRACE");
@@ -247,6 +262,10 @@ public:
             } else if (pending_) ++restoreTransferCycles_;
             else ++restoreSubmitCycles_;
         }
+        if (normQkvStream_ && streamState_ != StreamNormState::Idle) {
+            if (computing_ && streamState_ == StreamNormState::Wait) ++streamOverlap_;
+            pumpStreamNorm();
+        }
         pumpWeightPrefetch();
         pumpLocalWeightPrefetch();
         const bool arrayBusy = arrayGroups_ == 2 ?
@@ -284,13 +303,27 @@ public:
             break;
         }
         case Phase::NormBatch:
+            if (normQkvStream_) {
+                if (streamState_ == StreamNormState::Idle) streamState_=StreamNormState::Dma;
+                if (streamReadyRows_ >= row_ - blockRowStart() + rowGroup()) {
+                    blockLoaded_=true; phase_=Phase::LoadInput;
+                } else ++streamWait_;
+                break;
+            }
             beginNormBatch();
             break;
+        case Phase::NormSubmit:
+            submitNormVector(); break;
+        case Phase::RopeSubmit:
+            submitRopeVector(); break;
         case Phase::NormWait:
-            if (nowTick_ >= vectorResult_.readyTick) finishNormBatch();
+            if (vectorResult_.completed && nowTick_ >= vectorResult_.readyTick) {
+                normVectorCycles_ += vectorResult_.modeledCycles; finishNormBatch();
+            }
             break;
         case Phase::RopeWait:
-            if (nowTick_ >= vectorResult_.readyTick) {
+            if (vectorResult_.completed && nowTick_ >= vectorResult_.readyTick) {
+                ropeVectorCycles_ += vectorResult_.modeledCycles;
                 std::vector<uint8_t> packed(vectorResult_.values.size() * 2);
                 for (size_t i = 0; i < vectorResult_.values.size(); ++i)
                     encode(packed, i, vectorResult_.values[i]);
@@ -308,6 +341,9 @@ public:
             break;
         case Phase::WindowGemm: break;
         case Phase::LoadInput: {
+            if (normQkvStream_ && streamReadyRows_ < row_ - blockRowStart() + rowGroup()) {
+                ++streamWait_; break;
+            }
             if(allGemmWindow_) {beginProjectionWindow();break;}
             if (reuseBlock_) { prepareInput(); break; }
             if (loadedInputRow_ == row_) {
@@ -470,6 +506,10 @@ public:
             }
             break;
         case Phase::Launch: {
+            if (normQkvStream_) {
+                if (streamReadyRows_ < row_ - blockRowStart() + rowGroup()) { fail(); break; }
+                if (!streamFirstLaunchTick_) streamFirstLaunchTick_=nowTick_;
+            }
             const CausalKey key = causalKey();
             traceCausal("mac_submit", "compute", key);
             pending_ = true;
@@ -506,14 +546,14 @@ public:
                 outputDrained_ = false;
                 computing_ = true;
                 computeBank_ = activeOperandBank_;
-                const bool nextRow = row_ + rowGroup() < blockRowEnd();
+                const bool nextRow = !normQkvStream_ && row_ + rowGroup() < blockRowEnd();
                 const bool nextPair = (wrapPrefetch_ && rowGroup() < 64 || inputPairPrefetch_) && !nextRow &&
                     inputTile_ + 2 < desc_.hidden_dim / 64;
                 if (inputTile_ % 2 == 0 && (nextRow || nextPair)) {
                     // At the last row group, the same bounded future-input slot
                     // can fetch row zero of the next pair. Its GM source and
                     // previous partial are already resident; no new storage.
-                    prefetchRow_ = nextRow ? row_ + rowGroup() : blockRowStart();
+                    prefetchRow_ = nextRow ? row_ + rowGroup() : normQkvStream_ ? row_ : blockRowStart();
                     prefetchTile_ = nextRow ? inputTile_ : inputTile_ + 2;
                     armRead(prefetchInput_, inputPairAddr(prefetchRow_, prefetchTile_),
                         rowGroup() * 256, packedInput_ ? rowGroup() * 256 : 256);
@@ -767,7 +807,7 @@ public:
                         static_cast<unsigned long long>(status_));
                     static const char* phaseNames[] = {"idle", "load_block", "load_input", "load_weight", "load_weight_dma", "program_weight",
                         "program_weight_ready", "program_input", "launch", "wait_input_prefetch", "read_output",
-                        "restore_output", "restore_output_ready", "prepare_output", "norm_batch", "norm_wait", "rope_wait", "local_read", "local_write", "stage_partial", "write_output",
+                        "restore_output", "restore_output_ready", "prepare_output", "norm_batch", "norm_submit", "norm_wait", "rope_submit", "rope_wait", "local_read", "local_write", "stage_partial", "write_output",
                         "write_drain", "write_completion", "failed", "complete",
                         "group_program_weight", "group_program_input", "group_launch", "group_drain", "window_gemm"};
                     static_assert(sizeof(phaseNames) / sizeof(*phaseNames) == static_cast<size_t>(Phase::Count), "phase names");
@@ -863,7 +903,7 @@ private:
     static const char* phaseName(Phase phase) {
         static const char* names[] = {"idle", "load_block", "load_input", "load_weight", "load_weight_dma", "program_weight",
             "program_weight_ready", "program_input", "launch", "wait_input_prefetch", "read_output",
-            "restore_output", "restore_output_ready", "prepare_output", "norm_batch", "norm_wait", "rope_wait", "local_read", "local_write", "stage_partial", "write_output",
+            "restore_output", "restore_output_ready", "prepare_output", "norm_batch", "norm_submit", "norm_wait", "rope_submit", "rope_wait", "local_read", "local_write", "stage_partial", "write_output",
             "write_drain", "write_completion", "failed", "complete", "group_program_weight", "group_program_input", "group_launch", "group_drain", "window_gemm"};
         const size_t index = static_cast<size_t>(phase);
         return index < sizeof(names) / sizeof(*names) ? names[index] : "unknown";
@@ -884,6 +924,8 @@ private:
         case Phase::RestoreOutput:
         case Phase::RestoreOutputReady: return "array_output";
         case Phase::NormBatch:
+        case Phase::NormSubmit:
+        case Phase::RopeSubmit:
         case Phase::NormWait:
         case Phase::RopeWait: return "sfu";
         default: return "control";
@@ -1165,7 +1207,7 @@ private:
     }
     enum class Phase { Idle, LoadBlock, LoadInput, LoadWeight, LoadWeightDma, ProgramWeight,
         ProgramWeightReady, ProgramInput, Launch, WaitInputPrefetch, ReadOutput,
-        RestoreOutput, RestoreOutputReady, PrepareOutput, NormBatch, NormWait, RopeWait, LocalRead, LocalWrite, StagePartial, WriteOutput,
+        RestoreOutput, RestoreOutputReady, PrepareOutput, NormBatch, NormSubmit, NormWait, RopeSubmit, RopeWait, LocalRead, LocalWrite, StagePartial, WriteOutput,
         WriteDrain, WriteCompletion, Failed, Complete,
         GroupProgramWeight, GroupProgramInput, GroupLaunch, GroupDrain, WindowGemm, Count };
     static double decode(const std::vector<uint8_t>& bytes, size_t index) {
@@ -1331,7 +1373,99 @@ private:
             done();
         });
     }
+    enum class StreamNormState { Idle, Dma, Input, Gamma, Submit, Wait, Write, Done };
+    bool normQkvStream_=false, streamBusy_=false;
+    StreamNormState streamState_=StreamNormState::Idle;
+    uint32_t streamReadyRows_=0, streamProducedRows_=0;
+    size_t streamOffset_=0;
+    uint64_t streamOverlap_=0, streamWait_=0, streamIssueTick_=0;
+    uint64_t streamFirstLaunchTick_=0,streamLastNormTick_=0,streamConsumedRows_=0;
+    std::vector<uint8_t> streamRaw_;
+    std::vector<double> streamInput_, streamGamma_;
+    SFUVectorResult streamResult_{};
+    void pumpStreamNorm() {
+        if (!active() || phase_ == Phase::Failed || streamBusy_) return;
+        const size_t bytes=2*desc_.hidden_dim*2;
+        const uint32_t localRow=(desc_.reserved-1)*64+streamProducedRows_;
+        const auto read=[this](uint64_t address,size_t total,bool gamma) {
+            const size_t count=std::min<size_t>(memory_->localMaxRequestBytes(),total-streamOffset_);
+            if (!count) { fail(); return; }
+            streamBusy_=true;
+            const size_t offset=streamOffset_;
+            if (!memory_->localReadAsync(address+offset,count,LocalMemoryClient::RoCC,++tag_,
+                [this,count,offset,total,gamma](bool ok,uint64_t,const std::vector<uint8_t>& raw) {
+                    streamBusy_=false;
+                    if (!ok || raw.size()!=count) { fail(); return; }
+                    std::copy(raw.begin(),raw.end(),streamRaw_.begin()+offset);
+                    fusionReadBytes_+=count; streamOffset_+=count;
+                    if (streamOffset_==total) {
+                        auto& target=gamma?streamGamma_:streamInput_; target.resize(total/2);
+                        for (size_t i=0;i<target.size();++i) target[i]=decode(streamRaw_,i);
+                        streamOffset_=0; streamRaw_.clear();
+                        streamState_=gamma?StreamNormState::Submit:StreamNormState::Gamma;
+                    }
+                })) streamBusy_=false;
+        };
+        switch (streamState_) {
+        case StreamNormState::Dma:
+            streamIssueTick_=nowTick_; streamBusy_=true;
+            memory_->dma_read_from_host_to_globalmem(desc_.input_addr+uint64_t(blockRowStart()+streamProducedRows_)*desc_.hidden_dim*2,
+                bytes,desc_.scratch_addr+0x40000,[this,bytes](bool ok){
+                    streamBusy_=false; if(!ok){fail();return;}
+                    streamOffset_=0;streamRaw_.assign(bytes,0);streamState_=StreamNormState::Input;
+                }); break;
+        case StreamNormState::Input: read(desc_.scratch_addr+0x40000,bytes,false); break;
+        case StreamNormState::Gamma:
+            if (streamRaw_.empty()) streamRaw_.assign(desc_.hidden_dim*2,0);
+            read(desc_.scratch_addr+0x50000,desc_.hidden_dim*2,true); break;
+        case StreamNormState::Submit: {
+            SFUVectorRequest r{};r.op=SFUVectorOp::RmsNorm;r.input=&streamInput_;r.coefficients=&streamGamma_;
+            r.rowWidth=desc_.hidden_dim;r.epsilon=1e-6f;
+            if(vectorEngine_->issueVectorOp(r,&streamResult_)) {
+                ++normJobs_;streamInput_.clear();streamGamma_.clear();streamState_=StreamNormState::Wait;
+            } break;
+        }
+        case StreamNormState::Wait:
+            if(streamResult_.completed && nowTick_>=streamResult_.readyTick) {
+                normVectorCycles_+=streamResult_.modeledCycles;
+                streamRaw_.resize(bytes);
+                for(size_t i=0;i<streamResult_.values.size();++i)encode(streamRaw_,i,streamResult_.values[i]);
+                streamResult_.values.clear();streamOffset_=0;streamState_=StreamNormState::Write;
+            } break;
+        case StreamNormState::Write: {
+            // Two-row batch packed into its final input-pair layout; publish
+            // readiness only after every timed write callback completes.
+            const size_t segment=2*256;
+            const size_t count=std::min<size_t>(memory_->localMaxRequestBytes(),segment-streamOffset_%segment);
+            const size_t offset=streamOffset_,pair=offset/segment,inSegment=offset%segment;
+            std::vector<uint8_t> raw(count);
+            for(size_t i=0;i<count;++i){size_t pos=inSegment+i;raw[i]=streamRaw_[(pos/256)*desc_.hidden_dim*2+pair*256+pos%256];}
+            const uint64_t address=inputPairAddr(blockStart_+localRow,pair*2)+inSegment;
+            streamBusy_=true;
+            if(!memory_->localWriteAsync(address,raw,LocalMemoryClient::RoCC,++tag_,
+                [this,count,bytes](bool ok,uint64_t){
+                    streamBusy_=false;if(!ok){fail();return;}fusionWriteBytes_+=count;streamOffset_+=count;
+                    if(streamOffset_==bytes){
+                        std::printf("[SFU_RMSNORM] core=%u tag=%u rows=2 cols=%u issue_tick=%llu vector_ready_tick=%llu complete_tick=%llu elapsed_cycles=%llu vector_cycles=%llu status=0\n",
+                            executionCore(),blockRowStart()+streamProducedRows_,desc_.hidden_dim,
+                            (unsigned long long)streamIssueTick_,(unsigned long long)streamResult_.readyTick,
+                            (unsigned long long)nowTick_,(unsigned long long)((nowTick_-streamIssueTick_)/1000),
+                            (unsigned long long)streamResult_.modeledCycles);
+                        streamProducedRows_+=2;streamReadyRows_=streamProducedRows_;streamLastNormTick_=nowTick_;
+                        streamResult_={};streamRaw_.clear();streamOffset_=0;
+                        streamState_=streamProducedRows_==64?StreamNormState::Done:StreamNormState::Dma;
+                    }
+                }))streamBusy_=false;
+            break;
+        }
+        default: break;
+        }
+    }
     void beginNormBlock() {
+        if (normQkvStream_) {
+            if (streamBusy_ || (streamState_ != StreamNormState::Idle && streamState_ != StreamNormState::Done)) { fail(); return; }
+            streamState_=StreamNormState::Idle; streamReadyRows_=streamProducedRows_=0;
+        }
         if(layerInput_ && !layerInputChecked_){
             beginFusionRead(memory_->getBaseAddr()+SoftwareLayerResidency::record,64,
                 [this](const std::vector<uint8_t>& b){
@@ -1353,6 +1487,24 @@ private:
                 phase_ = Phase::NormBatch;
             });
     }
+    void submitNormVector() {
+        SFUVectorRequest request{}; request.op = SFUVectorOp::RmsNorm;
+        request.input = &normInput_; request.coefficients = &gamma_;
+        request.rowWidth = desc_.hidden_dim; request.epsilon = 1.0e-6f;
+        if (vectorEngine_->issueVectorOp(request, &vectorResult_)) {
+            ++normJobs_; phase_ = Phase::NormWait;
+        }
+    }
+    void submitRopeVector() {
+        SFUVectorRequest request{}; request.op = SFUVectorOp::Rope;
+        request.input = &ropeInput_; request.coefficients = &ropeCoefficients_;
+        request.positions = &ropePositions_; request.rowWidth = request.activeWidth = 64;
+        request.coefficientStride = desc_.head_dim; request.coefficientOffset = dimTile_ * 64;
+        if (vectorEngine_->issueVectorOp(request, &vectorResult_)) {
+            ropeInput_.clear(); ropeCoefficients_.clear(); ropePositions_.clear();
+            ++ropeJobs_; phase_ = Phase::RopeWait;
+        }
+    }
     void beginNormBatch() {
         const uint32_t rows = std::min<uint32_t>(8192 / desc_.hidden_dim, (desc_.reserved * 64) - normRow_);
         const size_t bytes = rows * desc_.hidden_dim * 2;
@@ -1368,17 +1520,8 @@ private:
                             [this](const std::vector<uint8_t>& coefficients) {
                                 gamma_.resize(desc_.hidden_dim);
                                 for (size_t i = 0; i < gamma_.size(); ++i) gamma_[i] = decode(coefficients, i);
-                                SFUVectorRequest request{};
-                                request.op = SFUVectorOp::RmsNorm;
-                                request.input = &normInput_;
-                                request.coefficients = &gamma_;
-                                request.rowWidth = desc_.hidden_dim;
-                                request.epsilon = 1.0e-6f;
-                                vectorResult_ = {};
-                                if (!vectorEngine_->issueVectorOp(request, &vectorResult_)) { fail(); return; }
-                                normVectorCycles_ += vectorResult_.modeledCycles;
-                                ++normJobs_;
-                                phase_ = Phase::NormWait;
+                                vectorResult_ = {}; phase_ = Phase::NormSubmit;
+                                submitNormVector();
                             });
                     });
         };
@@ -1469,19 +1612,9 @@ private:
                             input[i] = golem_fp16_to_float(golem_float_to_fp16((float)outputValues_[i]));
                         std::vector<uint32_t> positions(rowGroup());
                         for (size_t i = 0; i < positions.size(); ++i) positions[i] = i;
-                        SFUVectorRequest request{};
-                        request.op = SFUVectorOp::Rope;
-                        request.input = &input;
-                        request.coefficients = &coefficients;
-                        request.positions = &positions;
-                        request.rowWidth = request.activeWidth = 64;
-                        request.coefficientStride = desc_.head_dim;
-                        request.coefficientOffset = dimTile_ * 64;
-                        vectorResult_ = {};
-                        if (!vectorEngine_->issueVectorOp(request, &vectorResult_)) { fail(); return; }
-                        ropeVectorCycles_ += vectorResult_.modeledCycles;
-                        ++ropeJobs_;
-                        phase_ = Phase::RopeWait;
+                        ropeInput_ = std::move(input); ropeCoefficients_ = std::move(coefficients);
+                        ropePositions_ = std::move(positions); vectorResult_ = {};
+                        phase_ = Phase::RopeSubmit; submitRopeVector();
                     });
     }
     void prepareInput() {
@@ -1718,7 +1851,17 @@ private:
             panelBytes_ += grouped.size();
             writes_.emplace_back(panel, std::move(grouped));
         }
-        if (kind_ == 2 && row_ % 64 + rowGroup() == 64 &&
+        if (normQkvStream_ && kind_ == 2) {
+            for (uint32_t dim=0;dim<64;++dim) {
+                std::vector<uint8_t> packed(rowGroup()*2);
+                for (uint32_t lane=0;lane<rowGroup();++lane) encode(packed,lane,values[lane*64+dim]);
+                const uint64_t panel=panelBase+
+                    (((uint64_t(head_)*(desc_.rows_per_node/256)+row_/256)*dimTiles+dimTile_)*4+(row_%256)/64)*tileBytes+
+                    dim*128+(row_%64)*2;
+                panelBytes_+=packed.size(); writes_.emplace_back(panel,std::move(packed));
+            }
+        }
+        if (!normQkvStream_ && kind_ == 2 && row_ % 64 + rowGroup() == 64 &&
             (reuseBlock_ || dimTile_ + 1 == dimTiles)) {
             for (uint32_t tile = reuseBlock_ ? dimTile_ : 0;
                  tile < (reuseBlock_ ? dimTile_ + 1 : dimTiles); ++tile) {
@@ -1738,6 +1881,30 @@ private:
         }
     }
     void advance() {
+        if (normQkvStream_) {
+            inputTile_=0;
+            if (++dimTile_ == desc_.head_dim/64) {
+                dimTile_=0;
+                if (++head_ == headCount()) {
+                    head_=0;
+                    if (++kind_ == 3) {
+                        kind_=0; row_+=rowGroup(); streamConsumedRows_+=rowGroup();
+                        if (row_ == blockRowEnd()) {
+                            if (streamState_ != StreamNormState::Done || streamBusy_ || streamReadyRows_ != 64) { fail(); return; }
+                            blockStart_+=256; row_=blockRowStart(); blockLoaded_=false;
+                            if (blockStart_ == desc_.rows_per_node) {
+                                std::printf("[PROJECTION_NORM_QKV_STREAM] core=%u rows=64 m_block=32 norm_batch=2 physical_arrays=64 beat_capacity_added=0 gm_capacity_added=0 overlap_cycles=%llu wait_cycles=%llu consumed_rows=%llu first_launch_tick=%llu last_norm_tick=%llu staging_budget=32768 pending=0 status=0\n",
+                                    executionCore(),(unsigned long long)streamOverlap_,(unsigned long long)streamWait_,
+                                    (unsigned long long)streamConsumedRows_,(unsigned long long)streamFirstLaunchTick_,(unsigned long long)streamLastNormTick_);
+                                phase_=Phase::WriteDrain; return;
+                            }
+                            phase_=Phase::LoadBlock; return;
+                        }
+                    }
+                }
+            }
+            phase_=Phase::LoadInput; return;
+        }
         if(allGemmWindow_ && window_.active()) {phase_=Phase::WindowGemm;window_.resumeOutput();return;}
         if (reuseBlock_) {
             if (rowFirst_) {
@@ -1843,9 +2010,10 @@ private:
     uint64_t normVectorCycles_ = 0, ropeVectorCycles_ = 0;
     uint64_t normJobs_ = 0, ropeJobs_ = 0, normAuditBytes_ = 0, rawAuditBytes_ = 0, panelBytes_ = 0;
     SFUVectorResult vectorResult_;
-    std::vector<double> gamma_, normInput_, panelValues_;
+    std::vector<double> gamma_, normInput_, panelValues_, ropeInput_, ropeCoefficients_;
+    std::vector<uint32_t> ropePositions_;
     GlobalMemoryAPI* memory_;
-    WorkerCommandProcessorAPI* processor_;
+    TileEngineAPI* processor_;
     ProjectionJobDesc desc_{};
     Phase phase_ = Phase::Idle;
     std::vector<uint32_t> arrays_;

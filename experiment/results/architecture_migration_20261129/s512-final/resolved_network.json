@@ -1,0 +1,24 @@
+{
+  "mesh": [
+    4,
+    6
+  ],
+  "link_bw": "512GB/s",
+  "xbar_bw": "1024GB/s",
+  "gm_link_bw": "256GB/s",
+  "hbm_nic_bw": "512GB/s",
+  "ltcm_local_bytes_per_cycle": 256,
+  "ltcm_read_ports": 1,
+  "ltcm_write_ports": 1,
+  "te_partial_c_read_bytes_per_cycle": 256,
+  "te_partial_c_write_bytes_per_cycle": 256,
+  "hbm_nodes": 4,
+  "hbm_node_bytes": 2147483648,
+  "backend": "ramulator2",
+  "hbm_config": "hbm2e_2500.yaml",
+  "timebase": "1ps",
+  "accelerator_clock": "1GHz",
+  "ticks_per_cycle": 1000,
+  "control": "manager_dispatch_and_completion_over_production_GlobalMemory_NoC",
+  "mapping": "4KiB_round_robin_pages_fixed_across_prefill_decode"
+}

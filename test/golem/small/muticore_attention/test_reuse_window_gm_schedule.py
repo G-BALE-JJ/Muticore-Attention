@@ -35,7 +35,7 @@ class ReuseWindowGmScheduleTest(unittest.TestCase):
             'std::printf("RESULT cycles=%llu reads=%llu\\n",(unsigned long long)clock,(unsigned long long)gm.readBytes);')
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)
-            for name in ('globalmemory/globalmemory.h','workercmdproc/workercmdproc.h'):
+            for name in ('globalmemory/globalmemory.h','tileengine/tileEngine.h'):
                 path=root/'sst/elements/golem'/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text('#include "stub.h"\n')
             (root/'stub.h').write_text(stub);(root/'test.cc').write_text(source)
             subprocess.run(['g++','-std=c++17','-O2','-I',str(root),'-I',str(ROOT/'src'),str(root/'test.cc'),'-o',str(root/'test')],check=True)
@@ -67,7 +67,7 @@ class ReuseWindowGmScheduleTest(unittest.TestCase):
             '(unsigned long long)wcp.firstLaunch,(unsigned long long)clock,(unsigned long long)gm.readBytes);')
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)
-            for name in ('globalmemory/globalmemory.h','workercmdproc/workercmdproc.h'):
+            for name in ('globalmemory/globalmemory.h','tileengine/tileEngine.h'):
                 path=root/'sst/elements/golem'/name;path.parent.mkdir(parents=True,exist_ok=True)
                 path.write_text('#include "stub.h"\n')
             (root/'stub.h').write_text(stub);(root/'test.cc').write_text(source)

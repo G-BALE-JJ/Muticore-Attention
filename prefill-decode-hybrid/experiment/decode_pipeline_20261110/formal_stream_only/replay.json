@@ -1,8 +1,0 @@
-{
-  "source": "/data/jjgong/LLM/prefill-decode-hybrid/experiment/optimized_dataflow_20261109/formal",
-  "unchanged": "Initial HBM bytes and full independent expected tensor image",
-  "changes": "Projection scheduling descriptors only",
-  "pipeline": true,
-  "coalesce": false,
-  "prefill_single_row_n": false
-}

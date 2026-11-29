@@ -48,7 +48,7 @@ std::vector<uint8_t> run(uint32_t rows,uint32_t lane,uint32_t tiles,uint32_t pan
  setenv("GOLEM_DECODER_OUTPUT_PANEL_TILES",std::to_string(panel).c_str(),1);
  setenv("GOLEM_DECODER_OUTPUT_WRITE_WINDOW",std::to_string(window).c_str(),1);
  setenv("GOLEM_DECODER_GEMM_PREFETCH",prefetch?"1":"0",1);
- GlobalMemoryAPI gm;WorkerCommandProcessorAPI wcp;SFUAPI sfu;DecoderOpJob job(&gm,&wcp,&sfu);
+ GlobalMemoryAPI gm;TileEngineAPI wcp;SFUAPI sfu;DecoderOpJob job(&gm,&wcp,&sfu);
  DecoderOpDesc d{};d.magic=GOLEM_DECODER_OP_MAGIC;d.size_bytes=sizeof(d);d.op=1;d.rows=rows;
  d.input_dim=128;d.output_dim=tiles*64;d.lane=lane;d.manager=0;d.epoch=7;
  d.input_addr=0x40000000;d.output_addr=0x60000000;d.node_stride=0x08000000;d.weights_offset=0x01000000;
@@ -99,7 +99,7 @@ class DecoderPanelsTest(unittest.TestCase):
         self.assertIn('struct Pending', ASYNC_STUB)
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for name in ('globalmemory/globalmemory.h', 'workercmdproc/workercmdproc.h'):
+            for name in ('globalmemory/globalmemory.h', 'tileengine/tileEngine.h'):
                 path = root / 'sst/elements/golem' / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text('#include "stub.h"\n')

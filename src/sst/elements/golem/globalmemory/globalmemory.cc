@@ -1,3 +1,4 @@
+#include <sst/elements/golem/attention/ltcmShadowTrace.h>
 #include "sst_config.h"
 #include "globalmemory.h"
 #include <sst/elements/golem/attention/resourceTrace.h>
@@ -88,7 +89,7 @@ GlobalMemoryImplement::GlobalMemoryImplement(ComponentId_t id, Params& params)
         params.find<std::string>("local_access_clock", "1GHz");
     localAccessBaseLatencyCycles_ =
         params.find<uint32_t>("local_access_base_latency_cycles", 1);
-    localAccessBytesPerCycle_ = params.find<uint32_t>("local_access_bytes_per_cycle", 64);
+    localAccessBytesPerCycle_ = params.find<uint32_t>("local_access_bytes_per_cycle", 256);
     localAccessReadPorts_ = params.find<uint32_t>("local_access_read_ports", 1);
     localAccessWritePorts_ = params.find<uint32_t>("local_access_write_ports", 1);
     localAccessQueueDepth_ = params.find<uint32_t>("local_access_queue_depth", 32);
@@ -107,6 +108,7 @@ GlobalMemoryImplement::GlobalMemoryImplement(ComponentId_t id, Params& params)
         LocalGmBankScheduler::Config c;
         c.banks = params.find<uint32_t>("local_access_banks", 8);
         c.lineBytes = params.find<uint32_t>("local_access_line_bytes", 128);
+        c.bytesPerCycle = params.find<uint32_t>("local_access_bank_bytes_per_cycle", 256);
         c.responseCycles = params.find<uint32_t>("local_access_response_cycles", 1);
         c.responseCapacity = params.find<uint32_t>("local_access_response_capacity", 32);
         c.requestCapacity = localAccessQueueDepth_;
@@ -144,6 +146,7 @@ GlobalMemoryImplement::GlobalMemoryImplement(ComponentId_t id, Params& params)
 
     globalBase = baseAddr - expectedMinBase;
     coreEndpointMap.reserve(8);
+    networkEndpointName = params.find<std::string>("network_endpoint_name", getName());
 
     // 加载网络接口子组件
     num_vns = params.find<int>("num_vns", -1);
@@ -518,7 +521,16 @@ constexpr uint64_t WRITE_FLAG_OFFSET = 24;      // size - 24
 constexpr uint64_t READ_SLOT_SELECT_OFFSET = 16; // size - 16
 }
 
+uint64_t GlobalMemoryImplement::dmaStatusAddress(uint64_t offset) const {
+    constexpr uint64_t controlBase = uint64_t{1} << 62;
+    return separateDmaRegisters_ ? controlBase + DMA_FLAG_REGION_SIZE - offset :
+                                  baseAddr + size - offset;
+}
+
 uint64_t GlobalMemoryImplement::read_u64_from_storage(uint64_t addr) const {
+    constexpr uint64_t controlBase = uint64_t{1} << 62;
+    if (separateDmaRegisters_ && addr >= controlBase && addr - controlBase < DMA_FLAG_REGION_SIZE)
+        return dmaRegisters_.at((addr - controlBase) / sizeof(uint64_t));
     if (addr < baseAddr || (addr + sizeof(uint64_t)) > (baseAddr + size)) {
         output->fatal(CALL_INFO, -1,
                       "GlobalMemory '%s' read_u64_from_storage out of range: addr=0x%" PRIx64 "\n",
@@ -531,6 +543,11 @@ uint64_t GlobalMemoryImplement::read_u64_from_storage(uint64_t addr) const {
 }
 
 void GlobalMemoryImplement::write_u64_to_storage(uint64_t addr, uint64_t value) {
+    constexpr uint64_t controlBase = uint64_t{1} << 62;
+    if (separateDmaRegisters_ && addr >= controlBase && addr - controlBase < DMA_FLAG_REGION_SIZE) {
+        dmaRegisters_.at((addr - controlBase) / sizeof(uint64_t)) = value;
+        return;
+    }
     if (addr < baseAddr || (addr + sizeof(uint64_t)) > (baseAddr + size)) {
         output->fatal(CALL_INFO, -1,
                       "GlobalMemory '%s' write_u64_to_storage out of range: addr=0x%" PRIx64 "\n",
@@ -547,15 +564,15 @@ void GlobalMemoryImplement::get_dma_flag_addrs(bool is_write, uint8_t read_slot,
                       getName().c_str(), size);
     }
     if (is_write) {
-        seq_addr = baseAddr + size - WRITE_SEQ_OFFSET;
-        flag_addr = baseAddr + size - WRITE_FLAG_OFFSET;
+        seq_addr = dmaStatusAddress(WRITE_SEQ_OFFSET);
+        flag_addr = dmaStatusAddress(WRITE_FLAG_OFFSET);
     } else {
         if (read_slot == 0) {
-            seq_addr = baseAddr + size - READ0_SEQ_OFFSET;
-            flag_addr = baseAddr + size - READ0_FLAG_OFFSET;
+            seq_addr = dmaStatusAddress(READ0_SEQ_OFFSET);
+            flag_addr = dmaStatusAddress(READ0_FLAG_OFFSET);
         } else if (read_slot == 1) {
-            seq_addr = baseAddr + size - READ1_SEQ_OFFSET;
-            flag_addr = baseAddr + size - READ1_FLAG_OFFSET;
+            seq_addr = dmaStatusAddress(READ1_SEQ_OFFSET);
+            flag_addr = dmaStatusAddress(READ1_FLAG_OFFSET);
         } else {
             output->fatal(CALL_INFO, -1,
                           "GlobalMemory '%s' invalid DMA read slot=%u\n",
@@ -570,6 +587,7 @@ void GlobalMemoryImplement::wr_to_globalmem(uint64_t wr_addr, size_t length, con
     // Trace all accesses outside it; full-run audit rejects untimed tensor data.
     if (wr_addr < baseAddr || wr_addr - baseAddr >= 0x8000 ||
         length > 0x8000 - (wr_addr - baseAddr)) {
+        ltcmShadowInterval(core_id,5,0,uint64_t(-1),getCurrentSimCycle(),getCurrentSimCycle(),getCurrentSimCycle(),wr_addr,length);
         traceResourceInterval("gm", "untimed_write", core_id, 0, 0, 0,
             getCurrentSimCycle(), getCurrentSimCycle(), getCurrentSimCycle(), getCurrentSimCycle(),
             length, 0, wr_addr, -1, -1, true);
@@ -607,6 +625,7 @@ void GlobalMemoryImplement::rd_from_globalmem(uint64_t rd_addr, size_t length, s
     // Trace all accesses outside it; full-run audit rejects untimed tensor data.
     if (rd_addr < baseAddr || rd_addr - baseAddr >= 0x8000 ||
         length > 0x8000 - (rd_addr - baseAddr)) {
+        ltcmShadowInterval(core_id,4,0,uint64_t(-1),getCurrentSimCycle(),getCurrentSimCycle(),getCurrentSimCycle(),rd_addr,length);
         traceResourceInterval("gm", "untimed_read", core_id, 0, 0, 0,
             getCurrentSimCycle(), getCurrentSimCycle(), getCurrentSimCycle(), getCurrentSimCycle(),
             length, 0, rd_addr, -1, -1, true);
@@ -850,6 +869,12 @@ void GlobalMemoryImplement::handleLocalAccessEvent(Event* ev)
     PendingLocalAccess request = std::move(it->second);
     localAccessPending_.erase(it);
 
+    // Direct TU-local hook: an old transport DSO may interpose the weak
+    // inline traceResourceInterval helper. Binary evidence must not depend on it.
+    ltcmShadowInterval(core_id, request.kind == PendingLocalAccess::Kind::Read ? 0 : 1,
+        request.requestId, static_cast<uint64_t>(request.client), request.submitCycle,
+        request.serviceStartTick, getCurrentSimCycle(), request.addr, request.length,
+        !request.cancelled && (request.ownerGeneration == 0 || attentionGenerationFence_.matches(request.ownerGeneration)));
     traceResourceInterval("gm", request.kind == PendingLocalAccess::Kind::Read ? "local_read" : "local_write",
         core_id, request.requestId, request.tag, request.ownerGeneration,
         request.submitCycle, request.serviceStartTick, getCurrentSimCycle(), getCurrentSimCycle(),
@@ -975,7 +1000,7 @@ void GlobalMemoryImplement::issueNextDmaLandingChunk(uint64_t landingTag)
         landing.data.begin() + landing.offset,
         landing.data.begin() + landing.offset + chunkBytes);
     const uint64_t chunkAddr = landing.op.gm_dst_addr + landing.offset;
-    const bool accepted = localWriteAsync(
+    const bool accepted = GlobalMemoryImplement::localWriteAsync(
         chunkAddr, chunk, LocalMemoryClient::Dma, landingTag,
         [this, chunkBytes](bool ok, uint64_t tag) {
             auto landingIt = pendingDmaLandings_.find(tag);
@@ -1411,7 +1436,7 @@ void GlobalMemoryImplement::init(unsigned int phase) {
         if ( !init_broadcast_done ) {
             // 广播自身 EndpointInfo，供其它组件解析映射
             SST::MemHierarchy::MemLinkBase::EndpointInfo info;
-            info.name = getName();
+            info.name = networkEndpointName;
             info.addr = static_cast<uint64_t>(network_id);
             info.id = static_cast<uint32_t>(core_id);
             info.region.setDefault();
@@ -1511,11 +1536,11 @@ void GlobalMemoryImplement::finish() {
         const auto& c = localBankScheduler_->config();
         const auto& s = localBankScheduler_->stats();
         output->output("GOLEM_LOCAL_GM_BANK_STATS core=%d capacity=%" PRIu64
-            " banks=%u line_bytes=%u response_cycles=%u response_capacity=%u"
+            " banks=%u line_bytes=%u bank_bytes_per_cycle=%u response_cycles=%u response_capacity=%u"
             " compute_beats=%" PRIu64 " dma_beats=%" PRIu64 " payload_bytes=%" PRIu64
             " bank_conflict_cycles=%" PRIu64 " response_blocked_lane_cycles=%" PRIu64
             " response_high_water=%" PRIu64 " pending=%zu queued=%zu\n",
-            core_id, size, c.banks, c.lineBytes, c.responseCycles, c.responseCapacity,
+            core_id, size, c.banks, c.lineBytes, c.bytesPerCycle, c.responseCycles, c.responseCapacity,
             s.laneBeats[0], s.laneBeats[1], s.payloadBytes, s.bankConflictCycles,
             s.responseBlockedLaneCycles, s.responseHighWater, localAccessPending_.size(),
             localBankScheduler_->queued());
@@ -1662,6 +1687,13 @@ void GlobalMemoryImplement::dma_write_from_globalmem_to_host(uint64_t gm_src_add
         return;
     }
 
+    if (ltcmShadowEnabled()) {
+        const auto submitted=getCurrentSimCycle();
+        cb=[this,cb,submitted,gm_src_addr,length](bool ok) {
+            ltcmShadowInterval(core_id,3,0,0,submitted,submitted,getCurrentSimCycle(),gm_src_addr,length,ok);
+            cb(ok);
+        };
+    }
     auto state = std::make_shared<TransferState>();
     state->gmSrc = gm_src_addr;
     state->hostDst = dst_pa;
@@ -1672,7 +1704,7 @@ void GlobalMemoryImplement::dma_write_from_globalmem_to_host(uint64_t gm_src_add
         const size_t remaining = state->length - state->offset;
         const size_t chunkBytes = std::min<size_t>(remaining, localAccessMaxRequestBytes_);
         const uint64_t localTag = nextLocalDmaTag_++;
-        const bool accepted = localReadAsync(
+        const bool accepted = GlobalMemoryImplement::localReadAsync(
             state->gmSrc + state->offset,
             chunkBytes,
             LocalMemoryClient::Dma,
@@ -1989,6 +2021,13 @@ void GlobalMemoryImplement::dma_read_from_host_to_globalmem(uint64_t src_pa, siz
                                                             DmaRequestKind kind,
                                                             const DmaConsumerMetadata& consumer)
 {
+    if (ltcmShadowEnabled()) {
+        const auto submitted=getCurrentSimCycle();
+        cb=[this,cb,submitted,gm_dst_addr,length](bool ok) {
+            ltcmShadowInterval(core_id,2,0,0,submitted,submitted,getCurrentSimCycle(),gm_dst_addr,length,ok);
+            if(cb)cb(ok);
+        };
+    }
     dma_read_from_host_to_globalmem_impl(src_pa, length, gm_dst_addr, cb, 0, kind, consumer);
 }
 
@@ -2011,7 +2050,7 @@ void GlobalMemoryImplement::dma_read_from_host_to_globalmem_impl(uint64_t src_pa
     const size_t kBurst = static_cast<size_t>(dma_burst_bytes); // bytes per chunk
     uint64_t seq_addr = 0;
     uint64_t flag_addr = 0;
-    const uint64_t read_slot_addr = baseAddr + size - READ_SLOT_SELECT_OFFSET;
+    const uint64_t read_slot_addr = dmaStatusAddress(READ_SLOT_SELECT_OFFSET);
     const uint64_t read_slot_raw = read_u64_from_storage(read_slot_addr);
     const uint8_t read_slot = static_cast<uint8_t>(read_slot_raw & 0x1ULL);
     get_dma_flag_addrs(false, read_slot, seq_addr, flag_addr);

@@ -175,7 +175,7 @@ def main():
                        ROOT / "test/golem/small/muticore_attention/golem_projection_runtime.h",
                        ROOT / "test/golem/small/muticore_attention/golem_attention_runtime.cpp",
                        ROOT / "src/sst/elements/golem/rocc/roccAnalog.h",
-                       ROOT / "src/sst/elements/golem/workercmdproc/workercmdproc.h",
+                       ROOT / "src/sst/elements/golem/tileengine/tileEngine.h",
                        ROOT / "src/sst/elements/golem/array/mvmComputeArray.h",
                        ROOT / "test/golem/architecture/cpu_builder.py",
                        ROOT / "test/golem/small/muticore_attention/projection_case.py"]

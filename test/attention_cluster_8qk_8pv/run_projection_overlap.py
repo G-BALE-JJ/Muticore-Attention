@@ -32,7 +32,7 @@ SOURCES += [ROOT / path for path in (
     'src/sst/elements/golem/globalmemory/globalmemory.h',
     'src/sst/elements/golem/array/computeArray.h',
     'src/sst/elements/golem/array/mvmComputeArray.h',
-    'src/sst/elements/golem/workercmdproc/workercmdproc.h',
+    'src/sst/elements/golem/tileengine/tileEngine.h',
     'src/sst/elements/golem/rocc/roccAnalog.h',
     'src/sst/elements/golem/sfu/sfu.cc',
     'src/sst/elements/golem/sfu/sfu.h',

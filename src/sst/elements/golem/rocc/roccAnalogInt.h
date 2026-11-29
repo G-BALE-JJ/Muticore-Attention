@@ -37,7 +37,9 @@ public:
         {"array", "Analog array model", "SST::Golem::ComputeArray"},
         {"global_memory", "Local global memory","SST::Golem::GlobalMemoryAPI"},
         {"group_ctrl", "Group control endpoint", "SST::SubComponent"},
-        {"request_scheduler", "Request scheduler endpoint", "SST::SubComponent"})
+        {"request_scheduler", "Request scheduler endpoint", "SST::SubComponent"},
+        {"tile_engine", "Tile execution and format conversion engine", "SST::Golem::TileEngineAPI"},
+        {"sfu", "Special function unit", "SST::Golem::SFUAPI"})
 
     SST_ELI_DOCUMENT_PORTS(
         {"dcache_link", "Connects the RoCC frontend to the data cache", {}})

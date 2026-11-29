@@ -11,7 +11,7 @@ class PartialCPrefetchTest(unittest.TestCase):
         # Drive the production readiness predicate with every completion order.
         # In particular {0,1,1,1}, current=0 used to read a stale tile-zero C.
         body = r'''
-#include <sst/elements/golem/workercmdproc/partialCPrefetch.h>
+#include <sst/elements/golem/tileengine/partialCPrefetch.h>
 #include <algorithm>
 #include <cassert>
 using SST::Golem::firstPartialReadyForNextWindow;

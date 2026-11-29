@@ -17,8 +17,8 @@ enum class SFUNonlinearBackend { Libm, Lut };
 
 // Host carriers may be float/double. In FP16 mode every operand and operation
 // result is binary16, RNE, with gradual underflow and IEEE infinities/NaNs.
-// Libm and exact FP16 ROM share the v2 arithmetic contract. ROM lookup invokes
-// no runtime transcendental; LOG/TANH remain explicitly on the libm path.
+// EXP/SiLU ROMs use bounded PWL approximations with FP16 output. RSQRT is
+// FP16 SQRT followed by FP16 RCP. LOG/TANH retain their libm path.
 class SFUArithmetic {
 public:
     explicit SFUArithmetic(SFUInternalPrecision precision = SFUInternalPrecision::FP16,

@@ -33,7 +33,7 @@ int main(){
   stub=stub.replace('reads.push_back({src,size});','reads.push_back({src,size});dmaDestinations.push_back({dst,size});')
   with tempfile.TemporaryDirectory() as directory:
    path=Path(directory)
-   for name in ('globalmemory/globalmemory.h','workercmdproc/workercmdproc.h'):
+   for name in ('globalmemory/globalmemory.h','tileengine/tileEngine.h'):
     p=path/'sst/elements/golem'/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text('#include "stub.h"\n')
    (path/'stub.h').write_text(stub);(path/'test.cc').write_text(source)
    includes=['-I',str(path)]

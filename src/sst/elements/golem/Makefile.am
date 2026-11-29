@@ -24,6 +24,7 @@ libgolem_la_SOURCES = \
 	groupctrl/groupctrl.cc \
 	requestscheduler/requestscheduler.h \
 	requestscheduler/requestscheduler.cc \
+	alu/workerAlu.h \
 	sfu/sfu.h \
 	sfu/vector_math.h \
 	sfu/arithmetic.h \
@@ -32,34 +33,44 @@ libgolem_la_SOURCES = \
 	sfu/lut.h \
 	sfu/lut_tables.h \
 	sfu/hardware_pipeline.h \
+	tileengine/input_converter.h \
+	tileengine/conversionPort.h \
 	sfu/vector_pipeline.h \
 	sfu/row_pipeline.h \
 	sfu/sfu.cc \
-	workercmdproc/workercmdproc.h \
+	ltcm/ltcm.h \
+	ltcm/ltcm.cc \
+	ltcm/ltcmManager.h \
+	ltcm/ltcmManager.cc \
+	hybrid/residentTensor.h \
 	tileengine/tileEngine.h \
-	tileengine/workloadPlacement.h \
-	tileunit/tileUnitAPI.h \
+	tileunit/hostProjection.h \
 	tileunit/tileUnit.h \
+	tileunit/tileUnitAPI.h \
 	tileunit/tileUnitArray.h \
 	tileunit/tileUnitArrayModel.h \
 	computeunit/computeUnit.h \
 	computeunit/multiPrecisionComputeUnit.h \
 	computeunit/peTiming.h \
 	computeunit/peTiming.def \
-	isa/precision.h \
 	isa/nativeDescriptor.h \
-	workercmdproc/partialCPrefetch.h \
+	isa/xtilemc_isa.h \
+	isa/precision.h \
+	tileengine/workloadPlacement.h \
+	tileengine/partialCPrefetch.h \
 	attention/attentionCluster.h \
 	attention/decoderMemoryLayout.h \
 	attention/decoderOpAbi.h \
 	attention/decoderOpJob.h \
 	attention/pvWoHandoff.h \
 	attention/pvWoInputInterface.h \
+	attention/pvSliceAssembly.h \
+	attention/ffnTileReadiness.h \
 	rocc/roccAnalog.h \
 	rocc/roccAnalogFloat.h \
 	rocc/roccAnalogInt.h \
 	globalmemory/globalmemory.h \
-	globalmemory/globalmemory.cc 
+	globalmemory/globalmemory.cc
 
 EXTRA_DIST = \
 	tests/small/mvm_float_array/multi_array/Makefile \
@@ -140,3 +151,5 @@ install-exec-hook:
 ##########################################################################
 ##########################################################################
 ##########################################################################
+
+EXTRA_DIST += sfu/lut_manifest.json

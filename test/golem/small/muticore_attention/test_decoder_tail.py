@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-ROOT=next(p for p in Path(__file__).resolve().parents if (p / 'configure.ac').is_file())
+ROOT=Path(__file__).resolve().parents[4]
 STUB=r'''
 #pragma once
 #include <algorithm>
@@ -17,13 +17,14 @@ STUB=r'''
 #include <sst/elements/golem/sfu/vector_math.h>
 namespace SST { namespace Golem {
 enum class LocalMemoryClient {RoCC};
-enum class AttentionClusterTrafficClass {ProjectionWeights,ProjectionInputScatter,ProjectionOutput};
+enum class AttentionClusterTrafficClass { QkKMatrix, PvVMatrix, SequentialQkInputScatter, SequentialPvInputScatter,ProjectionWeights,ProjectionInputScatter,ProjectionOutput};
 struct SFUVectorResult {std::vector<double> values; uint64_t readyTick=0; bool completed=false;};
 struct SFUAPI {bool issueVectorOp(const SFUVectorRequest&,SFUVectorResult*) {return false;}};
 struct GlobalMemoryAPI {
  std::map<uint64_t,uint8_t> bytes;
  std::vector<std::pair<uint64_t,size_t>> reads,writes;
  uint64_t getBaseAddr() const {return 0;} uint64_t getSize() const {return 2*1024*1024;}
+ bool localRangeValid(uint64_t addr, size_t size) const {return addr <= getSize() && size <= getSize()-addr;}
  size_t localMaxRequestBytes() const {return 4096;}
  bool localReadAsync(uint64_t addr,size_t size,LocalMemoryClient,uint64_t tag,
   std::function<void(bool,uint64_t,const std::vector<uint8_t>&)> cb) {
@@ -43,7 +44,7 @@ struct GlobalMemoryAPI {
  double get(uint64_t addr) {return golem_fp16_to_float(uint16_t(bytes[addr])|(uint16_t(bytes[addr+1])<<8));}
  uint16_t bytes_dummy=0;
 };
-struct WorkerCommandProcessorAPI {
+struct TileEngineAPI {
  bool partialOwned=false;std::vector<uint8_t> partial;uint64_t partialWriteReady=0;
  bool beginProjectionPartialBuffer(size_t bytes) {
   if(partialOwned || bytes>1048576)return false;partialOwned=true;partial.resize(bytes);return true;
@@ -92,7 +93,7 @@ SOURCE=r'''
 #include <sst/elements/golem/attention/decoderOpJob.h>
 using namespace SST::Golem;
 void run(uint32_t rows,uint32_t lane,uint32_t manager,uint32_t tileBegin=0) {
- GlobalMemoryAPI gm;WorkerCommandProcessorAPI wcp;SFUAPI sfu;DecoderOpJob job(&gm,&wcp,&sfu);
+ GlobalMemoryAPI gm;TileEngineAPI wcp;SFUAPI sfu;DecoderOpJob job(&gm,&wcp,&sfu);
  DecoderOpDesc d{};d.magic=GOLEM_DECODER_OP_MAGIC;d.size_bytes=sizeof(d);d.op=1;d.rows=rows;
  d.input_dim=128;d.output_dim=64;d.lane=lane;d.manager=manager;d.output_tile_begin=tileBegin;
  d.input_addr=0x10000000;d.output_addr=0x20000000;d.node_stride=0x08000000;d.weights_offset=0x01000000;
@@ -117,7 +118,7 @@ void run(uint32_t rows,uint32_t lane,uint32_t manager,uint32_t tileBegin=0) {
  if(rows==1)for(auto count:wcp.active)assert(count==1);
 }
 void embedding(uint32_t rows,uint32_t lane,bool invalid=false) {
- GlobalMemoryAPI gm;WorkerCommandProcessorAPI wcp;SFUAPI sfu;DecoderOpJob job(&gm,&wcp,&sfu);
+ GlobalMemoryAPI gm;TileEngineAPI wcp;SFUAPI sfu;DecoderOpJob job(&gm,&wcp,&sfu);
  DecoderOpDesc d{};d.magic=GOLEM_DECODER_OP_MAGIC;d.size_bytes=sizeof(d);d.op=6;d.rows=rows;
  d.input_dim=9;d.output_dim=64;d.lane=lane;d.manager=0;
  d.input_addr=0x10000000;d.output_addr=0x20000000;d.node_stride=0x08000000;d.weights_offset=0x01000000;
@@ -158,7 +159,7 @@ class DecoderTailTest(unittest.TestCase):
     def test_m1_and_partial_row_groups_use_real_job_without_padded_dma(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)
-            for name in ('globalmemory/globalmemory.h','workercmdproc/workercmdproc.h'):
+            for name in ('globalmemory/globalmemory.h','tileengine/tileEngine.h'):
                 path=root/'sst/elements/golem'/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text('#include "stub.h"\n')
             (root/'stub.h').write_text(STUB);(root/'test.cc').write_text(SOURCE)
             subprocess.run(['g++','-std=c++17','-O2','-I',str(root),'-I',str(ROOT/'src'),str(root/'test.cc'),'-o',str(root/'test')],check=True)

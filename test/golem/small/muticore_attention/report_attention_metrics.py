@@ -49,7 +49,7 @@ def build_report(lifecycle_result, numerical_result, *, profile, mpi_ranks,
     cross_query = dict(lifecycle.get("kv_cross_query_prefetch", {}))
     attention_cluster = dict(lifecycle.get("attention_cluster", {}))
     if wcp:
-        wcp["clock_domain"] = "worker_command_processor_component_cycles"
+        wcp["clock_domain"] = "tile_engine_component_cycles"
         wcp["clock_hz"] = clock.get("model_clocks_hz", {}).get(
             "vanadis_cpu_rocc_sfu_local_gm"
         )
@@ -94,7 +94,7 @@ def build_report(lifecycle_result, numerical_result, *, profile, mpi_ranks,
             "end-to-end latency"
         )
     if qk_row_burst:
-        qk_row_burst["clock_domain"] = "worker_command_processor_component_cycles"
+        qk_row_burst["clock_domain"] = "tile_engine_component_cycles"
         qk_row_burst["clock_hz"] = clock.get("model_clocks_hz", {}).get(
             "vanadis_cpu_rocc_sfu_local_gm"
         )

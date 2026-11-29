@@ -7,6 +7,9 @@ CXX=$(RISCV_MUSL_TOOLCHAIN_BIN)/riscv64-linux-musl-g++
 LDFLAGS=-static -no-pie -fopenmp
 LDFLAGS_PTHREAD=-static -no-pie -pthread
 LDFLAGS_STATIC=-static -no-pie
+ifeq ($(GOLEM_XTILEMC_V01),1)
+XTILEMC_FLAGS := -DGOLEM_XTILEMC_V01 -I../../../../src
+endif
 
 PROG1=mvm_noc_int_array
 PROG3=mvm_single_router
@@ -42,7 +45,7 @@ $(PROG6) : $(PROG6).cpp
 
 $(PROG7_OUT) : $(PROG7).cpp golem_matmul_runtime.cpp
 	mkdir -p $(dir $@)
-	$(CXX) $(CFLAGS) $(LDFLAGS_STATIC) -o $@ $(PROG7).cpp golem_matmul_runtime.cpp
+	$(CXX) $(CFLAGS) $(XTILEMC_FLAGS) $(LDFLAGS_STATIC) -o $@ $(PROG7).cpp golem_matmul_runtime.cpp
 
 $(PROG8) : $(PROG8).cpp
 	$(CXX) $(CFLAGS) $(LDFLAGS_STATIC) -o $(ARCH)/$@ $<

@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <utility>
 #include <sst/elements/golem/sfu/hardware_pipeline.h>
+#include <sst/elements/golem/alu/workerAlu.h>
 #include <sst/elements/golem/sfu/vector_math.h>
 
 namespace SST { namespace Golem {
@@ -81,6 +82,22 @@ public:
         stagingHighWater = std::max(stagingHighWater, stagingUsed_);
         requestHighWater = std::max(requestHighWater, jobs_.size()); return true;
     }
+    // Software admission/credit policy; physical contexts and registers stay fixed.
+    void setNormScheduling(size_t activeRows, bool drainPriority, uint64_t admissionGap = 0) {
+        if (active() || !activeRows || activeRows > contexts_)
+            throw std::invalid_argument("invalid Norm software scheduling policy");
+        normActiveRows_ = activeRows; normDrainPriority_ = drainPriority;
+        normAdmissionGap_ = admissionGap;
+    }
+    void setNormGammaScheduling(bool enable) {
+        if(active())throw std::logic_error("live Norm/Gamma policy change");
+        normGammaDag_=enable;
+    }
+    void setMathInterleaving(bool enable) {
+        if(active())throw std::logic_error("live math interleaving policy change");
+        mathInterleaving_=enable;
+    }
+    void bindWorkerAlu(WorkerAlu* alu) { if(active())throw std::logic_error("live ALU bind"); alu_=alu; }
     bool active() const { return !jobs_.empty(); }
     size_t rowCapacity() const { return rowBytes_; }
     size_t stagingCapacity() const { return stagingBytes_; }
@@ -110,7 +127,14 @@ public:
             const auto token = pending_.begin()->second; const auto done = pending_.begin()->first;
             pending_.erase(pending_.begin());
             auto& c = rows_.at(token.context);
-            auto& b = c.beats.at(token.beat); b.busy = false;
+            auto& b = c.beats.at(token.beat);
+            const bool dag=alu_ && alu_->cfg.dependencySchedule && token.port==Port::Compute;
+            if(dag) {
+                b.completedMask|=uint16_t(1u<<token.micro);
+                if(b.completedMask!=uint16_t((1u<<microCount(c,b))-1))continue;
+                b.micro=microCount(c,b)-1;
+            }
+            b.busy = false;b.special={};
             complete(c, b, token.port);
             if (b.finished) {
                 c.completed += b.count; c.beats.erase(token.beat); --beatUsed_;
@@ -126,18 +150,31 @@ public:
                 }
             }
         }
-        admitRows();
-        if(active()) ++activeCycles;
+        admitRows(now);
+        if(active() && (!stepped_ || lastStepCycle_ != now)) ++activeCycles;
+        stepped_ = true; lastStepCycle_ = now;
         // Each credit covers a full lane beat for its entire read/compute/write
         // lifetime. All row contexts compete for the same fixed register pool.
         std::vector<uint64_t> allocation;
         for(const auto& entry:rows_) allocation.push_back(entry.first);
         auto allocationFirst=std::upper_bound(allocation.begin(),allocation.end(),beatCursor_);
         std::rotate(allocation.begin(),allocationFirst,allocation.end());
+        if (normDrainPriority_) {
+            // Stable ties retain rotating fairness. Only Norm contexts change order.
+            // A later phase releases a row sooner; within a phase finish its tail.
+            std::stable_sort(allocation.begin(), allocation.end(), [this](uint64_t a, uint64_t b) {
+                const auto& x = rows_.at(a); const auto& y = rows_.at(b);
+                const bool xn = jobs_.at(x.job).op == SFUVectorOp::RmsNorm;
+                const bool yn = jobs_.at(y.job).op == SFUVectorOp::RmsNorm;
+                if (!xn || !yn) return xn < yn;
+                if (x.phase != y.phase) return x.phase > y.phase;
+                return width(x)-x.completed < width(y)-y.completed;
+            });
+        }
         for(auto key:allocation) {
             auto& c=rows_.at(key);
             if(c.cursor==width(c) || (!overlap_ && !c.beats.empty()) ||
-               ((scalar(c.phase) || (c.phase==Phase::Reduce && !tree_)) && !c.beats.empty())) continue;
+               ((scalar(c.phase) || (c.phase==Phase::Reduce && !tree_) || (alu_ && !fused() && c.phase==Phase::NormMax)) && !c.beats.empty())) continue;
             if(beatUsed_==beatCapacity_){++beatBackpressure;continue;}
             Beat b; b.cursor=c.cursor; b.count=count(c);
             b.port=c.phase==Phase::Load ? Port::Write : (scalar(c.phase) && !(compensated(c) && c.phase==Phase::Mean)) ? Port::Compute : Port::Read;
@@ -158,22 +195,63 @@ public:
                 auto& c = rows_.at(key);
                 // Preserve per-port beat order within a phase. In-place tree
                 // writes can never pass earlier unread operands this way.
-                auto selected=c.beats.end();
-                for(auto it=c.beats.begin();it!=c.beats.end();++it)
-                    if(it->second.port==port && !it->second.busy){selected=it;break;}
+                // Each beat already owns its operand registers and SpecialRequest
+                // state. A stalled SFU input/queue must not block independent ALU
+                // work or other ready beats in this same row. Read/write ordering
+                // and the exact primitive dependency masks remain unchanged.
+                using BeatIterator = decltype(c.beats.begin());
+                std::vector<std::pair<BeatIterator,size_t>> candidates;
+                for(auto it=c.beats.begin();it!=c.beats.end();++it) {
+                    if(it->second.port!=port || it->second.busy)continue;
+                    if(alu_ && alu_->cfg.dependencySchedule && port==Port::Compute) {
+                        auto& candidate=it->second;
+                        for(size_t m=0;m<microCount(c,candidate);++m) {
+                            if(c.phase==Phase::NormMax && m+1==microCount(c,candidate) && it!=c.beats.begin())continue;
+                            if(!(candidate.issuedMask&(1u<<m)) &&
+                               (candidate.completedMask&dependencies(c,candidate,m))==dependencies(c,candidate,m))
+                                candidates.emplace_back(it,m);
+                        }
+                    } else candidates.emplace_back(it,it->second.micro);
+                    if(!mathInterleaving_ || port!=Port::Compute) {
+                        if(!candidates.empty())break;
+                    }
+                }
+                if(!mathInterleaving_ && candidates.size()>1)candidates.resize(1);
+                for(const auto& candidate:candidates) {
+                auto selected=candidate.first;
+                selected->second.micro=candidate.second;
                 if(selected==c.beats.end() || selected->second.busy) continue;
                 auto& b=selected->second;
                 auto& resource = pipeline(c,port,b);
-                if (now < resource.nextIssueCycle) { ++resourceBackpressure; ++portWaitCycles[pi]; continue; }
                 uint64_t done = 0;
-                if (!resource.reserve(now, &done)) { ++resourceBackpressure; ++portWaitCycles[pi]; continue; }
-                b.busy = true; pending_.emplace(done, Token{key,selected->first,port}); cursors_[pi] = key;
+                bool useAlu = false;
+                AluOp op = AluOp::Add;
+                size_t elements=b.count;
+                if (alu_ && port==Port::Compute) useAlu=aluMicro(c,b,op,elements);
+                if(useAlu) {
+                    WorkerAlu::Grant grant;
+                    if(elements && !alu_->reserve(op,elements,now,&grant)) {++resourceBackpressure;continue;}
+                    done=elements ? grant.done : now+1;
+                } else {
+                    if ((!mathInterleaving_ || port!=Port::Compute) && now < resource.nextIssueCycle) { ++resourceBackpressure; ++portWaitCycles[pi]; continue; }
+                    if(alu_ && port==Port::Compute) {
+                        auto& special=b.special[b.micro];
+                        const size_t inputs=&resource==&rsqrt_?1:2;
+                        if(!alu_->special(resource,b.count,inputs,now,special,done)) {++resourceBackpressure;continue;}
+                    } else if (!resource.reserve(now, &done)) { ++resourceBackpressure; ++portWaitCycles[pi]; continue; }
+                }
+                const bool dag=alu_ && alu_->cfg.dependencySchedule && port==Port::Compute;
+                if(dag)b.issuedMask|=uint16_t(1u<<b.micro);
+                else b.busy=true;
+                pending_.emplace(done, Token{key,selected->first,port,b.micro}); cursors_[pi] = key;
                 size_t bytes = 0;
                 if (port == Port::Read) { bytes = reads(c,b) * 2; readBytes += bytes; }
                 if (port == Port::Write) { bytes = b.count * 2 * (c.phase == Phase::Load || pairOutput(c) ? 2 : 1); writeBytes += bytes; }
                 ++portIssues[pi];
                 if (trace) trace({c.job, key, now, done, c.phase, port, b.cursor, b.count, bytes,
-                    &resource==&read_ ? "read" : &resource==&write_ ? "write" : &resource==&vector_ ? "vector" : &resource==&reduction_ ? "reduction" : &resource==&rsqrt_ ? "root" : "divide", b.micro});
+                    useAlu ? WorkerAlu::name(op) : &resource==&read_ ? "read" : &resource==&write_ ? "write" : &resource==&vector_ ? "vector" : &resource==&reduction_ ? "reduction" : &resource==&rsqrt_ ? "root" : "divide", b.micro});
+                break; // At most one accepted operation per context/pass.
+                }
                 // Compute has distinct vector/reduction/rsqrt pipelines, so
                 // another context may use a different unit in this cycle.
             }
@@ -194,7 +272,9 @@ private:
     };
     struct Beat {
         size_t cursor=0,count=0,micro=0; Port port=Port::Write; bool busy=false,finished=false;
-        std::vector<float> values, residuals;
+        std::vector<float> values, residuals,leftHi,leftLo,rightHi,rightLo;
+        uint16_t issuedMask=0,completedMask=0;
+        std::array<WorkerAlu::SpecialRequest,8> special{};
     };
     struct Row {
         uint64_t job = 0; size_t row = 0, cursor = 0, completed = 0, reduceSize = 0;
@@ -203,25 +283,39 @@ private:
         float scalar = 0, scalarLow = 0, accumulator = 0, maximum = 0, inputScale = 1, epsilon = 0;
         std::vector<float> x, gamma, work, other;
     };
-    struct Token { uint64_t context,beat; Port port; };
+    struct Token { uint64_t context,beat; Port port; size_t micro; };
     TensorHardwarePipeline &vector_, &reduction_, &rsqrt_, &read_, &write_;
     size_t lanes_, readElements_, writeElements_, rowBytes_, stagingBytes_, contexts_, maxRequests_;
+    WorkerAlu* alu_ = nullptr;
+    bool stepped_ = false;
+    uint64_t lastStepCycle_ = 0;
     SFUArithmetic arithmetic_; bool tree_; TensorHardwarePipeline* divide_;
     size_t beatCapacity_,beatUsed_=0; bool overlap_;
+    size_t normActiveRows_ = SIZE_MAX; bool normDrainPriority_ = false;
+    bool normGammaDag_ = false;
+    bool mathInterleaving_ = false;
+    uint64_t normAdmissionGap_ = 0, normNextAdmission_ = 0;
     uint64_t beatSequence_=0,beatCursor_=0;
     uint64_t sequence_ = 0, contextSequence_ = 0, admissionCursor_ = 0, cursors_[3] = {};
     size_t rowUsed_ = 0, stagingUsed_ = 0;
     std::map<uint64_t, Job> jobs_; std::map<uint64_t, Row> rows_;
     std::multimap<uint64_t, Token> pending_; std::vector<Completion> completed_;
     static bool scalar(Phase p) { return p == Phase::Mean || p == Phase::EpsilonScaleA || p == Phase::EpsilonScaleB || p == Phase::Epsilon || p == Phase::Rsqrt; }
-    void admitRows() {
+    void admitRows(uint64_t now) {
         while (rows_.size() < contexts_) {
             std::vector<uint64_t> order; for (const auto& j : jobs_) order.push_back(j.first);
             auto first = std::upper_bound(order.begin(), order.end(), admissionCursor_);
             std::rotate(order.begin(), first, order.end()); bool admitted = false;
             for (auto id : order) {
                 auto& j = jobs_.at(id);
+                if (j.op == SFUVectorOp::RmsNorm) {
+                    size_t activeNormRows = 0;
+                    for (const auto& entry : rows_)
+                        activeNormRows += jobs_.at(entry.second.job).op == SFUVectorOp::RmsNorm;
+                    if (activeNormRows >= normActiveRows_ || (activeNormRows && now < normNextAdmission_)) continue;
+                }
                 if (j.nextRow == j.input.size() / j.width || j.width * 8 > rowBytes_ - rowUsed_) continue;
+                if (j.op == SFUVectorOp::RmsNorm) normNextAdmission_ = now + normAdmissionGap_;
                 Row c; c.job = id; c.row = j.nextRow++; c.reduceSize = j.width;
                 for (auto* v : {&c.x, &c.gamma, &c.work, &c.other}) v->resize(j.width);
                 rows_.emplace(++contextSequence_, std::move(c)); rowUsed_ += j.width * 8;
@@ -239,8 +333,11 @@ private:
         return j.width;
     }
     bool compensated(const Row& c) const {return arithmetic_.fp16() && tree_ && jobs_.at(c.job).op==SFUVectorOp::RmsNorm;}
-    bool pairOutput(const Row& c) const {return compensated(c) && (c.phase==Phase::Square || c.phase==Phase::Reduce || c.phase==Phase::Scale);}
+    bool fused() const {return alu_ && alu_->cfg.dependencySchedule;}
+    bool pairOutput(const Row& c) const {return compensated(c) && (c.phase==Phase::Square || c.phase==Phase::Reduce || (c.phase==Phase::Scale && !fused()));}
     size_t microCount(const Row& c) const {
+        if(fused() && c.phase==Phase::RopeLeft)return 4;
+        if(fused() && compensated(c) && c.phase==Phase::Scale)return 8;
         if(!compensated(c))return 1;
         switch(c.phase) {
         case Phase::Square:return 2;
@@ -251,7 +348,80 @@ private:
         default:return 1;
         }
     }
+    size_t microCount(const Row& c,const Beat& b) const {
+        if(alu_ && c.phase==Phase::RopeMerge)return 2;
+        if(alu_ && c.phase==Phase::NormMax) {
+            size_t levels=0;for(size_t n=b.count;n>1;n=(n+1)/2)++levels;
+            return 2+levels; // abs, tree MAX, scalar merge with previous beat
+        }
+        return microCount(c);
+    }
+    uint16_t dependencies(const Row& c,const Beat&,size_t micro) const {
+        // Original FP16 expression DAG, preserving every primitive/rounding.
+        if(compensated(c) && (c.phase==Phase::Reduce || c.phase==Phase::Epsilon)) {
+            static constexpr uint16_t deps[]={0,1u<<0,1u<<1,1u<<2,1u<<1,(1u<<3)|(1u<<4),1u<<5,1u<<6};
+            return deps[micro];
+        }
+        if(compensated(c) && c.phase==Phase::Rsqrt) {
+            static constexpr uint16_t deps[]={0,1u<<0,1u<<1,1u<<0,(1u<<2)|(1u<<3)};
+            return deps[micro];
+        }
+        if(normGammaDag_ && fused() && compensated(c) && c.phase==Phase::Scale) {
+            // q.hi DIV -> residual FMA/FMA/DIV and gamma MUL/FMA are independent.
+            // The final correction FMA joins q.lo and the gamma residual.
+            static constexpr uint16_t deps[]={0,1u<<0,1u<<1,1u<<2,1u<<0,1u<<4,
+                                               (1u<<3)|(1u<<5),(1u<<4)|(1u<<6)};
+            return deps[micro];
+        }
+        if(fused() && c.phase==Phase::RopeLeft) {
+            static constexpr uint16_t deps[]={0,0,3,3};return deps[micro];
+        }
+        if((compensated(c) && c.phase==Phase::Mean) || c.phase==Phase::RopeMerge)return 0;
+        return micro?uint16_t(1u<<(micro-1)):0;
+    }
+    bool aluMicro(const Row& c,const Beat& b,AluOp& op,size_t& count) const {
+        if(compensated(c)) {
+            if(c.phase==Phase::InputScale || c.phase==Phase::Mean || c.phase==Phase::EpsilonScaleA || c.phase==Phase::EpsilonScaleB)return false;
+            if(c.phase==Phase::Rsqrt) {
+                if(b.micro==0 || b.micro==4)return false;
+                op=b.micro==1?AluOp::Fma:b.micro==2?AluOp::Add:AluOp::Mul;return true;
+            }
+            if(c.phase==Phase::Scale) {
+                if(b.micro==0||b.micro==3)return false;
+                op=b.micro==4?AluOp::Mul:b.micro==7?AluOp::Add:AluOp::Fma;return true;
+            }
+            if(c.phase==Phase::Square){op=b.micro==0?AluOp::Mul:AluOp::Fma;return true;}
+            if(c.phase==Phase::Gamma){op=b.micro==0?AluOp::Mul:b.micro==3?AluOp::Add:AluOp::Fma;return true;}
+            if(c.phase==Phase::Reduce || c.phase==Phase::Epsilon) {
+                op=b.micro>=1&&b.micro<=4?AluOp::Sub:AluOp::Add;
+                if(c.phase==Phase::Reduce) count=std::min(b.count,c.reduceSize/2>b.cursor?c.reduceSize/2-b.cursor:0);
+                return true;
+            }
+        }
+        if(fused() && c.phase==Phase::RopeLeft) {
+            op=b.micro<2?AluOp::Mul:b.micro==2?AluOp::Sub:AluOp::Add;
+            if(b.micro>=2)count=(b.count+(b.micro==3?b.cursor%2:1-b.cursor%2))/2;
+            return true;
+        }
+        switch(c.phase) {
+        case Phase::NormMax:
+            if(!b.micro){op=AluOp::Abs;return true;}
+            op=AluOp::Max;
+            if(b.micro+1==microCount(c,b)){count=1;return true;}
+            for(size_t level=1;level<b.micro;++level)count=(count+1)/2;
+            count/=2;return true;
+        case Phase::Reduce:op=AluOp::Add;return true;
+        case Phase::Square:case Phase::Gamma:case Phase::RopeLeft:case Phase::RopeRight:op=AluOp::Mul;return true;
+        case Phase::RopeMerge:
+            op=b.micro?AluOp::Add:AluOp::Sub;
+            count=(b.count+(b.micro?b.cursor%2:1-b.cursor%2))/2;return true;
+        case Phase::Epsilon:op=AluOp::Add;return true;
+        default:return false;
+        }
+    }
     size_t readFactor(const Row& c) const {
+        if(fused() && c.phase==Phase::RopeLeft)return 4;
+        if(fused() && compensated(c) && c.phase==Phase::Scale)return 2;
         if(compensated(c) && c.phase==Phase::Mean)return 2;
         if(compensated(c) && c.phase==Phase::Reduce)return 4;
         if(compensated(c) && c.phase==Phase::Gamma)return 3;
@@ -309,21 +479,34 @@ private:
         case Phase::EpsilonScaleB:start(c,Phase::Epsilon);break;
         case Phase::Epsilon:start(c, Phase::Rsqrt);break;
         case Phase::Rsqrt:start(c, Phase::Scale);break;
-        case Phase::Scale:start(c, Phase::Gamma);break;
+        case Phase::Scale:if(fused() && compensated(c))c.phase=Phase::Done;else start(c, Phase::Gamma);break;
         case Phase::Gamma:case Phase::RopeMerge:c.phase = Phase::Done;break;
-        case Phase::RopeLeft:start(c, Phase::RopeRight);break;
+        case Phase::RopeLeft:if(fused())c.phase=Phase::Done;else start(c, Phase::RopeRight);break;
         case Phase::RopeRight:start(c, Phase::RopeMerge);break;
         case Phase::Done:break;
         }
     }
     void complete(Row& c, Beat& b, Port port) {
         auto& j = jobs_.at(c.job); const size_t base = c.row * j.width;
-        if (port == Port::Read) { b.port = Port::Compute; return; }
+        if (port == Port::Read) {
+            // Shared ALU may complete beats out of order. Capture reduction
+            // operands at the timed read, before in-place writes can overwrite
+            // them. Four words/lane fit the existing ten-word beat registers.
+            if(alu_ && c.phase==Phase::Reduce && tree_) {
+                for(size_t k=0;k<b.count;++k) {
+                    const size_t i=b.cursor+k;
+                    b.leftHi.push_back(c.work[2*i]);b.leftLo.push_back(c.other[2*i]);
+                    b.rightHi.push_back(2*i+1<c.reduceSize?c.work[2*i+1]:0);
+                    b.rightLo.push_back(2*i+1<c.reduceSize?c.other[2*i+1]:0);
+                }
+            }
+            b.port = Port::Compute; return;
+        }
         if (port == Port::Compute) {
             // A micro-op reserves the real shared unit for every primitive.
             // The functional result is committed after the last reservation;
             // operands stay behind the phase barrier throughout the sequence.
-            if(++b.micro < microCount(c))return;
+            if(++b.micro < microCount(c,b))return;
             if(compensated(c) && scalar(c.phase)) {
                 if(c.phase==Phase::Mean) {c.scalar=arithmetic_.div(c.work[0],float(j.width));c.scalarLow=arithmetic_.div(c.other[0],float(j.width));}
                 else if(c.phase==Phase::EpsilonScaleA || c.phase==Phase::EpsilonScaleB)c.epsilon=arithmetic_.div(c.epsilon,c.inputScale);
@@ -342,10 +525,23 @@ private:
             b.values.resize(b.count);b.residuals.resize(b.count);
             for (size_t k = 0; k < b.count; ++k) {
                 const size_t i = b.cursor + k; float value = 0;
+                if(fused() && c.phase==Phase::RopeLeft) {
+                    const float left=arithmetic_.mul(c.x[i & ~size_t(1)],c.gamma[i]);
+                    const float right=arithmetic_.mul(c.x[i | size_t(1)],c.gamma[i ^ size_t(1)]);
+                    b.values[k]=(i&1)?arithmetic_.add(left,right):arithmetic_.sub(left,right);continue;
+                }
+                if(fused() && compensated(c) && c.phase==Phase::Scale) {
+                    const auto q=normDivide(arithmetic_,c.x[i],{c.scalar,c.scalarLow});
+                    b.values[k]=normGamma(arithmetic_,q,c.gamma[i]);continue;
+                }
                 if(compensated(c) && (pairOutput(c) || c.phase==Phase::Gamma)) {
                     SFUNormPair p;
                     if(c.phase==Phase::Square)p=normSquare(arithmetic_,c.x[i]);
-                    else if(c.phase==Phase::Reduce)p=2*i+1<c.reduceSize ? normAdd(arithmetic_,{c.work[2*i],c.other[2*i]},{c.work[2*i+1],c.other[2*i+1]}) : SFUNormPair{c.work[2*i],c.other[2*i]};
+                    else if(c.phase==Phase::Reduce) {
+                        const SFUNormPair left=alu_?SFUNormPair{b.leftHi[k],b.leftLo[k]}:SFUNormPair{c.work[2*i],c.other[2*i]};
+                        const SFUNormPair right=alu_?SFUNormPair{b.rightHi[k],b.rightLo[k]}:SFUNormPair{2*i+1<c.reduceSize?c.work[2*i+1]:0,2*i+1<c.reduceSize?c.other[2*i+1]:0};
+                        p=2*i+1<c.reduceSize?normAdd(arithmetic_,left,right):left;
+                    }
                     else if(c.phase==Phase::Scale)p=normDivide(arithmetic_,c.x[i],{c.scalar,c.scalarLow});
                     else p={normGamma(arithmetic_,{c.work[i],c.other[i]},c.gamma[i]),0};
                     b.values[k]=p.hi;b.residuals[k]=p.lo;continue;
@@ -367,6 +563,7 @@ private:
                 }
                 b.values[k] = value;
             }
+            if(fused() && c.phase==Phase::NormMax){b.finished=true;return;}
             if (c.phase == Phase::Reduce && !tree_) {
                 c.accumulator = b.values[0]; b.finished=true;
             } else b.port = Port::Write;
@@ -380,7 +577,8 @@ private:
                     size_t(j.positions[c.row])*j.stride+j.offset+i : i;
                 c.gamma[i] = j.op == SFUVectorOp::Rope && i >= j.activeWidth ? 0 : vectorFp16Value(j.coefficients[coefficient]);
             } else if (c.phase == Phase::InputScale) c.x[i]=b.values[k];
-            else if (c.phase == Phase::Gamma || c.phase == Phase::RopeMerge)
+            else if (c.phase == Phase::Gamma || c.phase == Phase::RopeMerge ||
+                     (fused() && (c.phase==Phase::RopeLeft || (compensated(c) && c.phase==Phase::Scale))))
                 j.output[base+i] = vectorFp16Value(b.values[k]);
             else if (c.phase == Phase::RopeRight) c.other[i] = b.values[k];
             else {c.work[i] = b.values[k];if(pairOutput(c))c.other[i]=b.residuals[k];}

@@ -1,9 +1,0 @@
-{
-  "source": "/data/jjgong/LLM/prefill-decode-hybrid/experiment/prefill_20261110/S512_baseline",
-  "unchanged": "Computed oracle outputs, KV bytes and non-weight initialization; static weights permuted in place",
-  "changes": "Static projection weight layout and descriptor field 38; no additional HBM capacity",
-  "packed_weights": true,
-  "pipeline": true,
-  "coalesce": false,
-  "prefill_single_row_n": false
-}

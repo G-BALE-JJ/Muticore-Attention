@@ -1455,7 +1455,7 @@ def verify(path, case_id, accelerator_clock_hz=1_000_000_000,
             if effective_pv_active_k else 0
         )
         if generic_gemm:
-            wcp_component = f"{component}:worker_command_processor"
+            wcp_component = f"{component}:tile_engine"
             gemm_completions = qk_array_ops + pv_array_ops
             if attention_cluster:
                 qk_lanes = attention_cluster_qk_arrays // 2
@@ -2059,7 +2059,7 @@ def verify(path, case_id, accelerator_clock_hz=1_000_000_000,
                     }
     if generic_gemm:
         for core in range(4, 20):
-            component = f"core{core}:rocc:worker_command_processor"
+            component = f"core{core}:rocc:tile_engine"
             commands = observed.get((component, "gemm_proxy_commands_issued"))
             completions = activity["qk"] + activity["pv"]
             launches = (
@@ -2458,7 +2458,7 @@ def verify(path, case_id, accelerator_clock_hz=1_000_000_000,
             "completion_latency_cycles": wcp_gemm_proxy_completion_latency_cycles,
             "max_worker_queue_wait_cycles": max(
                 maxima.get(
-                    (f"core{core}:rocc:worker_command_processor",
+                    (f"core{core}:rocc:tile_engine",
                      "gemm_proxy_queue_wait_cycles"), 0
                 )
                 for core in range(4, 20)
@@ -2466,7 +2466,7 @@ def verify(path, case_id, accelerator_clock_hz=1_000_000_000,
             "worker_totals": {
                 statistic: sum(
                     observed.get(
-                        (f"core{core}:rocc:worker_command_processor", statistic), 0
+                        (f"core{core}:rocc:tile_engine", statistic), 0
                     )
                     for core in range(4, 20)
                 )
@@ -2505,7 +2505,7 @@ def verify(path, case_id, accelerator_clock_hz=1_000_000_000,
             "worker_totals": {
                 statistic: sum(
                     observed.get(
-                        (f"core{core}:rocc:worker_command_processor", statistic), 0
+                        (f"core{core}:rocc:tile_engine", statistic), 0
                     )
                     for core in range(4, 20)
                 )
@@ -2520,7 +2520,7 @@ def verify(path, case_id, accelerator_clock_hz=1_000_000_000,
             "worker_totals": {
                 statistic: sum(
                     observed.get(
-                        (f"core{core}:rocc:worker_command_processor", statistic), 0
+                        (f"core{core}:rocc:tile_engine", statistic), 0
                     )
                     for core in range(4, 20)
                 )

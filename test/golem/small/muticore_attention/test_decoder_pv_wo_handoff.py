@@ -20,7 +20,7 @@ struct Input : PvWoInputInterface {
 std::vector<uint8_t> run(bool handoff,bool window) {
  setenv("GOLEM_PV_WO_GM_HANDOFF",handoff?"1":"0",1);
  setenv("GOLEM_ALL_GEMM_REUSE_WINDOW",window?"1":"0",1);
- GlobalMemoryAPI gm;WorkerCommandProcessorAPI wcp;SFUAPI sfu;Input input;
+ GlobalMemoryAPI gm;TileEngineAPI wcp;SFUAPI sfu;Input input;
  DecoderOpJob job(&gm,&wcp,&sfu,nullptr,&input);
  DecoderOpDesc d{};d.magic=GOLEM_DECODER_OP_MAGIC;d.size_bytes=sizeof(d);
  d.op=1;d.stage=1;d.epoch=7;d.rows=256;d.lane=3;d.manager=2;
@@ -74,7 +74,7 @@ class DecoderPvWoHandoffTest(unittest.TestCase):
     def test_real_wo_layout_bits_and_zero_input_dma_with_poisoned_hbm(self):
         with tempfile.TemporaryDirectory() as directory:
             path=Path(directory)
-            for name in ('globalmemory/globalmemory.h','workercmdproc/workercmdproc.h'):
+            for name in ('globalmemory/globalmemory.h','tileengine/tileEngine.h'):
                 stub=path/'sst/elements/golem'/name
                 stub.parent.mkdir(parents=True,exist_ok=True)
                 stub.write_text('#include "stub.h"\n')

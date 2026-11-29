@@ -1,5 +1,0 @@
-event,step,cycle,worker
-request_begin,0,1,0
-mode_transition_begin,1,1,0
-mode_transition_end,1,57,0
-request_end,0,2808468,0

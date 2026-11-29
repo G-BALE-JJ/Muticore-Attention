@@ -8,7 +8,7 @@ from test_decoder_panels import ASYNC_STUB
 from test_decoder_tail import ROOT
 
 WCP = r'''
-struct WorkerCommandProcessorAPI {
+struct TileEngineAPI {
  struct Array {std::vector<double> b,a,c;bool busy=false;};
  std::map<uint32_t,Array> arrays;uint64_t now=0,attempts=0,drains=0,restores=0;
  std::vector<std::pair<uint64_t,std::function<void()>>> pending;
@@ -45,13 +45,13 @@ struct WorkerCommandProcessorAPI {
 };
 }}
 '''
-STUB = ASYNC_STUB[:ASYNC_STUB.index('struct WorkerCommandProcessorAPI {')] + WCP
+STUB = ASYNC_STUB[:ASYNC_STUB.index('struct TileEngineAPI {')] + WCP
 SOURCE = r'''
 #include <sst/elements/golem/attention/reuseWindowGemm.h>
 #include <string>
 using namespace SST::Golem;
 void run(uint32_t rows,uint32_t nk,uint32_t nn,bool initial,bool resident) {
- GlobalMemoryAPI gm;WorkerCommandProcessorAPI wcp;ReuseWindowGemm job(&gm,&wcp);
+ GlobalMemoryAPI gm;TileEngineAPI wcp;ReuseWindowGemm job(&gm,&wcp);
  for(uint32_t n=0;n<nn;++n)for(uint32_t k=0;k<nk;++k)for(uint32_t j=0;j<64;++j)for(uint32_t i=0;i<64;++i)
   gm.put(0x10000000+(uint64_t(n)*nk+k)*8192+(j*64+i)*2,j==i?(n+1)*.0625:0);
  std::vector<uint32_t> tiles;for(uint32_t n=0;n<nn;++n)tiles.push_back(n);
@@ -92,7 +92,7 @@ class ReuseWindowGemmTest(unittest.TestCase):
     def test_k_accumulation_tail_retries_and_array_ownership(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)
-            for name in ('globalmemory/globalmemory.h','workercmdproc/workercmdproc.h'):
+            for name in ('globalmemory/globalmemory.h','tileengine/tileEngine.h'):
                 path=root/'sst/elements/golem'/name
                 path.parent.mkdir(parents=True,exist_ok=True)
                 path.write_text('#include "stub.h"\n')

@@ -73,12 +73,12 @@ class NativeEngineDriver : public Component {
 public:
  SST_ELI_REGISTER_COMPONENT(NativeEngineDriver,"llmnative","Driver",SST_ELI_ELEMENT_VERSION(1,0,0),"Native TE packed/placement checks",COMPONENT_CATEGORY_UNCATEGORIZED)
  SST_ELI_DOCUMENT_PARAMS({"placed","Use explicit HBM panel mapping","0"},{"replicate","Replicate B panels","0"},{"functional","Check values","1"},{"instance","Independent fixture instance","0"})
- SST_ELI_DOCUMENT_SUBCOMPONENT_SLOTS({"array","Production TU","SST::Golem::ComputeArray"},{"engine","Production TE","SST::Golem::WorkerCommandProcessorAPI"},{"memory","Fixture memory","SST::Golem::GlobalMemoryAPI"},{"scheduler","Fixture scheduler","SST::Golem::RequestSchedulerAPI"})
+ SST_ELI_DOCUMENT_SUBCOMPONENT_SLOTS({"array","Production TU","SST::Golem::ComputeArray"},{"engine","Production TE","SST::Golem::TileEngineAPI"},{"memory","Fixture memory","SST::Golem::GlobalMemoryAPI"},{"scheduler","Fixture scheduler","SST::Golem::RequestSchedulerAPI"})
  NativeEngineDriver(ComponentId_t id,Params&p):Component(id){
   instance=p.find<uint32_t>("instance",0);
   const int placementMode=p.find<int>("placed",0);placed=placementMode!=0;packedPlacement=placementMode==2;replicate=p.find<int>("replicate",0);functional=p.find<int>("functional",1);
   a=loadUserSubComponent<TileUnitAPI>("array",ComponentInfo::SHARE_NONE,getTimeConverter("1ns"),new Event::Handler2<NativeEngineDriver,&NativeEngineDriver::arrayDone>(this));
-  te=loadUserSubComponent<WorkerCommandProcessorAPI>("engine",ComponentInfo::SHARE_NONE);
+  te=loadUserSubComponent<TileEngineAPI>("engine",ComponentInfo::SHARE_NONE);
   gm=loadUserSubComponent<GlobalMemoryAPI>("memory",ComponentInfo::SHARE_NONE);
   sched=loadUserSubComponent<RequestSchedulerAPI>("scheduler",ComponentInfo::SHARE_NONE);
   require(a&&te&&gm&&sched,"native subcomponent load failed");sched->bindGlobalMemory(gm);
@@ -153,6 +153,6 @@ public:
  }
  void arrayDone(Event* e){auto*ae=dynamic_cast<ArrayEvent*>(e);require(ae!=nullptr,"bad TE array event");te->handleArrayDone(ae->getArrayID(),getCurrentSimTime("1GHz"));delete e;}
 private:
- TileUnitAPI*a=nullptr;WorkerCommandProcessorAPI*te=nullptr;GlobalMemoryAPI*gm=nullptr;RequestSchedulerAPI*sched=nullptr;
+ TileUnitAPI*a=nullptr;TileEngineAPI*te=nullptr;GlobalMemoryAPI*gm=nullptr;RequestSchedulerAPI*sched=nullptr;
  bool placed=false,packedPlacement=false,replicate=false,functional=true,complete=false;uint32_t instance=0,code=0,outputs=0;
 };

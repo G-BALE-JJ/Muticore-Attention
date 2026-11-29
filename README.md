@@ -1,19 +1,19 @@
 # LLM 架构与四阶段测试
 
-公共架构源码位于 `src/sst/elements/`，本项目的基线与实验测试位于 `test/`。
-当前公共版本提取自 `Muticore-Attention-all-gemm` 的实际工作区，包含原有未提交改动；
-默认 prefill 配置沿用 2026-10-26 的历史选择。
-2026-10-29 已同步试验区的 SFU 全 FP16 计算：归约和 online softmax 状态也逐步按 FP16 舍入。
-公共入口默认使用该模式，`GOLEM_SFU_INTERNAL_PRECISION=fp32` 可显式选择历史内部精度。
-该选项不修改矩阵阵列的 dtype 或累加规则。旧 prefill 选择尚未通过新数值契约验收，
-当前支持情况见 [SFU FP16 四阶段回归](docs/SFU_FP16_INTEGRATION_2026-10-29.md)。
-SFU v4 的行级 RMSNorm、直接 SiLU FP16 ROM 和完整 Prefill 模拟范围见 [v4 主工程接入记录](docs/SFU_FP16_V4_PREFILL_2026-10-31.md)。
+公共架构源码位于 `src/sst/elements/`。Hybrid TE、SFU v5、LTCM 管理和 Prefill/Decode 实验现由主项目维护。标准 Hybrid 入口默认使用 `final_share_scatter`。原有分阶段入口位于 `test/`。
+
+```bash
+python3 experiment/run.py --prompt 512 --decode 0 --out experiment/results/my-s512
+```
+
+标准 Hybrid 配置在 1 GHz 下使用 512 GB/s 的 NoC 链路、1,024 GB/s 的路由器 crossbar、256 GB/s 的 GM/LTCM 网口和 512 GB/s 的 HBM 网口。共享 LTCM 的读、写各 1 个端口，每端口 256 B/cycle。TE 私有 partial-C SRAM 的读写也各为 256 B/cycle。每次真实后端运行记录解析后的速率。[实验入口](experiment/README.md) · [配置定义](experiment/architecture.py)
 
 ```text
 LLM/
 ├── src/sst/elements/              公共架构源码（Golem、NoC、内存等）
 ├── config/                       SST 构建配置
 ├── scripts/                      构建、环境及功能工作区工具
+├── experiment/                   Hybrid 实验源码和本地验收结果
 ├── test/
 │   ├── GEMM/                     通用 GEMM / WCP
 │   ├── Attention/                QK → softmax → PV

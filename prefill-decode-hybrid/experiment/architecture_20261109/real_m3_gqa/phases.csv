@@ -1,5 +1,0 @@
-phase,step,start_cycle,end_cycle,latency_cycles,hbm_read_bytes,hbm_write_bytes
-prefill,0,1,38880,38879,839146,159786
-decode,all,38880,101571,62691,1123436,19500
-decode_step,1,38880,69696,30816,561298,9714
-decode_step,2,69696,101571,31875,562138,9786

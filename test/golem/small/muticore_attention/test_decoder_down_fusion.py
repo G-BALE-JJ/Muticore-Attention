@@ -14,7 +14,7 @@ std::vector<uint8_t> run(uint32_t rows,uint32_t lane,uint32_t tiles,uint32_t pan
  setenv("GOLEM_DECODER_OUTPUT_WRITE_WINDOW","8",1);
  setenv("GOLEM_DECODER_FFN_PANEL_TILES",std::to_string(panel).c_str(),1);
  setenv("GOLEM_DECODER_GEMM_PREFETCH",prefetch?"1":"0",1);
- GlobalMemoryAPI gm;WorkerCommandProcessorAPI wcp;SFUAPI sfu;DecoderOpJob job(&gm,&wcp,&sfu);
+ GlobalMemoryAPI gm;TileEngineAPI wcp;SFUAPI sfu;DecoderOpJob job(&gm,&wcp,&sfu);
  constexpr uint64_t input=0x40000000,gated=0x60000000,down=0x70000000,flag=0x78000000;
  constexpr uint32_t residualOffset=0x06000000;
  constexpr uint64_t gateWeight=0x01000000,upWeight=0x01200000,downWeight=0x01400000,stride=0x08000000;
@@ -102,7 +102,7 @@ class DecoderDownFusionTest(unittest.TestCase):
     def test_production_fused_down_preserves_bits_K_order_tails_and_delayed_ACKs(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)
-            for name in ('globalmemory/globalmemory.h','workercmdproc/workercmdproc.h'):
+            for name in ('globalmemory/globalmemory.h','tileengine/tileEngine.h'):
                 path=root/'sst/elements/golem'/name;path.parent.mkdir(parents=True,exist_ok=True)
                 path.write_text('#include "stub.h"\n')
             (root/'stub.h').write_text(STUB);(root/'test.cc').write_text(SOURCE)

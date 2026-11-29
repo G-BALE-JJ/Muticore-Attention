@@ -1,3 +1,4 @@
+#include <sst/elements/golem/tileunit/hostProjection.h>
 // Copyright 2009-2025 NTESS. Under the terms
 // of Contract DE-NA0003525 with NTESS, the U.S.
 // Government retains certain rights in this software.
@@ -749,6 +750,21 @@ public:
         }
         out.verbose(CALL_INFO, 2, 0, "\n\n");
 
+#if defined(__x86_64__) && defined(__GNUC__)
+        if constexpr(std::is_same<T,float>::value){
+            if(projectionFp16Context[context] && outputArraySize%8==0 && hostProjectionEnabled()){
+                std::vector<float> dots(outputArraySize);
+                hostProjectionDots(matrix.data(),inputVector.data(),dots.data(),outputArraySize,inputArraySize,activeColumns);
+                for(uint32_t row=0;row<outputArraySize;++row){
+                    GolemFp16 value(dots[row]);
+                    if(accumulateMode)value+=GolemFp16(static_cast<float>(outputVector[row]));
+                    outputVector[row]=static_cast<float>(value);
+                }
+                if(dumpEnabled)dumpMvmSnapshot(arrayID,inputVector,matrix,outputVector);
+                return;
+            }
+        }
+#endif
         // Perform matrix-vector multiplication
         for (uint32_t row = 0; row < outputArraySize; row++) {
             if (projectionFp16Context[context]) {

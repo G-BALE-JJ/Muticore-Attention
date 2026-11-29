@@ -5,7 +5,7 @@ import tempfile
 import unittest
 import numpy as np
 
-ROOT = next(p for p in Path(__file__).resolve().parents if (p / 'configure.ac').is_file())
+ROOT = Path(__file__).resolve().parents[4]
 
 
 class SFUArithmeticTest(unittest.TestCase):

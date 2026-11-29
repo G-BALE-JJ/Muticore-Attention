@@ -55,10 +55,11 @@ gm_trans_latency = os.getenv("GOLEM_GM_TRANS_LATENCY", "30ns")
 local_gm_model = os.getenv("GOLEM_LOCAL_GM_MODEL", "legacy")
 local_gm_banks = int(os.getenv("GOLEM_LOCAL_GM_BANKS", "8"))
 local_gm_line_bytes = int(os.getenv("GOLEM_LOCAL_GM_LINE_BYTES", "128"))
+local_gm_bank_bpc = int(os.getenv("GOLEM_LOCAL_GM_BANK_BYTES_PER_CYCLE", "256"))
 local_gm_response_cycles = int(os.getenv("GOLEM_LOCAL_GM_RESPONSE_CYCLES", "1"))
 local_gm_response_capacity = int(os.getenv("GOLEM_LOCAL_GM_RESPONSE_CAPACITY", "32"))
 local_gm_base_latency_cycles = int(os.getenv("GOLEM_LOCAL_GM_BASE_LATENCY_CYCLES", "1"))
-local_gm_bytes_per_cycle = int(os.getenv("GOLEM_LOCAL_GM_BYTES_PER_CYCLE", "64"))
+local_gm_bytes_per_cycle = int(os.getenv("GOLEM_LOCAL_GM_BYTES_PER_CYCLE", "256"))
 local_gm_read_ports = int(os.getenv("GOLEM_LOCAL_GM_READ_PORTS", "1"))
 local_gm_write_ports = int(os.getenv("GOLEM_LOCAL_GM_WRITE_PORTS", "1"))
 local_gm_queue_depth = int(os.getenv("GOLEM_LOCAL_GM_QUEUE_DEPTH", "32"))
@@ -304,9 +305,9 @@ request_scheduler_verbose = os.getenv("GOLEM_REQUEST_SCHEDULER_VERBOSE", "0")
 request_scheduler_trace = os.getenv("GOLEM_REQUEST_SCHEDULER_TRACE", "0")
 request_scheduler_group_round_robin = os.getenv("GOLEM_DMA_GROUP_RR_ENABLE", "0")
 request_scheduler_tile_chunk_quantum = os.getenv("GOLEM_DMA_TILE_CHUNK_QUANTUM", "1")
-worker_command_processor_enable = int(
-    os.getenv("GOLEM_WORKER_COMMAND_PROCESSOR_ENABLE",
-              str(attention_generic_gemm_enable))
+tile_engine_enable = int(
+    os.getenv("GOLEM_TE_ENABLE", os.getenv("GOLEM_WORKER_COMMAND_PROCESSOR_ENABLE",
+              str(attention_generic_gemm_enable)))
 )
 request_scheduler_event_driven_worker_env = os.getenv(
     "GOLEM_REQUEST_SCHEDULER_EVENT_DRIVEN_WORKER", ""
@@ -314,7 +315,7 @@ request_scheduler_event_driven_worker_env = os.getenv(
 request_scheduler_event_driven_worker = (
     int(request_scheduler_event_driven_worker_env)
     if request_scheduler_event_driven_worker_env
-    else int(simulation_mode == "full-timing" and worker_command_processor_enable)
+    else int(simulation_mode == "full-timing" and tile_engine_enable)
 )
 vanadis_rocc_wait_fastpath_env = os.getenv(
     "GOLEM_VANADIS_ROCC_WAIT_FASTPATH", ""
@@ -322,13 +323,13 @@ vanadis_rocc_wait_fastpath_env = os.getenv(
 vanadis_rocc_wait_fastpath = (
     int(vanadis_rocc_wait_fastpath_env)
     if vanadis_rocc_wait_fastpath_env
-    else int(simulation_mode == "full-timing" and worker_command_processor_enable)
+    else int(simulation_mode == "full-timing" and tile_engine_enable)
 )
 vanadis_rocc_wait_fastpath_threshold = int(
     os.getenv("GOLEM_VANADIS_ROCC_WAIT_FASTPATH_THRESHOLD", "256")
 )
-worker_command_processor_verbose = os.getenv(
-    "GOLEM_WORKER_COMMAND_PROCESSOR_VERBOSE", "0"
+tile_engine_verbose = os.getenv(
+    "GOLEM_TE_VERBOSE", os.getenv("GOLEM_WORKER_COMMAND_PROCESSOR_VERBOSE", "0")
 )
 wcp_gemm_proxy_queue_depth = os.getenv("GOLEM_WCP_GEMM_PROXY_QUEUE_DEPTH", "32")
 wcp_gemm_proxy_issue_width = os.getenv("GOLEM_WCP_GEMM_PROXY_ISSUE_WIDTH", "1")
@@ -343,16 +344,25 @@ sfu_max_inflight = os.getenv("GOLEM_SFU_MAX_INFLIGHT", "8")
 sfu_internal_precision = os.getenv("GOLEM_SFU_INTERNAL_PRECISION", "fp16")
 if sfu_internal_precision not in ("fp32", "fp16"):
     raise ValueError("GOLEM_SFU_INTERNAL_PRECISION must be fp32 or fp16")
-sfu_nonlinear_backend = os.getenv("GOLEM_SFU_NONLINEAR_BACKEND", "lut")
+sfu_nonlinear_backend = os.getenv("GOLEM_SFU_NONLINEAR_BACKEND", "libm")
 if sfu_nonlinear_backend not in ("libm", "lut"):
     raise ValueError("GOLEM_SFU_NONLINEAR_BACKEND must be libm or lut")
 if sfu_nonlinear_backend == "lut" and sfu_internal_precision != "fp16":
     raise ValueError("GOLEM_SFU_NONLINEAR_BACKEND=lut requires fp16")
-sfu_lut_exp_ports = os.getenv("GOLEM_SFU_LUT_EXP_PORTS", "4")
-sfu_lut_reciprocal_ports = os.getenv("GOLEM_SFU_LUT_RECIPROCAL_PORTS", "4")
+sfu_lut_exp_ports = os.getenv("GOLEM_SFU_LUT_EXP_PORTS", "1")
+sfu_lut_reciprocal_ports = os.getenv("GOLEM_SFU_LUT_RECIPROCAL_PORTS", "1")
 sfu_stats_latency = os.getenv("GOLEM_SFU_STATS_LATENCY", "1")
 sfu_merge_latency = os.getenv("GOLEM_SFU_MERGE_LATENCY", "1")
 sfu_normalize_latency = os.getenv("GOLEM_SFU_NORMALIZE_LATENCY", "1")
+sfu_execution_replicas = int(os.getenv("GOLEM_SFU_EXECUTION_REPLICAS", "1"))
+if not 1 <= sfu_execution_replicas <= 32:
+    raise ValueError("GOLEM_SFU_EXECUTION_REPLICAS must be 1..32")
+sfu_special_replicas = int(os.getenv("GOLEM_SFU_SPECIAL_REPLICAS", "1"))
+if not 1 <= sfu_special_replicas <= 32:
+    raise ValueError("GOLEM_SFU_SPECIAL_REPLICAS must be 1..32")
+if sfu_special_replicas > 1 and (
+        sfu_execution_replicas != 1 or int(os.getenv("GOLEM_WORKER_ALU_LANES", "0")) <= 0):
+    raise ValueError("Independent special replicas require worker ALU and execution_replicas=1")
 sfu_vector_lanes = os.getenv("GOLEM_SFU_VECTOR_LANES", "16")
 sfu_vector_op_lanes = os.getenv("GOLEM_SFU_VECTOR_OP_LANES", sfu_vector_lanes)
 sfu_vector_op_latency = os.getenv("GOLEM_SFU_VECTOR_OP_LATENCY", "3")
@@ -369,6 +379,22 @@ if sfu_vector_row_scheduling not in ("serial", "overlap"):
     raise ValueError("GOLEM_SFU_VECTOR_ROW_SCHEDULING must be serial or overlap")
 if sfu_vector_shared_arbitration not in ("parity", "grant"):
     raise ValueError("GOLEM_SFU_VECTOR_SHARED_ARBITRATION must be parity or grant")
+sfu_norm_active_rows = int(os.getenv("GOLEM_SFU_NORM_ACTIVE_ROWS", "0"))
+sfu_norm_credit_policy = os.getenv("GOLEM_SFU_NORM_CREDIT_POLICY", "rr")
+sfu_norm_admission_gap_cycles = int(os.getenv("GOLEM_SFU_NORM_ADMISSION_GAP_CYCLES", "0"))
+sfu_norm_gamma_dag = int(os.getenv("GOLEM_SFU_NORM_GAMMA_DAG", "0"))
+sfu_math_interleaving = int(os.getenv("GOLEM_SFU_MATH_INTERLEAVING", "0"))
+if sfu_math_interleaving not in (0,1):
+    raise ValueError("invalid SFU math interleaving policy")
+sfu_attention_fused_control = int(os.getenv("GOLEM_SFU_ATTENTION_FUSED_CONTROL", "0"))
+sfu_attention_softmax_overlap = int(os.getenv("GOLEM_SFU_ATTENTION_SOFTMAX_OVERLAP", "0"))
+sfu_attention_reduction_overlap = int(os.getenv("GOLEM_SFU_ATTENTION_REDUCTION_OVERLAP", "0"))
+if sfu_attention_reduction_overlap not in (0,1):
+    raise ValueError("invalid Attention reduction overlap policy")
+if sfu_norm_gamma_dag not in (0,1) or sfu_attention_fused_control not in (0,1) or sfu_attention_softmax_overlap not in (0,1):
+    raise ValueError("invalid SFU operator software scheduling policy")
+if sfu_norm_active_rows < 0 or sfu_norm_admission_gap_cycles < 0 or sfu_norm_credit_policy not in ("rr", "drain"):
+    raise ValueError("invalid Norm scheduling policy")
 sfu_vector_row_contexts = os.getenv("GOLEM_SFU_VECTOR_ROW_CONTEXTS", "4")
 sfu_vector_buffer_read_elements = os.getenv("GOLEM_SFU_VECTOR_BUFFER_READ_ELEMENTS", "32")
 sfu_vector_buffer_write_elements = os.getenv("GOLEM_SFU_VECTOR_BUFFER_WRITE_ELEMENTS", "16")
@@ -695,9 +721,9 @@ roccarrayParams = {
     "latency_remote_st": 10,
     "latency_remote_ld": 10,
     "enable_async_array_load": int(os.getenv("GOLEM_ENABLE_ASYNC_ARRAY_LOAD", "1")),
-    "workerCommandProcessorEnable": worker_command_processor_enable,
+    "tileEngineEnable": tile_engine_enable,
     "attention_window_offset": int(os.getenv("GOLEM_ATTENTION_WINDOW_OFFSET", "0xC0000"), 0),
-    "attention_window_bytes": int(os.getenv("GOLEM_ATTENTION_WINDOW_BYTES", "0x10000"), 0),
+    "attention_window_bytes": int(os.getenv("GOLEM_ATTENTION_WINDOW_BYTES", "0x40000" if attention_worker_cluster_bridge else "0x10000"), 0),
     "attention_sequential_64_enable": int(
         os.getenv("GOLEM_ATTENTION_SEQUENTIAL_64_ENABLE", "0")
     ),
@@ -810,6 +836,7 @@ roccarrayParams = {
         attention_worker_cluster_qk_workers_per_manager
     ),
     "attention_worker_cluster_row_priority": attention_worker_cluster_row_priority,
+    "attention_worker_cluster_p_stream": int(os.getenv("GOLEM_ATTENTION_WORKER_CLUSTER_P_STREAM", "0")),
     "attention_worker_cluster_window_major": attention_worker_cluster_window_major,
     "attention_worker_cluster_v_broadcast": attention_worker_cluster_v_broadcast,
     "attention_worker_cluster_dynamic_pv": attention_worker_cluster_dynamic_pv,
@@ -1065,6 +1092,13 @@ class CPU_Builder:
             manager_only = cpuId < dedicated_manager_cores
             cpu_rocc.addParam("managerOnly", int(manager_only))
             cpu_rocc.addParam("sfuEnable", int(sfu_enable and not manager_only))
+            cpu_rocc.addParam("worker_alu_lanes", int(os.getenv("GOLEM_WORKER_ALU_LANES","0")) if not manager_only else 0)
+            for key, default in {"depth_per_lane":16,"pending_elements":256,"read_operands":32,
+                    "write_results":16,"issue_width":16,"ii":1,
+                    "explicit_links":0,"dependency_schedule":0,"to_sfu_bpc":256,"from_sfu_bpc":256,"link_credits":16,
+                    "latency_add":3,"latency_sub":3,"latency_mul":3,"latency_fma":3,
+                    "latency_compare":1,"latency_max":1,"latency_min":1,"latency_neg":1,"latency_abs":1}.items():
+                cpu_rocc.addParam("worker_alu_"+key,int(os.getenv("GOLEM_WORKER_ALU_"+key.upper(),str(default))))
             cpu_rocc.addParam("active_worker_cores", active_worker_cores)
             cpu_rocc.addParam("groupCtrlLatency", ctrl_link_latency)
             cpu_rocc.addParam("groupCtrlQueueDepth", ctrl_link_queue_depth)
@@ -1095,7 +1129,6 @@ class CPU_Builder:
                 computeArray.addParam("mvm_dump_dir", mvm_dump_dir)
                 computeArray.addParam("mvm_dump_mode", mvm_dump_mode)
                 computeArray.addParam("functionalCompute", functional_compute)
-                computeArray.addParam("timingNumericalFastPath", int(os.getenv("GOLEM_TIMING_NUMERICAL_FAST_PATH", "1")))
                 if enable_all_stats:
                     computeArray.enableAllStatistics()
 
@@ -1123,6 +1156,7 @@ class CPU_Builder:
                 "local_access_model": local_gm_model,
                 "local_access_banks": local_gm_banks,
                 "local_access_line_bytes": local_gm_line_bytes,
+                "local_access_bank_bytes_per_cycle": local_gm_bank_bpc,
                 "local_access_response_cycles": local_gm_response_cycles,
                 "local_access_response_capacity": local_gm_response_capacity,
                 "local_access_base_latency_cycles": local_gm_base_latency_cycles,
@@ -1155,6 +1189,8 @@ class CPU_Builder:
                     {
                         "core_id": cpuId,
                         "active_worker_cores": active_worker_cores,
+                        "execution_replicas": sfu_execution_replicas,
+                        "special_replicas": sfu_special_replicas,
                         "max_inflight": sfu_max_inflight,
                         "internal_precision": sfu_internal_precision,
                         "nonlinear_backend": sfu_nonlinear_backend,
@@ -1174,6 +1210,14 @@ class CPU_Builder:
                         "norm_reduction": sfu_norm_reduction,
                         "vector_row_buffer_bytes": sfu_vector_row_buffer_bytes,
                         "vector_staging_bytes": sfu_vector_staging_bytes,
+                        "norm_active_rows": sfu_norm_active_rows,
+                        "norm_credit_policy": sfu_norm_credit_policy,
+                        "norm_admission_gap_cycles": sfu_norm_admission_gap_cycles,
+                        "norm_gamma_dag": sfu_norm_gamma_dag,
+                        "math_interleaving": sfu_math_interleaving,
+                        "attention_fused_control": sfu_attention_fused_control,
+                        "attention_softmax_overlap": sfu_attention_softmax_overlap,
+                        "attention_reduction_overlap": sfu_attention_reduction_overlap,
                         "vector_row_scheduling": sfu_vector_row_scheduling,
                         "vector_shared_arbitration": sfu_vector_shared_arbitration,
                         "vector_row_contexts": sfu_vector_row_contexts,
@@ -1301,16 +1345,23 @@ class CPU_Builder:
                         "group_round_robin": request_scheduler_group_round_robin,
                     }
                 )
-            native_config=os.getenv("GOLEM_NATIVE_WORKLOAD_CONFIG","")
-            if native_config and not worker_command_processor_enable:
-                raise ValueError('native workloads require the production worker command processor')
-            if worker_command_processor_enable:
-                workerCommandProcessor = cpu_rocc.setSubComponent(
-                    "worker_command_processor", "golem.WorkerCommandProcessorLocal"
+            native_config = os.getenv("GOLEM_NATIVE_WORKLOAD_CONFIG", "")
+            if native_config and not tile_engine_enable:
+                raise ValueError("native workloads require the production Tile Engine")
+            if tile_engine_enable:
+                tileEngine = cpu_rocc.setSubComponent(
+                    "tile_engine", "golem.TileEngineLocal"
                 )
-                workerCommandProcessor.addParams(
+                tileEngine.addParams(
                     {
-                        "verbose": worker_command_processor_verbose,
+                        "accelerator_clock_hz": _parse_frequency_hz(cpu_clock),
+                        "input_conversion": int(sfu_enable and not manager_only and sfu_internal_precision == "fp16") * int(os.getenv("GOLEM_TE_INPUT_CONVERSION", os.getenv("GOLEM_SFU_INPUT_CONVERSION", "1"))),
+                        "convert_lanes": int(os.getenv("GOLEM_TE_CONVERT_LANES", os.getenv("GOLEM_SFU_CONVERT_LANES", "32"))),
+                        "convert_latency": int(os.getenv("GOLEM_TE_CONVERT_LATENCY", os.getenv("GOLEM_SFU_CONVERT_LATENCY", "2"))),
+                        "convert_ii": int(os.getenv("GOLEM_TE_CONVERT_II", os.getenv("GOLEM_SFU_CONVERT_II", "1"))),
+                        "convert_depth": int(os.getenv("GOLEM_TE_CONVERT_DEPTH", os.getenv("GOLEM_SFU_CONVERT_DEPTH", "2"))),
+
+                        "verbose": tile_engine_verbose,
                         "dtype_is_float": 1 if "Float" in rocc_type else 0,
                         "stage3_trace": os.getenv("GOLEM_WCP_STAGE3_TRACE", "0"),
                         "prefetch_windows": wcp_prefetch_windows,
@@ -1337,9 +1388,9 @@ class CPU_Builder:
                 )
                 if native_config and not os.getenv("GOLEM_NATIVE_NODE0_INIT", ""):
                     from tools.native_llm_workload import engine_parameters
-                    workerCommandProcessor.addParams(engine_parameters(native_config,cpuId,4))
+                    tileEngine.addParams(engine_parameters(native_config, cpuId, 4))
                 if enable_all_stats:
-                    workerCommandProcessor.enableAllStatistics()
+                    tileEngine.enableAllStatistics()
 
             roccDcacheIf = cpu_rocc.setSubComponent(
                 "memory_interface", "memHierarchy.standardInterface"

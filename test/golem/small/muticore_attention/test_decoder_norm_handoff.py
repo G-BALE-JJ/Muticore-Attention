@@ -55,7 +55,7 @@ int main(){
         stub = stub.replace(old, 'delayedReads.push_back([this,addr,data,tag,cb]{for(size_t i=0;i<data.size();++i)bytes[addr+i]=data[i];cb(true,tag);});return true;')
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for name in ('globalmemory/globalmemory.h', 'workercmdproc/workercmdproc.h'):
+            for name in ('globalmemory/globalmemory.h', 'tileengine/tileEngine.h'):
                 path = root/'sst/elements/golem'/name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text('#include "stub.h"\n')

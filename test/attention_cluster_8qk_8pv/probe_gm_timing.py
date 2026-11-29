@@ -172,7 +172,7 @@ BANK_MAIN = r"""
     for (bool reverse : {false,true}) {
         GlobalMemoryImplement bank; bank.enableBanked();
         unsigned callbacks=0;
-        auto read=[&]{assert(bank.localReadAsync(0,128,LocalMemoryClient::WCP,1,
+        auto read=[&]{assert(bank.localReadAsync(0,128,LocalMemoryClient::TE,1,
             [&](bool ok,uint64_t,const auto& data){assert(ok && bank.now==2 && data[0]==7);++callbacks;}));};
         auto write=[&]{assert(bank.localWriteAsync(0,std::vector<uint8_t>(128,9),LocalMemoryClient::Dma,2,
             [&](bool ok,uint64_t){assert(ok && bank.now==3 && bank.storage[0]==9);++callbacks;}));};

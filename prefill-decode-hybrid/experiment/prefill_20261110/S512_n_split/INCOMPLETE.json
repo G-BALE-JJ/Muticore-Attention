@@ -1,4 +1,0 @@
-{
-  "reason": "Diagnostic: coarse extent dependencies serialize disjoint N slices; replaced by exact-dependency candidate",
-  "accepted": false
-}

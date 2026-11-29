@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = next(p for p in Path(__file__).resolve().parents if (p / 'configure.ac').is_file())
+ROOT = Path(__file__).resolve().parents[4]
 
 SOURCE = r'''
 #include <sst/elements/golem/sfu/vector_pipeline.h>

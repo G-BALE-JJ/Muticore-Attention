@@ -104,8 +104,8 @@ def verify(root,config,mode):
         sys.path.insert(0,str(ROOT/'test/attention_cluster_8qk_8pv'))
         from timing_mode import verify_timing_backend
         verify_timing_backend(log)
-    # Each WCP completion is emitted after its final timed C write ACK.
-    done=re.findall(r'\[Core (\d+)\] \[wcp\] LATENCY\(cycles\):',text)
+    # Each engine completion is emitted after its final timed C write ACK.
+    done=re.findall(r'\[Core (\d+)\] \[(?:te|wcp)\] LATENCY\(cycles\):',text)
     if set(map(int,done))!=set(range(4,20)):raise ValueError('missing timed native worker completion')
     return dict(status='PASS',sim_mode=mode,operator=config['operator'],precision=config['precision'],
         logical_shape=config['logical_shape'],padded_shape=config['padded_shape'],instances=len(p['instances']),
@@ -114,7 +114,7 @@ def verify(root,config,mode):
         panel_mapping=p['panel_mapping'],replicate_b=p['replicate_b'],
         native_workers=16,output_tiles=tiles,numerics=errors,latency_unit='cycles',
         cycles=float(metrics['gemm_system_latency_cycles']),
-        scope='first guest descriptor start through last native WCP completion after final C write ACK, inclusive +1',
+        scope='first guest descriptor start through last native TE completion after final C write ACK, inclusive +1',
         library_sha256=digest(ROOT/'install/lib/sst-elements-library/libgolem.so'),
         memhierarchy_sha256=digest(ROOT/'install/lib/sst-elements-library/libmemHierarchy.so'),
         vanadis_sha256=digest(ROOT/'install/lib/sst-elements-library/libvanadis.so'),

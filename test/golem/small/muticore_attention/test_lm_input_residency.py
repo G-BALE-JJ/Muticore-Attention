@@ -12,7 +12,7 @@ SOURCE=r'''
 using namespace SST::Golem;
 std::vector<uint8_t> run(bool cache){
  setenv("GOLEM_DECODER_LM_INPUT_RESIDENCY",cache?"1":"0",1);
- GlobalMemoryAPI gm;WorkerCommandProcessorAPI wcp;SFUAPI sfu;DecoderOpJob job(&gm,&wcp,&sfu);
+ GlobalMemoryAPI gm;TileEngineAPI wcp;SFUAPI sfu;DecoderOpJob job(&gm,&wcp,&sfu);
  constexpr uint64_t input=0x40000000,output=0x50000000,stride=0x08000000,weight=0x01000000;
  for(uint32_t i=0;i<128;++i){gm.put(input+i*2,.125);gm.put(input+4096+i*2,.25);}
  for(uint32_t chunk=0;chunk<4;++chunk)for(uint32_t k=0;k<2;++k)for(uint32_t i=0;i<64;++i)
@@ -40,7 +40,7 @@ class LmInputResidencyTest(unittest.TestCase):
     def test_contiguous_chunks_and_changed_address(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)
-            for name in ('globalmemory/globalmemory.h','workercmdproc/workercmdproc.h'):
+            for name in ('globalmemory/globalmemory.h','tileengine/tileEngine.h'):
                 p=root/'sst/elements/golem'/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text('#include "stub.h"\n')
             (root/'stub.h').write_text(timed_stub());(root/'test.cc').write_text(SOURCE)
             subprocess.run(['g++','-std=c++17','-O2','-I',str(root),'-I',str(ROOT/'src'),str(root/'test.cc'),'-o',str(root/'test')],check=True)

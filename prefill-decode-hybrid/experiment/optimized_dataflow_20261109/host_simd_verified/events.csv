@@ -1,8 +1,0 @@
-event,step,cycle,worker
-request_begin,0,1,0
-token_ready,0,231310,0
-mode_transition_begin,1,231310,0
-mode_transition_end,1,231366,0
-token_ready,1,263224,0
-token_ready,2,294961,0
-request_end,0,294961,0

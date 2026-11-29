@@ -1,7 +1,0 @@
-{
-  "passed": true,
-  "embedding_input_token": 70000,
-  "greedy_output_token": 70000,
-  "token_bytes": 4,
-  "architecture_audit": "PASS"
-}

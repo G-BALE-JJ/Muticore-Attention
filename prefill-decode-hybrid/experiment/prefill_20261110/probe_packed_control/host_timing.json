@@ -1,5 +1,0 @@
-{
-  "total_wall_seconds": 6.828752410016023,
-  "boundary": "Replay preparation, build checks, SST, output collection and validation",
-  "concurrent_other_runs": true
-}

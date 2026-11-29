@@ -14,6 +14,7 @@
 #include <sst/elements/golem/sfu/sfu.h>
 #include <sst/elements/golem/attention/resourceTrace.h>
 #include <sst/elements/golem/fp16.h>
+#include <sst/elements/golem/attention/expPredication.h>
 
 namespace SST {
 namespace Golem {
@@ -575,8 +576,7 @@ SFU::SFU(ComponentId_t id, SST::Params& params)
     : SFUAPI(id, params),
       coreId_(params.find<uint32_t>("core_id", 0)),
       arithmetic_(SFUArithmetic::parse(params.find<std::string>("internal_precision", "fp16")),
-          SFUArithmetic::parseBackend(params.find<std::string>("nonlinear_backend",
-              params.find<std::string>("internal_precision", "fp16") == "fp16" ? "lut" : "libm"))),
+          SFUArithmetic::parseBackend(params.find<std::string>("nonlinear_backend","libm"))),
       activeWorkerCores_(params.find<uint32_t>("active_worker_cores", 1)),
       maxInflight_(params.find<uint32_t>("max_inflight", 8)),
       statsLatency_(params.find<uint32_t>("stats_latency", 1)),
@@ -601,6 +601,7 @@ SFU::SFU(ComponentId_t id, SST::Params& params)
       output_("Golem::SFU[@p:@l]: ", verbose_, 0, SST::Output::STDOUT),
       rowEngineSelfLink_(nullptr)
 {
+
     const uint32_t pipelineQueueDepth =
         params.find<uint32_t>("pipeline_queue_depth", 16);
     vectorOpPipeline_.configure(
@@ -617,27 +618,23 @@ SFU::SFU(ComponentId_t id, SST::Params& params)
         params.find<uint64_t>("max_reduction_ii", 1), pipelineQueueDepth);
     reciprocalLanes_ = params.find<uint32_t>("reciprocal_lanes", 16);
     const bool lut = arithmetic_.backend()==SFUNonlinearBackend::Lut;
-    const uint32_t expPorts=params.find<uint32_t>("lut_exp_ports",4);
-    const uint32_t rcpPorts=params.find<uint32_t>("lut_reciprocal_ports",4);
-    if(lut && (!expPorts || !rcpPorts || expPorts>rowEngineExpLanes_ || rcpPorts>reciprocalLanes_))
-        output_.fatal(CALL_INFO,-1,"SFU LUT ports must be positive and not exceed their pipeline lane counts\n");
-    const uint64_t expII=std::max<uint64_t>(params.find<uint64_t>("exp_ii",1),lut ? ceilDiv(rowEngineExpLanes_,expPorts) : 1);
-    const uint64_t rcpII=std::max<uint64_t>(params.find<uint64_t>("reciprocal_ii",1),lut ? ceilDiv(reciprocalLanes_,rcpPorts) : 1);
-    if(lut) {
-        rowEngineExpLatency_=std::max<uint32_t>(rowEngineExpLatency_,ceilDiv(rowEngineExpLanes_,expPorts));
-        rowEngineExpLatency_+=SFULut::expDecodeLatency;
-        rowEngineReciprocalLatency_=std::max<uint32_t>(rowEngineReciprocalLatency_,ceilDiv(reciprocalLanes_,rcpPorts));
-    }
-    const uint64_t replicatedBytes=lut ? SFULut::expBytes*(expPorts+1)+
-        SFULut::reciprocalBytes*rcpPorts+SFULut::sqrtBytes+SFULut::rsqrtBytes : 0;
+    const uint32_t expPorts=params.find<uint32_t>("lut_exp_ports",1);
+    const uint32_t rcpPorts=params.find<uint32_t>("lut_reciprocal_ports",1);
+    if(lut && (expPorts!=1 || rcpPorts!=1))
+        output_.fatal(CALL_INFO,-1,"Each function ROM must have exactly one read port per special bank\n");
+    const uint64_t expII=params.find<uint64_t>("exp_ii",1);
+    const uint64_t rcpII=params.find<uint64_t>("reciprocal_ii",1);
+    if(lut) rowEngineExpLatency_+=SFULut::expDecodeLatency;
+    const uint64_t logicalBytes=lut ? SFULut::expBytes+SFULut::reciprocalBytes+SFULut::sqrtBytes+SFULut::siluBytes : 0;
+    const uint64_t romBanks=params.find<uint32_t>("special_replicas",1)*params.find<uint32_t>("execution_replicas",1);
+    const uint64_t replicatedBytes=logicalBytes*romBanks;
     output_.output("[SFU_NONLINEAR] core=%u backend=%s implementation=%s logical_rom_bytes=%" PRIu64
-        " silu_rom_bytes=%" PRIu64 " replicated_rom_bytes=%" PRIu64 " exp_ports=%u online_exp_ports=%u reciprocal_ports=%u root_ports=%u exp_ii=%" PRIu64 " reciprocal_ii=%" PRIu64
-        " exp_decode_cycles=%" PRIu64 " exp_latency_cycles=%u online_exp_latency_cycles=%" PRIu64 "\n",
+        " silu_rom_bytes=%" PRIu64 " replicated_rom_bytes=%" PRIu64 " banks=%" PRIu64
+        " functions_per_bank=4 exp_ports=1 online_exp_ports=0 reciprocal_ports=1 root_ports=1 silu_ports=1 online_exp_shared=1 rsqrt=sqrt_then_rcp exp_ii=%" PRIu64 " reciprocal_ii=%" PRIu64
+        " exp_decode_cycles=%" PRIu64 " exp_latency_cycles=%u\n",
         coreId_,arithmetic_.backendName(),lut ? SFULut::implementation : "libm",
-        lut ? SFULut::expBytes+SFULut::reciprocalBytes+SFULut::sqrtBytes+SFULut::rsqrtBytes : 0,
-        lut ? SFULut::siluBytes : 0, replicatedBytes + (lut ? SFULut::siluBytes : 0), lut ? expPorts : 0,lut ? 1u : 0,lut ? rcpPorts : 0,lut ? 2u : 0,expII,rcpII,
-        lut ? SFULut::expDecodeLatency : uint64_t{0},rowEngineExpLatency_,
-        params.find<uint64_t>("online_exp_latency",8)+(lut ? SFULut::expDecodeLatency : 0));
+        logicalBytes,lut ? SFULut::siluBytes : 0,replicatedBytes,romBanks,expII,rcpII,
+        lut ? SFULut::expDecodeLatency : uint64_t{0},rowEngineExpLatency_);
     expPipeline_.configure(
         rowEngineExpLatency_, expII,
         pipelineQueueDepth);
@@ -671,12 +668,6 @@ SFU::SFU(ComponentId_t id, SST::Params& params)
         params.find<uint64_t>("row_dispatch_interval_cycles", 4);
     attentionClusterEnable_ =
         params.find<bool>("attention_cluster_enable", false);
-    attentionScoreFifoBytesPerCycle_ =
-        params.find<uint64_t>("attention_score_fifo_bytes_per_cycle", 64);
-    attentionScoreFifoLatencyCycles_ =
-        params.find<uint64_t>("attention_score_fifo_latency_cycles", 1);
-    attentionScoreFifoQueueDepth_ =
-        params.find<uint32_t>("attention_score_fifo_queue_depth", 64);
     if (activeWorkerCores_ == 0) {
         activeWorkerCores_ = 1;
     }
@@ -688,11 +679,7 @@ SFU::SFU(ComponentId_t id, SST::Params& params)
         rowEngineExpLanes_ == 0 || rowEngineContexts_ == 0 ||
         rowEngineScratchpadBytes_ == 0 ||
         (tileStreamEnable_ &&
-         (tileStreamBytesPerCycle_ == 0 || rowDispatchIntervalCycles_ == 0)) ||
-        (attentionClusterEnable_ &&
-         (attentionScoreFifoBytesPerCycle_ == 0 ||
-          attentionScoreFifoLatencyCycles_ == 0 ||
-          attentionScoreFifoQueueDepth_ == 0))) {
+         (tileStreamBytesPerCycle_ == 0 || rowDispatchIntervalCycles_ == 0))) {
         output_.fatal(CALL_INFO, -1, "Row Engine parameters must be positive\n");
     }
     const bool attentionKvPairReuse =
@@ -713,8 +700,22 @@ SFU::SFU(ComponentId_t id, SST::Params& params)
         "RowEngineSelf",
         std::to_string(rowEngineAcceleratorClockHz_) + "Hz",
         new SST::Event::Handler2<SFU, &SFU::handleTensorRowEngineEvent>(this));
-    const uint32_t vectorFifoElements = params.find<uint32_t>("vector_fifo_elements", 64);
-    const uint32_t vectorMaxRequests = params.find<uint32_t>("vector_max_requests", 8);
+    executionReplicas_ = params.find<uint32_t>("execution_replicas", 1);
+    specialReplicas_ = params.find<uint32_t>("special_replicas", 1);
+    if (!specialReplicas_ || specialReplicas_ > 32 ||
+        (specialReplicas_ > 1 && executionReplicas_ != 1))
+        output_.fatal(CALL_INFO,-1,"special_replicas requires 1..32 independent banks and execution_replicas=1\n");
+    if (!executionReplicas_ || executionReplicas_ > 32)
+        output_.fatal(CALL_INFO,-1,"execution_replicas must be 1..32\n");
+    // An execution bundle duplicates every arithmetic/token/SRAM-port resource.
+    // Dispatch and result routing are pooled; external GM/NoC remain shared.
+    for (auto* pipeline : {&scalePipeline_, &maxComparePipeline_, &maxReductionPipeline_,
+         &expPipeline_, &sumReductionPipeline_, &onlineMaxPipeline_, &onlineExpPipeline_,
+         &onlineMulPipeline_, &onlineAddPipeline_, &reciprocalPipeline_, &normalizePipeline_,
+         &vectorOpPipeline_}) pipeline->configureReplicas(executionReplicas_);
+    rowEngineContexts_ *= executionReplicas_;
+    const uint32_t vectorFifoElements = params.find<uint32_t>("vector_fifo_elements", 64) * executionReplicas_;
+    const uint32_t vectorMaxRequests = params.find<uint32_t>("vector_max_requests", 8) * executionReplicas_;
     if (!vectorMaxRequests || vectorFifoElements < std::max(vectorOpLanes_, rowEngineExpLanes_))
         output_.fatal(CALL_INFO, -1, "Invalid vector pipeline capacity\n");
     const auto reductionOrder = params.find<std::string>("norm_reduction", "tree");
@@ -726,6 +727,21 @@ SFU::SFU(ComponentId_t id, SST::Params& params)
     rowDividePipeline_.configure(params.find<uint64_t>("vector_divide_latency",8),params.find<uint64_t>("vector_divide_ii",1),pipelineQueueDepth);
     rowReadPipeline_.configure(params.find<uint64_t>("vector_buffer_latency", 1), 1, pipelineQueueDepth);
     rowWritePipeline_.configure(params.find<uint64_t>("vector_buffer_latency", 1), 1, pipelineQueueDepth);
+    for (auto* pipeline : {&rowReductionPipeline_, &rowRsqrtPipeline_, &rowDividePipeline_,
+         &rowReadPipeline_, &rowWritePipeline_}) pipeline->configureReplicas(executionReplicas_);
+    // Only special arithmetic is replicated. Worker ALU, row SRAM ports,
+    // contexts, credits, GM and the shared forwarding links remain fixed.
+    if (specialReplicas_ > 1)
+        for (auto* pipeline : {&expPipeline_, &reciprocalPipeline_,
+             &onlineExpPipeline_, &rowRsqrtPipeline_, &rowDividePipeline_}) pipeline->configureReplicas(specialReplicas_);
+    if(lut) {
+        auto expRom=std::make_shared<TensorHardwarePipeline::RomPorts>(romBanks);
+        expPipeline_.rom=expRom; onlineExpPipeline_.rom=expRom;
+        expPipeline_.defaultRomReads=rowEngineExpLanes_;
+        reciprocalPipeline_.rom=std::make_shared<TensorHardwarePipeline::RomPorts>(romBanks);
+        reciprocalPipeline_.defaultRomReads=reciprocalLanes_;
+        rowRsqrtPipeline_.rom=std::make_shared<TensorHardwarePipeline::RomPorts>(romBanks);
+    }
     const auto rowScheduling=params.find<std::string>("vector_row_scheduling","overlap");
     const auto sharedArbitration=params.find<std::string>("vector_shared_arbitration","grant");
     if(rowScheduling!="serial" && rowScheduling!="overlap")
@@ -737,21 +753,54 @@ SFU::SFU(ComponentId_t id, SST::Params& params)
         rowReadPipeline_, rowWritePipeline_, vectorOpLanes_,
         params.find<uint32_t>("vector_buffer_read_elements", 32),
         params.find<uint32_t>("vector_buffer_write_elements", 16),
-        params.find<uint64_t>("vector_row_buffer_bytes", 65536),
-        params.find<uint64_t>("vector_staging_bytes", 262144),
-        params.find<uint32_t>("vector_row_contexts", 4), vectorMaxRequests,
+        params.find<uint64_t>("vector_row_buffer_bytes", 65536) * executionReplicas_,
+        params.find<uint64_t>("vector_staging_bytes", 262144) * executionReplicas_,
+        params.find<uint32_t>("vector_row_contexts", 4) * executionReplicas_, vectorMaxRequests,
         vectorFifoElements, arithmetic_.precision(), normTreeReduction_, &rowDividePipeline_, arithmetic_.backend(),rowScheduling=="overlap"));
+    const auto normCreditPolicy = params.find<std::string>("norm_credit_policy", "rr");
+    const auto normActiveRows = params.find<uint32_t>("norm_active_rows", 0);
+    const auto normAdmissionGap = params.find<uint64_t>("norm_admission_gap_cycles", 0);
+    const bool normGammaDag = params.find<uint32_t>("norm_gamma_dag",0)!=0;
+    rowScheduler_->setNormGammaScheduling(normGammaDag);
+    const bool mathInterleaving = params.find<uint32_t>("math_interleaving",0)!=0;
+    rowScheduler_->setMathInterleaving(mathInterleaving);
+    output_.output("[SFU_MATH_INTERLEAVING] core=%u enabled=%u capacity_added=0\n",coreId_,unsigned(mathInterleaving));
+    attentionFusedControl_ = params.find<uint32_t>("attention_fused_control",0)!=0;
+    output_.output("[SFU_OPERATOR_SCHEDULE] core=%u norm_gamma_dag=%u attention_fused_control=%u capacity_added=0\n",
+        coreId_,unsigned(normGammaDag),unsigned(attentionFusedControl_));
+    attentionSoftmaxOverlap_ = params.find<uint32_t>("attention_softmax_overlap",0)!=0;
+    attentionReductionOverlap_ = params.find<uint32_t>("attention_reduction_overlap",0)!=0;
+    output_.output("[SFU_ATTENTION_SOFTMAX_SCHEDULE] core=%u alu_sfu_overlap=%u reduction_overlap=%u capacity_added=0\n",
+        coreId_,unsigned(attentionSoftmaxOverlap_),unsigned(attentionReductionOverlap_));
+    if (normCreditPolicy != "rr" && normCreditPolicy != "drain")
+        output_.fatal(CALL_INFO,-1,"norm_credit_policy must be rr or drain\n");
+    try {
+        rowScheduler_->setNormScheduling(normActiveRows ? size_t(normActiveRows) * executionReplicas_ : rowScheduler_->contexts(),
+                                        normCreditPolicy == "drain", normAdmissionGap);
+    } catch (const std::exception& e) {
+        output_.fatal(CALL_INFO,-1,"Invalid Norm scheduling: %s\n",e.what());
+    }
+    output_.output("[SFU_NORM_SCHEDULING] core=%u active_rows=%zu credit_policy=%s admission_gap_cycles=%" PRIu64 " capacity_added=0\n",
+        coreId_, normActiveRows ? size_t(normActiveRows) : rowScheduler_->contexts(), normCreditPolicy.c_str(),normAdmissionGap);
     vectorScheduler_.reset(new SFUVectorPipeline(
         vectorOpPipeline_, expPipeline_, reciprocalPipeline_, vectorOpLanes_,
         rowEngineExpLanes_, vectorFifoElements, vectorMaxRequests, 8192,
         arithmetic_.precision(), reciprocalLanes_, arithmetic_.backend()));
+    output_.output("[SFU_EXECUTION_POOL] core=%u replicas=%u vector_lanes_per_replica=%u exp_lanes_per_replica=%u reciprocal_lanes_per_replica=%u pipeline_depth_per_replica=%u attention_contexts=%u attention_scratch_bytes=%llu pooled_dispatch=1 external_gm_bandwidth_scaled=0\n",
+        coreId_, executionReplicas_, vectorOpLanes_, rowEngineExpLanes_, reciprocalLanes_, pipelineQueueDepth,
+        rowEngineContexts_, (unsigned long long)rowEngineScratchpadBytes_);
+    output_.output("[SFU_POOL_STORAGE] core=%u replicas=%u vector_fifo_elements=%u row_buffer_bytes=%zu staging_bytes=%zu beat_register_bytes=%zu rom_bytes=%llu shared_attention_scratch_bytes=%llu\n",
+        coreId_, executionReplicas_, vectorFifoElements, rowScheduler_->rowCapacity(), rowScheduler_->stagingCapacity(),
+        rowScheduler_->beatCapacity()*size_t(vectorOpLanes_)*10*2,
+        (unsigned long long)(replicatedBytes),
+        (unsigned long long)rowEngineScratchpadBytes_);
     output_.output("[SFU_ARCH] core=%u version=row_pipeline_v4 reciprocal_lanes=%u norm_reduction=%s row_buffer_bytes=%zu staging_bytes=%zu row_contexts=%zu row_scheduling=%s shared_arbitration=%s beat_capacity=%zu\n",
         coreId_, reciprocalLanes_, reductionOrder.c_str(), rowScheduler_->rowCapacity(),
         rowScheduler_->stagingCapacity(), rowScheduler_->contexts(),rowScheduling.c_str(),sharedArbitration.c_str(),rowScheduler_->beatCapacity());
     output_.output("[SFU_NORM_COMPENSATION] core=%u enabled=%u word_bits=16 words_per_partial=2 fma_rounding=binary16_rne scratch_banks=4 beat_register_words_per_lane=10 beat_register_bytes=%zu scalar_register_words=12 micro_ops_timed=1\n",
         coreId_, arithmetic_.fp16() && normTreeReduction_, rowScheduler_->beatCapacity()*size_t(vectorOpLanes_)*10*2);
     output_.output("[SFU_PRECISION] core=%u internal=%s rounding=%s numerical_version=%s\n",
-        coreId_, arithmetic_.name(), arithmetic_.fp16() ? "binary16_rne_gradual" : "legacy", arithmetic_.fp16() ? "sfu-fp16-v4" : "legacy-fp32");
+        coreId_, arithmetic_.name(), arithmetic_.fp16() ? "binary16_rne_gradual" : "legacy", arithmetic_.fp16() ? (lut ? "sfu-fp16-v5" : "sfu-fp16-v4") : "legacy-fp32");
     const std::string transport =
         params.find<std::string>("distributed_reduction_transport", "shared");
     if (transport == "shared") {
@@ -823,40 +872,38 @@ SFU::SFU(ComponentId_t id, SST::Params& params)
         "attention_cluster_sfu_max_concurrency");
     statAttentionClusterSfuBackpressureStalls_ = registerStatistic<uint64_t>(
         "attention_cluster_sfu_backpressure_stalls");
-    statAttentionClusterScoreFifoProducerWrites_ = registerStatistic<uint64_t>(
-        "attention_cluster_score_fifo_producer_writes");
-    statAttentionClusterScoreFifoProducerBytes_ = registerStatistic<uint64_t>(
-        "attention_cluster_score_fifo_producer_bytes");
-    statAttentionClusterScoreFifoReads_ = registerStatistic<uint64_t>(
-        "attention_cluster_score_fifo_reads");
-    statAttentionClusterScoreFifoReadBytes_ = registerStatistic<uint64_t>(
-        "attention_cluster_score_fifo_read_bytes");
-    statAttentionClusterScoreFifoInternalWrites_ = registerStatistic<uint64_t>(
-        "attention_cluster_score_fifo_internal_writes");
-    statAttentionClusterScoreFifoInternalWriteBytes_ = registerStatistic<uint64_t>(
-        "attention_cluster_score_fifo_internal_write_bytes");
-    statAttentionClusterScoreFifoPortWaitCycles_ = registerStatistic<uint64_t>(
-        "attention_cluster_score_fifo_port_wait_cycles");
-    statAttentionClusterScoreFifoBackpressureStalls_ = registerStatistic<uint64_t>(
-        "attention_cluster_score_fifo_backpressure_stalls");
-    statAttentionClusterPFifoReservations_ = registerStatistic<uint64_t>(
-        "attention_cluster_p_fifo_reservations");
-    statAttentionClusterPFifoReleases_ = registerStatistic<uint64_t>(
-        "attention_cluster_p_fifo_releases");
-    statAttentionClusterPFifoCancelled_ = registerStatistic<uint64_t>(
-        "attention_cluster_p_fifo_cancelled");
-    statAttentionClusterPFifoWrites_ = registerStatistic<uint64_t>(
-        "attention_cluster_p_fifo_writes");
-    statAttentionClusterPFifoWriteBytes_ = registerStatistic<uint64_t>(
-        "attention_cluster_p_fifo_write_bytes");
-    statAttentionClusterPFifoReads_ = registerStatistic<uint64_t>(
-        "attention_cluster_p_fifo_reads");
-    statAttentionClusterPFifoReadBytes_ = registerStatistic<uint64_t>(
-        "attention_cluster_p_fifo_read_bytes");
-    statAttentionClusterPFifoPortWaitCycles_ = registerStatistic<uint64_t>(
-        "attention_cluster_p_fifo_port_wait_cycles");
-    statAttentionClusterPFifoBackpressureStalls_ = registerStatistic<uint64_t>(
-        "attention_cluster_p_fifo_backpressure_stalls");
+    statAttentionClusterScoreLtcmProducerWrites_ = registerStatistic<uint64_t>(
+        "attention_cluster_score_ltcm_producer_writes");
+    statAttentionClusterScoreLtcmProducerBytes_ = registerStatistic<uint64_t>(
+        "attention_cluster_score_ltcm_producer_bytes");
+    statAttentionClusterScoreLtcmReads_ = registerStatistic<uint64_t>(
+        "attention_cluster_score_ltcm_reads");
+    statAttentionClusterScoreLtcmReadBytes_ = registerStatistic<uint64_t>(
+        "attention_cluster_score_ltcm_read_bytes");
+    statAttentionClusterScoreLtcmInternalWrites_ = registerStatistic<uint64_t>(
+        "attention_cluster_score_ltcm_internal_writes");
+    statAttentionClusterScoreLtcmInternalWriteBytes_ = registerStatistic<uint64_t>(
+        "attention_cluster_score_ltcm_internal_write_bytes");
+
+    statAttentionClusterScoreLtcmBackpressureStalls_ = registerStatistic<uint64_t>(
+        "attention_cluster_score_ltcm_backpressure_stalls");
+    statAttentionClusterPLtcmReservations_ = registerStatistic<uint64_t>(
+        "attention_cluster_p_ltcm_reservations");
+    statAttentionClusterPLtcmReleases_ = registerStatistic<uint64_t>(
+        "attention_cluster_p_ltcm_releases");
+    statAttentionClusterPLtcmCancelled_ = registerStatistic<uint64_t>(
+        "attention_cluster_p_ltcm_cancelled");
+    statAttentionClusterPLtcmWrites_ = registerStatistic<uint64_t>(
+        "attention_cluster_p_ltcm_writes");
+    statAttentionClusterPLtcmWriteBytes_ = registerStatistic<uint64_t>(
+        "attention_cluster_p_ltcm_write_bytes");
+    statAttentionClusterPLtcmReads_ = registerStatistic<uint64_t>(
+        "attention_cluster_p_ltcm_reads");
+    statAttentionClusterPLtcmReadBytes_ = registerStatistic<uint64_t>(
+        "attention_cluster_p_ltcm_read_bytes");
+
+    statAttentionClusterPLtcmBackpressureStalls_ = registerStatistic<uint64_t>(
+        "attention_cluster_p_ltcm_backpressure_stalls");
     statPrimitiveElems_ = registerStatistic<uint64_t>("sfu_primitive_elems");
     statVectorOps_ = registerStatistic<uint64_t>("sfu_vector_ops");
     statVectorElems_ = registerStatistic<uint64_t>("sfu_vector_elems");
@@ -1079,6 +1126,9 @@ void SFU::recordDistributedReductionResponse(bool maxStage)
 
 void SFU::finish()
 {
+    output_.output("[SFU_ATTENTION_CONTROL] core=%u fused=%u empty_commands_elided=%llu arithmetic_removed=0\n",
+        coreId_,unsigned(attentionFusedControl_),(unsigned long long)attentionEmptyCommandsElided_);
+    if(workerAlu_)workerAlu_->retire(rowEngineCurrentCycle());
     if (attentionClusterEnable_) {
         const uint64_t now = getCurrentSimCycle();
         statAttentionClusterSfuBusyUnion_->addData(
@@ -1129,11 +1179,21 @@ void SFU::finish()
             " unit=%s lanes=%" PRIu32
             " latency=%" PRIu64 " ii=%" PRIu64 " depth=%" PRIu32
             " accepted_tokens=%" PRIu64 " issue_wait_cycles=%" PRIu64
-            " backpressure_events=%" PRIu64 " max_occupancy=%" PRIu64 "\n",
+            " backpressure_events=%" PRIu64 " max_occupancy=%" PRIu64 " replicas=%u pending=%zu\n",
             coreId_, name, lanes,
             pipeline.latency, pipeline.initiationInterval, pipeline.queueDepth,
             pipeline.acceptedTokens, pipeline.issueWaitCycles,
-            pipeline.backpressureEvents, pipeline.maxOccupancy);
+            pipeline.backpressureEvents, pipeline.maxOccupancy, unsigned(pipeline.replicaCount()),
+            size_t(std::count_if(pipeline.completionCycles.begin(), pipeline.completionCycles.end(),
+                [this](uint64_t done) { return done > rowEngineCurrentCycle(); })));
+        for (size_t i = 0; i < pipeline.replicas.size(); ++i)
+            output_.output("[SFU_POOL_BANK] core=%u unit=%s bank=%zu accepted=%llu\n",
+                coreId_, name, i, (unsigned long long)pipeline.replicas[i].accepted);
+        if(pipeline.rom && std::string(name)!="online_exp")
+            for(size_t i=0;i<pipeline.rom->reads.size();++i)
+                output_.output("[SFU_ROM_BANK] core=%u function=%s bank=%zu read_ports=1 reads=%llu next_free_cycle=%llu\n",
+                    coreId_,name,i,(unsigned long long)pipeline.rom->reads[i],
+                    (unsigned long long)pipeline.rom->nextRead[i]);
     };
     reportPipeline("scale", rowEngineVectorLanes_, scalePipeline_);
     reportPipeline("max_compare", rowEngineVectorLanes_, maxComparePipeline_);
@@ -1146,6 +1206,7 @@ void SFU::finish()
     reportPipeline("online_add", 1, onlineAddPipeline_);
     reportPipeline("reciprocal", reciprocalLanes_, reciprocalPipeline_);
     reportPipeline("normalize", rowEngineVectorLanes_, normalizePipeline_);
+    if(workerAlu_)reportPipeline("silu_direct_rom",rowEngineExpLanes_,siluDirectPipeline_);
     reportPipeline("vector_op", vectorOpLanes_, vectorOpPipeline_);
     reportPipeline("norm_reduce", vectorOpLanes_, rowReductionPipeline_);
     reportPipeline(arithmetic_.fp16() ? "norm_sqrt" : "norm_rsqrt", 1, rowRsqrtPipeline_);
@@ -1181,6 +1242,7 @@ void SFU::finish()
 
 bool SFU::issueSoftmaxTile(uint64_t descAddr, uint64_t tag)
 {
+    if (pendingSoftmaxOps_.count(tag)) return false;
     if (inflight_ >= maxInflight_) {
         statCreditStalls_->addData(1);
         return false;
@@ -1203,13 +1265,22 @@ bool SFU::issueSoftmaxTile(uint64_t descAddr, uint64_t tag)
         state.status = SFUStatus::InvalidDescriptor;
     }
 
-    if (state.status == SFUStatus::Success) {
+    const bool convert = state.status == SFUStatus::Success && inputConversionEnabled_ && state.desc.elem_bytes==4;
+    if (state.status == SFUStatus::Success && !convert) {
         computeTileStats(&state);
         state.normalizeReady = mergeTileStats(&state);
         state.status = SFUStatus::Pending;
     }
-
+    state.conversionPending=convert;
+    if(convert) state.status=SFUStatus::Pending;
     pendingSoftmaxOps_[tag] = state;
+    if(convert) submitInputConversion(state.inputTile.size(),
+        [this,tag]{return pendingSoftmaxOps_.count(tag) && pendingSoftmaxOps_.at(tag).conversionPending;},
+        [this,tag](size_t begin,size_t count){auto& v=pendingSoftmaxOps_.at(tag).inputTile;
+            for(size_t i=begin;i<begin+count;++i)v[i]=TEInputConversionAPI::round(v[i]);},
+        [this,tag]{auto& op=pendingSoftmaxOps_.at(tag);op.conversionPending=false;
+            computeTileStats(&op);statPartialSubmits_->addData(op.rowStats.size());
+            op.normalizeReady=mergeTileStats(&op);});
 
     ++inflight_;
     statOpsIssued_->addData(1);
@@ -1222,6 +1293,7 @@ bool SFU::issueSoftmaxTile(uint64_t descAddr, uint64_t tag)
 
 bool SFU::issuePrimitive(uint64_t descAddr, uint64_t tag)
 {
+    if (pendingPrimitiveOps_.count(tag)) return false;
     if (inflight_ >= maxInflight_) {
         statCreditStalls_->addData(1);
         return false;
@@ -1242,14 +1314,24 @@ bool SFU::issuePrimitive(uint64_t descAddr, uint64_t tag)
     if (state.status == SFUStatus::Success && !readPrimitiveInput(state.desc, &state.input0)) {
         state.status = SFUStatus::InvalidDescriptor;
     }
-    if (state.status == SFUStatus::Success && !executePrimitive(&state)) {
+    const bool convert = state.status == SFUStatus::Success && inputConversionEnabled_ && state.desc.dtype==GOLEM_DTYPE_FP32_VALUE;
+    if (state.status == SFUStatus::Success && !convert && !executePrimitive(&state)) {
         state.status = SFUStatus::InvalidDescriptor;
     }
-    if (state.status == SFUStatus::Success && !writePrimitiveOutput(state.desc, state.output)) {
+    if (state.status == SFUStatus::Success && !convert && !writePrimitiveOutput(state.desc, state.output)) {
         state.status = SFUStatus::InvalidDescriptor;
     }
 
+    if(convert) state.status=SFUStatus::Pending;
     pendingPrimitiveOps_[tag] = state;
+    if(convert) submitInputConversion(state.input0.size(),
+        [this,tag]{return pendingPrimitiveOps_.count(tag) && pendingPrimitiveOps_.at(tag).status==SFUStatus::Pending;},
+        [this,tag](size_t begin,size_t count){auto& v=pendingPrimitiveOps_.at(tag).input0;
+            for(size_t i=begin;i<begin+count;++i)v[i]=TEInputConversionAPI::round(v[i]);},
+        [this,tag]{auto& op=pendingPrimitiveOps_.at(tag);
+            op.status=executePrimitive(&op) && writePrimitiveOutput(op.desc,op.output)
+                ? SFUStatus::Success : SFUStatus::InvalidDescriptor;
+            if(op.status==SFUStatus::Success)statPrimitiveElems_->addData(primitiveProcessedElems(op.desc));});
 
     ++inflight_;
     statOpsIssued_->addData(1);
@@ -1263,6 +1345,7 @@ bool SFU::issuePrimitive(uint64_t descAddr, uint64_t tag)
 
 bool SFU::issuePrimitiveBatch(uint64_t descAddr, uint64_t tag)
 {
+    if (pendingPrimitiveBatchOps_.count(tag)) return false;
     if (inflight_ >= maxInflight_) {
         statCreditStalls_->addData(1);
         return false;
@@ -1281,26 +1364,45 @@ bool SFU::issuePrimitiveBatch(uint64_t descAddr, uint64_t tag)
         state.status = validatePrimitiveBatchDescriptor(state.desc);
     }
 
-    if (state.status == SFUStatus::Success) {
-        for (uint32_t i = 0; i < state.desc.desc_count; ++i) {
-            const uint64_t childDescAddr =
-                state.desc.desc_array_gm_addr +
-                static_cast<uint64_t>(i) * sizeof(SFUPrimitiveDesc);
-            uint64_t childElems = 0;
-            if (!executePrimitiveDesc(childDescAddr, tag + i + 1, &childElems)) {
-                state.status = SFUStatus::InvalidDescriptor;
-                break;
-            }
-            state.processedElems += childElems;
-        }
-    }
-
+    if(state.status==SFUStatus::Success)state.status=SFUStatus::Pending;
     pendingPrimitiveBatchOps_[tag] = state;
+    if(state.status==SFUStatus::Pending)advancePrimitiveBatch(tag);
 
     ++inflight_;
     statOpsIssued_->addData(1);
-    statPrimitiveElems_->addData(state.processedElems);
     return true;
+}
+
+void SFU::advancePrimitiveBatch(uint64_t tag)
+{
+    auto& batch=pendingPrimitiveBatchOps_.at(tag);
+    while(batch.childIndex<batch.desc.desc_count) {
+        auto& child=batch.child;child=PrimitiveOpState{};
+        const uint64_t addr=batch.desc.desc_array_gm_addr+uint64_t(batch.childIndex)*sizeof(SFUPrimitiveDesc);
+        if(!readPrimitiveDescriptor(addr,&child.desc) || validatePrimitiveDescriptor(child.desc)!=SFUStatus::Success ||
+           !readPrimitiveInput(child.desc,&child.input0)) {batch.status=SFUStatus::InvalidDescriptor;return;}
+        auto complete=[this,tag]() {
+            auto& b=pendingPrimitiveBatchOps_.at(tag);auto& c=b.child;
+            if(!executePrimitive(&c) || !writePrimitiveOutput(c.desc,c.output)) {
+                b.status=SFUStatus::InvalidDescriptor;return;
+            }
+            const uint64_t n=primitiveProcessedElems(c.desc);b.processedElems+=n;
+            statPrimitiveElems_->addData(n);++b.childIndex;
+        };
+        if(inputConversionEnabled_ && child.desc.dtype==GOLEM_DTYPE_FP32_VALUE) {
+            const auto index=batch.childIndex;
+            submitInputConversion(child.input0.size(),
+                [this,tag,index]{return pendingPrimitiveBatchOps_.count(tag) &&
+                    pendingPrimitiveBatchOps_.at(tag).status==SFUStatus::Pending &&
+                    pendingPrimitiveBatchOps_.at(tag).childIndex==index;},
+                [this,tag](size_t begin,size_t count){auto& v=pendingPrimitiveBatchOps_.at(tag).child.input0;
+                    for(size_t i=begin;i<begin+count;++i)v[i]=TEInputConversionAPI::round(v[i]);},
+                [this,tag,complete]{complete();if(pendingPrimitiveBatchOps_.at(tag).status==SFUStatus::Pending)advancePrimitiveBatch(tag);});
+            return;
+        }
+        complete();if(batch.status!=SFUStatus::Pending)return;
+    }
+    batch.status=SFUStatus::Success;
 }
 
 bool SFU::issueJob(uint64_t descAddr, uint64_t tag)
@@ -1310,6 +1412,7 @@ bool SFU::issueJob(uint64_t descAddr, uint64_t tag)
         // Duplicate tags poison the shared tag identity; preserving either job would be ambiguous.
         abortDistributedSoftmaxJob(&existing->second);
         existing->second.status = SFUStatus::InvalidDescriptor;
+        existing->second.conversionPending = false;
         existing->second.stage = SoftmaxJobStage::Complete;
         statRetryEvents_->addData(1);
         return true;
@@ -1376,6 +1479,12 @@ bool SFU::issueJob(uint64_t descAddr, uint64_t tag)
         state.desc.op_type == static_cast<uint32_t>(SFUJobOp::RMSNORM);
     const bool rowEngineJob = state.status == SFUStatus::Success &&
         (state.desc.flags & SFU_JOB_FLAG_ROW_ENGINE_MODEL) != 0;
+    const bool convertJob=state.status==SFUStatus::Success && inputConversionEnabled_ &&
+        state.desc.dtype==GOLEM_DTYPE_FP32_VALUE && !tensorRowEngineJob && !rmsNormJob &&
+        !(state.desc.flags & SFU_JOB_FLAG_DISTRIBUTED_ABORT);
+    state.conversionPending=convertJob;
+    if(convertJob)state.conversionId=++nextInputConversionId_;
+    if(convertJob && !rowEngineJob)state.status=SFUStatus::Pending;
     if (state.status == SFUStatus::Success && !rowEngineJob &&
         !rmsNormJob && !executeJob(&state)) {
         abortDistributedSoftmaxJob(&state);
@@ -1466,6 +1575,34 @@ bool SFU::issueJob(uint64_t descAddr, uint64_t tag)
     }
 
     pendingJobOps_[tag] = state;
+    if(convertJob) {
+        const auto& d=state.desc;
+        const size_t cols=(d.flags & SFU_JOB_FLAG_DISTRIBUTED_COLUMNS)
+            ? workerColumnEnd(d.cols,d.reserved0,d.worker_cores)-workerColumnBegin(d.cols,d.reserved0,d.worker_cores) : d.cols;
+        // Legacy functional descriptors have no timed SRAM transactions. Reserve
+        // the real shared conversion capacity, then evaluate their existing
+        // operand-rounding functions at completion. Production tensor inputs
+        // instead convert actual ACKed context payload beat by beat.
+        const uint64_t conversionId=state.conversionId;
+        if(cols) submitInputConversion(size_t(d.rows)*cols,
+            [this,tag,conversionId]{return pendingJobOps_.count(tag) && pendingJobOps_.at(tag).conversionPending &&
+                pendingJobOps_.at(tag).conversionId==conversionId;},
+            [](size_t,size_t){},[this,tag,rowEngineJob]{auto& op=pendingJobOps_.at(tag);op.conversionPending=false;
+                if(rowEngineJob) {
+                    const uint64_t ticks=ceilMulDiv(op.rowEngineModeledCycles,rowEngineTimebaseTicksPerSecond_,rowEngineAcceleratorClockHz_);
+                    op.rowEngineReadyTick=std::max(op.rowEngineStartTick,getCurrentSimCycle())+ticks;
+                    rowEngineFreeTick_=std::max(rowEngineFreeTick_,op.rowEngineReadyTick);
+                } else {
+                    op.status=SFUStatus::Success;
+                    if(!executeJob(&op)) {abortDistributedSoftmaxJob(&op);op.status=SFUStatus::InvalidDescriptor;}
+                    else statPrimitiveElems_->addData(op.processedElems);
+                }
+            });
+        else {
+            auto& op=pendingJobOps_[tag];op.conversionPending=false;op.status=SFUStatus::Success;
+            if(!executeJob(&op))op.status=SFUStatus::InvalidDescriptor;
+        }
+    }
 
     if (rmsNormJob) {
         pendingJobOps_[tag].status = SFUStatus::Pending;
@@ -1492,7 +1629,7 @@ bool SFU::wait(uint64_t tag, uint64_t* status)
     auto it = pendingSoftmaxOps_.find(tag);
     if (it != pendingSoftmaxOps_.end()) {
         SoftmaxOpState& state = it->second;
-        if (state.status == SFUStatus::Pending && tileGlobalStatsReady(state)) {
+        if (state.status == SFUStatus::Pending && !state.conversionPending && tileGlobalStatsReady(state)) {
             state.normalizeReady = true;
             state.status = normalizeTile(&state) ? SFUStatus::Success : SFUStatus::InvalidDescriptor;
             if (state.status == SFUStatus::Success) {
@@ -1514,16 +1651,19 @@ bool SFU::wait(uint64_t tag, uint64_t* status)
         auto primitiveIt = pendingPrimitiveOps_.find(tag);
         if (primitiveIt != pendingPrimitiveOps_.end()) {
             opStatus = primitiveIt->second.status;
+            if(opStatus==SFUStatus::Pending) {if(status)*status=uint64_t(opStatus);return false;}
             pendingPrimitiveOps_.erase(primitiveIt);
         } else {
             auto batchIt = pendingPrimitiveBatchOps_.find(tag);
             if (batchIt != pendingPrimitiveBatchOps_.end()) {
                 opStatus = batchIt->second.status;
+                if(opStatus==SFUStatus::Pending) {if(status)*status=uint64_t(opStatus);return false;}
                 pendingPrimitiveBatchOps_.erase(batchIt);
             } else {
                 auto jobIt = pendingJobOps_.find(tag);
                 if (jobIt != pendingJobOps_.end()) {
                     JobOpState& state = jobIt->second;
+                    if(state.conversionPending) {if(status)*status=uint64_t(SFUStatus::Pending);return false;}
                     if (state.status == SFUStatus::Pending && state.rmsNormPhase == 5)
                         tryRmsNormVector(tag);
                     if (state.status == SFUStatus::Pending &&
@@ -2445,227 +2585,96 @@ void SFU::handleTensorRowDispatch(const ControlTransportMessage& message)
     }
 }
 
-bool SFU::reserveAttentionScoreSlot(
-    uint32_t slot, const AttentionClusterTag& tag, size_t elements)
+bool SFU::configureAttentionTileStorage(uint64_t base,uint64_t bytes)
 {
-    return attentionClusterEnable_ &&
-        attentionScoreFifo_.reserve(slot, tag, elements);
-}
-
-uint64_t SFU::scheduleScoreFifoPort(uint64_t bytes, bool write)
-{
-    const uint64_t now = rowEngineCurrentCycle();
-    uint64_t& nextCycle = write ? attentionScoreFifoNextWriteCycle_
-                                : attentionScoreFifoNextReadCycle_;
-    const uint64_t start = std::max(now, nextCycle);
-    const uint64_t transfer = ceilDiv(bytes, attentionScoreFifoBytesPerCycle_);
-    nextCycle = start + transfer;
-    statAttentionClusterScoreFifoPortWaitCycles_->addData(start - now);
-    if (resourceTraceEnabled()) {
-        const uint64_t issueTick = ceilMulDiv(start, rowEngineTimebaseTicksPerSecond_, rowEngineAcceleratorClockHz_);
-        const uint64_t endTick = ceilMulDiv(start + transfer, rowEngineTimebaseTicksPerSecond_, rowEngineAcceleratorClockHz_);
-        const uint64_t visibleTick = ceilMulDiv(start + transfer + attentionScoreFifoLatencyCycles_, rowEngineTimebaseTicksPerSecond_, rowEngineAcceleratorClockHz_);
-        traceResourceInterval("sfu_model", write ? "score_fifo_write" : "score_fifo_read", coreId_,
-            ++traceResourceSequence_, 0, 0, getCurrentSimCycle(), issueTick, endTick, visibleTick, bytes, 0);
-    }
-    return std::max<uint64_t>(
-        1, start - now + attentionScoreFifoLatencyCycles_ + transfer);
-}
-
-bool SFU::writeAttentionScoreBeatAsync(
-    uint32_t slot, const AttentionClusterTag& tag, size_t offset,
-    const std::vector<float>& values, uint64_t transferTag,
-    AttentionScoreWriteCallback callback)
-{
-    if (!attentionClusterEnable_ || !callback || values.empty() ||
-        pendingAttentionScoreWrites_.size() >= attentionScoreFifoQueueDepth_) {
-        statAttentionClusterScoreFifoBackpressureStalls_->addData(1);
-        return false;
-    }
-    if (attentionScoreFifo_.ready(slot, tag) ||
-        !attentionScoreFifo_.reserveWrite(slot, tag, offset, values.size())) {
-        statAttentionClusterScoreFifoBackpressureStalls_->addData(1);
-        return false;
-    }
-    const uint64_t pendingId = nextAttentionScoreWriteId_++;
-    PendingAttentionScoreWrite pending;
-    pending.generation = tag.generation;
-    pending.slot = slot;
-    pending.tag = tag;
-    pending.offset = offset;
-    pending.values = values;
-    pending.transferTag = transferTag;
-    pending.callback = std::move(callback);
-    pendingAttentionScoreWrites_.emplace(pendingId, std::move(pending));
-    const uint64_t delay = scheduleScoreFifoPort(values.size() * sizeof(float), true);
-    rowEngineSelfLink_->send(
-        delay, new TensorRowEngineEvent(
-            0, 0, 0, TensorRowEngineStage::Max,
-            TensorRowEngineEventKind::ScoreFifoWriteDone, pendingId,
-            tag.generation));
+    if(!globalMem_ || bytes<AttentionTileResidency::kBytes ||
+       base<globalMem_->getBaseAddr() || base-globalMem_->getBaseAddr()>globalMem_->getSize() ||
+       bytes>globalMem_->getSize()-(base-globalMem_->getBaseAddr()))return false;
+    if(attentionTileStorageConfigured_)return base==attentionTileStorageBase_;
+    if(!attentionScoreTiles_.configure(base) || !attentionPTiles_.configure(base))return false;
+    attentionTileStorageConfigured_=true;attentionTileStorageBase_=base;
+    output_.output("[ATTENTION_TILE_STORAGE] core=%u backend=ltcm base=%llu bytes=%llu score_p_alias=1 extra_capacity=0 independent_ports=0\n",
+        coreId_,(unsigned long long)base,(unsigned long long)AttentionTileResidency::kBytes);
     return true;
 }
 
-void SFU::completeAttentionScoreWrite(uint64_t pendingId)
+bool SFU::reserveAttentionScoreSlot(uint32_t slot,const AttentionClusterTag& tag,size_t elements)
 {
-    auto it = pendingAttentionScoreWrites_.find(pendingId);
-    if (it == pendingAttentionScoreWrites_.end()) return;
-    PendingAttentionScoreWrite pending = std::move(it->second);
-    pendingAttentionScoreWrites_.erase(it);
-    const bool ok = attentionScoreFifo_.commitWrite(
-        pending.slot, pending.tag, pending.offset, pending.values);
-    if (ok) {
-        statAttentionClusterScoreFifoProducerWrites_->addData(1);
-        statAttentionClusterScoreFifoProducerBytes_->addData(
-            pending.values.size() * sizeof(float));
-    }
-    pending.callback(ok, pending.transferTag);
+    return attentionClusterEnable_ && !attentionPTiles_.occupied(slot) &&
+        attentionScoreTiles_.reserve(slot,tag,elements);
 }
 
-bool SFU::releaseAttentionScoreSlot(
-    uint32_t slot, const AttentionClusterTag& tag)
+bool SFU::writeAttentionScoreBeatAsync(uint32_t slot,const AttentionClusterTag& tag,size_t offset,
+    const std::vector<float>& values,uint64_t transferTag,AttentionScoreWriteCallback callback)
 {
-    const bool pending = std::any_of(
-        pendingAttentionScoreWrites_.begin(), pendingAttentionScoreWrites_.end(),
-        [slot, &tag](const auto& item) {
-            return item.second.slot == slot && item.second.tag == tag;
+    if(!attentionClusterEnable_ || !callback || values.empty() ||
+       !attentionScoreTiles_.reserveWrite(slot,tag,offset,values.size()))return false;
+    std::vector<uint8_t> raw(values.size()*sizeof(float));
+    std::memcpy(raw.data(),values.data(),raw.size());
+    const size_t count=values.size();
+    const bool accepted=globalMem_->localWriteAsync(attentionScoreTiles_.address(slot,offset),raw,
+        LocalMemoryClient::SFU,transferTag,
+        [this,slot,tag,offset,count,callback](bool ok,uint64_t returnedTag) {
+            const bool visible=attentionScoreTiles_.finishWrite(slot,tag,offset,count,ok);
+            if(visible){statAttentionClusterScoreLtcmProducerWrites_->addData(1);
+                statAttentionClusterScoreLtcmProducerBytes_->addData(count*sizeof(float));}
+            // Cancellation suppresses stale callbacks; accepted writes keep the
+            // address leased until this ACK, even after cancellation.
+            if(attentionScoreTiles_.reserved(slot,tag))callback(ok && visible,returnedTag);
         });
-    return !pending && attentionScoreFifo_.release(slot, tag);
+    if(!accepted){attentionScoreTiles_.finishWrite(slot,tag,offset,count,false);
+        statAttentionClusterScoreLtcmBackpressureStalls_->addData(1);}
+    return accepted;
 }
 
-bool SFU::reserveAttentionPSlot(
-    uint32_t slot, const AttentionClusterTag& tag, size_t elements)
+bool SFU::releaseAttentionScoreSlot(uint32_t slot,const AttentionClusterTag& tag)
+{return attentionScoreTiles_.release(slot,tag);}
+
+AttentionClusterAdmission SFU::attentionPSlotAdmission(uint32_t slot,const AttentionClusterTag& tag,size_t elements) const
 {
-    const AttentionClusterAdmission admission =
-        attentionPSlotAdmission(slot, tag, elements);
-    if (admission != AttentionClusterAdmission::Ready ||
-        !attentionPFifo_.reserve(slot, tag, elements)) {
-        if (admission == AttentionClusterAdmission::Retry) {
-            statAttentionClusterPFifoBackpressureStalls_->addData(1);
-        }
-        return false;
-    }
-    statAttentionClusterPFifoReservations_->addData(1);
-    return true;
+    if(!attentionClusterEnable_ || slot>=AttentionTileResidency::kSlots || !tag.generation ||
+       !elements || elements>AttentionTileResidency::kElementsPerSlot ||
+       !attentionScoreTiles_.reserved(slot,tag))return AttentionClusterAdmission::Invalid;
+    if(!attentionPTiles_.occupied(slot))return AttentionClusterAdmission::Ready;
+    return attentionPTiles_.reserved(slot,tag)?AttentionClusterAdmission::Invalid:AttentionClusterAdmission::Retry;
 }
 
-AttentionClusterAdmission SFU::attentionPSlotAdmission(
-    uint32_t slot, const AttentionClusterTag& tag, size_t elements) const
+bool SFU::reserveAttentionPSlot(uint32_t slot,const AttentionClusterTag& tag,size_t elements)
 {
-    if (!attentionClusterEnable_ || slot >= AttentionScoreFifo::kSlots ||
-        tag.generation == 0 || elements == 0 ||
-        elements > AttentionScoreFifo::kElementsPerSlot) {
-        return AttentionClusterAdmission::Invalid;
-    }
-    if (!attentionPFifo_.occupied(slot)) {
-        return AttentionClusterAdmission::Ready;
-    }
-    return attentionPFifo_.reserved(slot, tag)
-        ? AttentionClusterAdmission::Invalid
-        : AttentionClusterAdmission::Retry;
+    if(attentionPSlotAdmission(slot,tag,elements)!=AttentionClusterAdmission::Ready ||
+       !attentionPTiles_.reserve(slot,tag,elements))return false;
+    statAttentionClusterPLtcmReservations_->addData(1);return true;
 }
 
-uint64_t SFU::schedulePFifoPort(uint64_t bytes, bool write)
+bool SFU::readAttentionPRowAsync(uint32_t slot,const AttentionClusterTag& tag,size_t offset,
+    size_t count,uint64_t transferTag,AttentionPReadCallback callback)
 {
-    const uint64_t now = rowEngineCurrentCycle();
-    uint64_t& nextCycle = write ? attentionPFifoNextWriteCycle_
-                                : attentionPFifoNextReadCycle_;
-    const uint64_t start = std::max(now, nextCycle);
-    const uint64_t transfer = ceilDiv(bytes, attentionScoreFifoBytesPerCycle_);
-    nextCycle = start + transfer;
-    statAttentionClusterPFifoPortWaitCycles_->addData(start - now);
-    if (resourceTraceEnabled()) {
-        const uint64_t issueTick = ceilMulDiv(start, rowEngineTimebaseTicksPerSecond_, rowEngineAcceleratorClockHz_);
-        const uint64_t endTick = ceilMulDiv(start + transfer, rowEngineTimebaseTicksPerSecond_, rowEngineAcceleratorClockHz_);
-        const uint64_t visibleTick = ceilMulDiv(start + transfer + attentionScoreFifoLatencyCycles_, rowEngineTimebaseTicksPerSecond_, rowEngineAcceleratorClockHz_);
-        traceResourceInterval("sfu_model", write ? "p_fifo_write" : "p_fifo_read", coreId_,
-            ++traceResourceSequence_, 0, 0, getCurrentSimCycle(), issueTick, endTick, visibleTick, bytes, 0);
-    }
-    return std::max<uint64_t>(
-        1, start - now + attentionScoreFifoLatencyCycles_ + transfer);
-}
-
-bool SFU::readAttentionPRowAsync(
-    uint32_t slot, const AttentionClusterTag& tag, size_t offset,
-    size_t count, uint64_t transferTag, AttentionPReadCallback callback)
-{
-    if (!attentionClusterEnable_ || !callback || count == 0 ||
-        pendingAttentionPReads_.size() >= attentionScoreFifoQueueDepth_ ||
-        !attentionPFifo_.canRead(slot, tag, offset, count)) {
-        statAttentionClusterPFifoBackpressureStalls_->addData(1);
-        return false;
-    }
-    const uint64_t pendingId = nextAttentionPReadId_++;
-    PendingAttentionPRead pending;
-    pending.generation = tag.generation;
-    pending.slot = slot;
-    pending.tag = tag;
-    pending.offset = offset;
-    pending.count = count;
-    pending.transferTag = transferTag;
-    pending.callback = std::move(callback);
-    pendingAttentionPReads_.emplace(pendingId, std::move(pending));
-    const uint64_t bytes = count * sizeof(float);
-    const uint64_t delay = schedulePFifoPort(bytes, false);
-    rowEngineSelfLink_->send(
-        delay, new TensorRowEngineEvent(
-            0, 0, 0, TensorRowEngineStage::Normalize,
-            TensorRowEngineEventKind::PFifoReadDone, pendingId,
-            tag.generation));
-    return true;
-}
-
-void SFU::completeAttentionPRead(uint64_t pendingId)
-{
-    auto it = pendingAttentionPReads_.find(pendingId);
-    if (it == pendingAttentionPReads_.end()) return;
-    PendingAttentionPRead pending = std::move(it->second);
-    pendingAttentionPReads_.erase(it);
-    std::vector<float> values;
-    const bool ok = attentionPFifo_.read(
-        pending.slot, pending.tag, pending.offset, pending.count, values);
-    if (ok) {
-        statAttentionClusterPFifoReads_->addData(1);
-        statAttentionClusterPFifoReadBytes_->addData(
-            pending.count * sizeof(float));
-    }
-    pending.callback(ok, pending.transferTag, values);
-}
-
-bool SFU::releaseAttentionPSlot(
-    uint32_t slot, const AttentionClusterTag& tag)
-{
-    const bool pending = std::any_of(
-        pendingAttentionPReads_.begin(), pendingAttentionPReads_.end(),
-        [slot, &tag](const auto& item) {
-            return item.second.slot == slot && item.second.tag == tag;
+    if(!attentionClusterEnable_ || !callback || !attentionPTiles_.reserveRead(slot,tag,offset,count))return false;
+    const bool accepted=globalMem_->localReadAsync(attentionPTiles_.address(slot,offset),count*sizeof(float),
+        LocalMemoryClient::SFU,transferTag,
+        [this,slot,tag,count,callback](bool ok,uint64_t returnedTag,const std::vector<uint8_t>& raw) {
+            const bool visible=attentionPTiles_.finishRead(slot,tag);
+            if(!visible)return;
+            std::vector<float> values;
+            ok=ok && raw.size()==count*sizeof(float);
+            if(ok){values.resize(count);std::memcpy(values.data(),raw.data(),raw.size());
+                statAttentionClusterPLtcmReads_->addData(1);statAttentionClusterPLtcmReadBytes_->addData(raw.size());}
+            callback(ok,returnedTag,values);
         });
-    if (pending || !attentionPFifo_.release(slot, tag)) return false;
-    statAttentionClusterPFifoReleases_->addData(1);
-    return true;
+    if(!accepted){attentionPTiles_.finishRead(slot,tag);statAttentionClusterPLtcmBackpressureStalls_->addData(1);}
+    return accepted;
+}
+
+bool SFU::releaseAttentionPSlot(uint32_t slot,const AttentionClusterTag& tag)
+{
+    if(!attentionPTiles_.release(slot,tag))return false;
+    statAttentionClusterPLtcmReleases_->addData(1);return true;
 }
 
 void SFU::cancelAttentionClusterGeneration(uint64_t generation)
 {
-    for (auto it = pendingAttentionScoreWrites_.begin();
-         it != pendingAttentionScoreWrites_.end();) {
-        if (it->second.generation == generation) {
-            it = pendingAttentionScoreWrites_.erase(it);
-        } else {
-            ++it;
-        }
-    }
-    attentionScoreFifo_.cancelGeneration(generation);
-    for (auto it = pendingAttentionPReads_.begin();
-         it != pendingAttentionPReads_.end();) {
-        if (it->second.generation == generation) {
-            it = pendingAttentionPReads_.erase(it);
-        } else {
-            ++it;
-        }
-    }
-    statAttentionClusterPFifoCancelled_->addData(
-        attentionPFifo_.cancelGeneration(generation));
+    attentionScoreTiles_.cancelGeneration(generation);
+    attentionPTiles_.cancelGeneration(generation);
     for (auto it = tensorWorkerOps_.begin(); it != tensorWorkerOps_.end();) {
         if (it->second.generation == generation) {
             const uint64_t jobId = it->second.attentionJobId;
@@ -2695,6 +2704,22 @@ void SFU::cancelAttentionClusterGeneration(uint64_t generation)
             ++it;
         }
     }
+}
+
+void SFU::bindWorkerAlu(WorkerAlu* alu)
+{
+    if(!alu || workerAlu_ || !arithmetic_.fp16() || arithmetic_.backend()!=SFUNonlinearBackend::Lut || executionReplicas_!=1)
+        output_.fatal(CALL_INFO,-1,"Worker ALU requires FP16 LUT and one fixed SFU bundle\n");
+    workerAlu_=alu;
+    rowScheduler_->bindWorkerAlu(alu);
+    siluDirectPipeline_.configure(3,1,16);
+    siluDirectPipeline_.configureReplicas(specialReplicas_);
+    siluDirectPipeline_.rom=std::make_shared<TensorHardwarePipeline::RomPorts>(specialReplicas_);
+    siluDirectPipeline_.defaultRomReads=rowEngineExpLanes_;
+    vectorScheduler_->bindWorkerAlu(alu,&siluDirectPipeline_);
+    output_.output("[WORKER_ALU_BIND] core=%u owner=worker reduction_uses_alu=1 sfufixed=1 silu_direct_rom_lanes=%u silu_latency=3 silu_ii=1\n",coreId_,rowEngineExpLanes_);
+    output_.output("[WORKER_SPECIAL_POOL] core=%u count=%u exp_lanes_per_bank=%u reciprocal_lanes_per_bank=%u divide_lanes_per_bank=%u root_lanes_per_bank=1 silu_lanes_per_bank=%u buffers_scaled=0 row_ports_scaled=0 links_scaled=0 alu_scaled=0\n",
+        coreId_,specialReplicas_,rowEngineExpLanes_,reciprocalLanes_,vectorOpLanes_,rowEngineExpLanes_);
 }
 
 bool SFU::issueVectorOp(const SFUVectorRequest& request,
@@ -2738,18 +2763,25 @@ void SFU::advanceVectorPipeline()
     };
     const auto advanceVectors=[this,now] { vectorScheduler_->step(now, [this](const SFUVectorPipeline::Issue& issue) {
         if (!resourceTraceEnabled()) return;
-        const char* resources[] = {"vector_negate", "exp", "vector_add_one",
+        const char* resources[] = {"vector_negate", "exp", "vector_tail_multiply", "vector_add_one",
                                    "reciprocal", "vector_multiply", "vector_direct", "vector_gate_multiply"};
         const uint64_t start = ceilMulDiv(issue.issueCycle,
             rowEngineTimebaseTicksPerSecond_, rowEngineAcceleratorClockHz_);
         const uint64_t done = ceilMulDiv(issue.completionCycle,
             rowEngineTimebaseTicksPerSecond_, rowEngineAcceleratorClockHz_);
-        traceResourceInterval("sfu_vector", resources[issue.stage], coreId_,
+        traceResourceInterval("sfu_vector", workerAlu_ && issue.stage==SFUVectorPipeline::Exp ? "silu_direct_rom" : resources[issue.stage], coreId_,
             ++traceResourceSequence_, issue.job, 0, start, start, done, done,
             issue.elements * sizeof(float), 0, issue.first);
     });
     };
-    sharedVectorArbiter_.step(now,vectorOpPipeline_,advanceRows,advanceVectors);
+    // At most N arbitration rounds; finite per-bank II and queues enforce N
+    // physical issues/cycle. Repeated rounds never advance simulated time.
+    const uint32_t rounds=workerAlu_?4:executionReplicas_;
+    for (uint32_t bank = 0; bank < rounds; ++bank) {
+        if(workerAlu_) {
+            if((now&1)==0){advanceRows();advanceVectors();}else{advanceVectors();advanceRows();}
+        } else sharedVectorArbiter_.step(now,vectorOpPipeline_,advanceRows,advanceVectors);
+    }
     for (auto& completion : rowScheduler_->takeCompleted()) {
         auto* result = rowResults_.at(completion.job);
         result->values = std::move(completion.values);
@@ -2813,10 +2845,11 @@ AttentionClusterAdmission SFU::attentionTileAdmission(
         (!request.directScoreMode &&
          request.localScoreAddr < globalMem_->getBaseAddr()) ||
         (request.directScoreMode &&
-         (request.generation == 0 || request.scoreSlot >= AttentionScoreFifo::kSlots ||
+         (request.generation == 0 || request.scoreSlot >= AttentionTileResidency::kSlots ||
           request.scoreTag.generation != request.generation)) ||
         (request.directPMode &&
-         (!request.directScoreMode || request.pSlot >= AttentionScoreFifo::kSlots ||
+         (!request.directScoreMode || request.pSlot >= AttentionTileResidency::kSlots ||
+          request.pSlot != request.scoreSlot || !(request.pTag == request.scoreTag) ||
           request.pTag.generation != request.generation))) {
         return AttentionClusterAdmission::Invalid;
     }
@@ -2824,21 +2857,25 @@ AttentionClusterAdmission SFU::attentionTileAdmission(
     const uint64_t tileBytes = rowBytes * request.rows;
     if (!request.directScoreMode &&
         (request.localScoreAddr + tileBytes < request.localScoreAddr ||
-         request.localScoreAddr + tileBytes >
-            globalMem_->getBaseAddr() + globalMem_->getSize() ||
+         !globalMem_->localRangeValid(request.localScoreAddr, tileBytes) ||
          tileBytes > rowEngineScratchpadBytes_)) {
         return AttentionClusterAdmission::Invalid;
     }
+    if(request.localPackedPAddr && (request.directScoreMode || request.directPMode ||
+       request.localPackedPAddr<globalMem_->getBaseAddr() ||
+       request.localPackedPAddr+tileBytes/2<request.localPackedPAddr ||
+       !globalMem_->localRangeValid(request.localPackedPAddr, tileBytes/2)))
+        return AttentionClusterAdmission::Invalid;
     if (request.directScoreMode) {
-        if (!attentionScoreFifo_.reserved(request.scoreSlot, request.scoreTag)) {
+        if (!attentionScoreTiles_.reserved(request.scoreSlot, request.scoreTag)) {
             return AttentionClusterAdmission::Invalid;
         }
-        if (!attentionScoreFifo_.ready(request.scoreSlot, request.scoreTag)) {
+        if (!attentionScoreTiles_.ready(request.scoreSlot, request.scoreTag)) {
             return AttentionClusterAdmission::Retry;
         }
     }
     if (request.directPMode &&
-        !attentionPFifo_.reserved(request.pSlot, request.pTag)) {
+        !attentionPTiles_.reserved(request.pSlot, request.pTag)) {
         return AttentionClusterAdmission::Invalid;
     }
 
@@ -2898,6 +2935,7 @@ bool SFU::issueAttentionTile(const AttentionTileRequest& request,
     const double scale = arithmetic_.rsqrt(static_cast<double>(request.headDim));
     worker.dispatch.value = request.causal ? -scale : scale;
     worker.scratchAddr = request.localScoreAddr;
+    worker.localPackedPAddr = request.localPackedPAddr;
     worker.nextRow = request.globalRowBegin;
     worker.rowsCompleted = 0;
     worker.localTileMode = true;
@@ -2920,6 +2958,16 @@ bool SFU::issueAttentionTile(const AttentionTileRequest& request,
         const size_t tileElements = static_cast<size_t>(request.rows) * request.cols;
         worker.tileScoreValues.resize(tileElements);
         worker.tilePValues.assign(tileElements, 0.0f);
+    }
+    const char* bandEnv=std::getenv("GOLEM_ATTENTION_BAND_STREAM");
+    worker.bandStream=worker.tileStreamActive && request.rows<=rowEngineContexts_ && globalMem_->localMaxRequestBytes()%(request.cols*sizeof(float))==0 && bandEnv && std::strcmp(bandEnv,"0")!=0;
+    const char* outputEnv=std::getenv("GOLEM_ATTENTION_OUTPUT_BAND_ROWS");
+    const size_t outputBand=outputEnv?std::stoul(outputEnv):0;
+    worker.overlapOutput=outputBand && request.rows<=rowEngineContexts_ && worker.tileStreamActive && worker.localPackedPAddr &&
+        outputBand*request.cols*2<=globalMem_->localMaxRequestBytes();
+    if(worker.overlapOutput) {
+        worker.outputDrain.configure(request.rows,outputBand);
+        worker.attentionResult.observedPackedP.resize(size_t(request.rows)*request.cols*2);
     }
     worker.attentionResult.rows = request.rows;
     worker.localTileCallback = std::move(callback);
@@ -3010,22 +3058,40 @@ void SFU::issueAttentionTileStreamRead(const TensorWorkerKey& key)
     }
     worker.pendingTileStreamTag = nextTensorLocalTag_++;
     const uint64_t localTag = worker.pendingTileStreamTag;
-    worker.tileStreamReadyCycle = rowEngineCurrentCycle() +
+    const size_t offset = worker.tileStreamOffsetBytes;
+    const size_t chunkBytes = std::min(tileBytes - offset, globalMem_->localMaxRequestBytes());
+    if (offset == 0) worker.tileStreamReadyCycle = rowEngineCurrentCycle() +
         tileStreamBaseLatencyCycles_ + ceilDiv(tileBytes, tileStreamBytesPerCycle_);
     const bool accepted = globalMem_->localReadAsync(
-        worker.scratchAddr, tileBytes, LocalMemoryClient::SFU, localTag,
-        [this, key, tileBytes](bool ok, uint64_t tag,
+        worker.scratchAddr + offset, chunkBytes, LocalMemoryClient::SFU, localTag,
+        [this, key, tileBytes, offset, chunkBytes](bool ok, uint64_t tag,
                               const std::vector<uint8_t>& raw) {
             auto it = tensorWorkerOps_.find(key);
             if (it == tensorWorkerOps_.end()) return;
             TensorWorkerState& callbackWorker = it->second;
             if (!ok || tag != callbackWorker.pendingTileStreamTag ||
-                raw.size() != tileBytes ||
+                raw.size() != chunkBytes || callbackWorker.tileStreamOffsetBytes != offset ||
                 callbackWorker.tileScoreValues.size() * sizeof(float) != tileBytes) {
                 finishTensorWorker(key, false);
                 return;
             }
-            std::memcpy(callbackWorker.tileScoreValues.data(), raw.data(), tileBytes);
+            std::memcpy(reinterpret_cast<uint8_t*>(callbackWorker.tileScoreValues.data()) + offset,
+                        raw.data(), chunkBytes);
+            callbackWorker.tileStreamOffsetBytes += chunkBytes;
+            if(callbackWorker.bandStream) {
+                // Existing tile payload buffer, no additional FIFO. Publish only
+                // whole rows whose real LTCM reads have ACKed.
+                const size_t rowBytes=callbackWorker.dispatch.expectedCols*sizeof(float);
+                const uint32_t first=offset/rowBytes;
+                const uint32_t end=callbackWorker.tileStreamOffsetBytes/rowBytes;
+                for(uint32_t row=first;row<end && row<callbackWorker.contexts.size();++row)
+                    issueTensorInputDma(key,row);
+            }
+            if (callbackWorker.tileStreamOffsetBytes < tileBytes) {
+                issueAttentionTileStreamRead(key);
+                return;
+            }
+            callbackWorker.tileStreamOffsetBytes = 0;
             scheduleAttentionTileStreamEvent(
                 key, TensorRowEngineEventKind::TileStreamReadDone, tag,
                 callbackWorker.tileStreamReadyCycle);
@@ -3074,27 +3140,47 @@ void SFU::issueAttentionTileStreamWrite(const TensorWorkerKey& key)
         return;
     }
     TensorWorkerState& worker = workerIt->second;
-    const size_t tileBytes = worker.tilePValues.size() * sizeof(float);
+    const size_t tileBytes = worker.tilePValues.size() * (worker.localPackedPAddr ? 2 : sizeof(float));
     if (tileBytes == 0) {
         finishTensorWorker(key, false);
         return;
     }
-    std::vector<uint8_t> raw(tileBytes);
-    std::memcpy(raw.data(), worker.tilePValues.data(), tileBytes);
+    const size_t offset = worker.tileStreamOffsetBytes;
+    const size_t chunkBytes = std::min(tileBytes - offset, globalMem_->localMaxRequestBytes());
+    std::vector<uint8_t> raw(chunkBytes);
+    if (worker.localPackedPAddr) {
+        for(size_t j=0;j<chunkBytes/2;++j) {
+            const uint16_t bits=golem_float_to_fp16(worker.tilePValues[offset/2+j]);
+            std::memcpy(raw.data()+j*2,&bits,2);
+        }
+    } else std::memcpy(raw.data(), reinterpret_cast<const uint8_t*>(worker.tilePValues.data()) + offset, chunkBytes);
     worker.pendingTileStreamTag = nextTensorLocalTag_++;
     const uint64_t localTag = worker.pendingTileStreamTag;
-    worker.tileStreamReadyCycle = rowEngineCurrentCycle() +
+    if (offset == 0) worker.tileStreamReadyCycle = rowEngineCurrentCycle() +
         tileStreamBaseLatencyCycles_ + ceilDiv(tileBytes, tileStreamBytesPerCycle_);
     const bool accepted = globalMem_->localWriteAsync(
-        worker.scratchAddr, raw, LocalMemoryClient::SFU, localTag,
-        [this, key](bool ok, uint64_t tag) {
+        (worker.localPackedPAddr ? worker.localPackedPAddr : worker.scratchAddr) + offset, raw, LocalMemoryClient::SFU, localTag,
+        [this, key, tileBytes, offset, chunkBytes, raw](bool ok, uint64_t tag) {
             auto it = tensorWorkerOps_.find(key);
             if (it == tensorWorkerOps_.end()) return;
             TensorWorkerState& callbackWorker = it->second;
-            if (!ok || tag != callbackWorker.pendingTileStreamTag) {
+            if (!ok || tag != callbackWorker.pendingTileStreamTag ||
+                callbackWorker.tileStreamOffsetBytes != offset) {
                 finishTensorWorker(key, false);
                 return;
             }
+            if(callbackWorker.localPackedPAddr) {
+                // Observation is published only after the physical write ACK.
+                auto& observed=callbackWorker.attentionResult.observedPackedP;
+                if(offset==0)observed.resize(tileBytes);
+                std::copy(raw.begin(),raw.end(),observed.begin()+offset);
+            }
+            callbackWorker.tileStreamOffsetBytes += chunkBytes;
+            if (callbackWorker.tileStreamOffsetBytes < tileBytes) {
+                issueAttentionTileStreamWrite(key);
+                return;
+            }
+            callbackWorker.tileStreamOffsetBytes = 0;
             scheduleAttentionTileStreamEvent(
                 key, TensorRowEngineEventKind::TileStreamWriteDone, tag,
                 callbackWorker.tileStreamReadyCycle);
@@ -3107,6 +3193,43 @@ void SFU::issueAttentionTileStreamWrite(const TensorWorkerKey& key)
     scheduleAttentionTileStreamEvent(
         key, TensorRowEngineEventKind::TileStreamWriteRetry, localTag,
         rowEngineCurrentCycle() + 1);
+}
+
+void SFU::pumpAttentionPackedOutput(const TensorWorkerKey& key)
+{
+    auto it=tensorWorkerOps_.find(key);
+    if(it==tensorWorkerOps_.end())return;
+    auto& w=it->second;
+    if(!w.overlapOutput || w.outputRetryScheduled)return;
+    size_t first=0,count=0;
+    if(!w.outputDrain.reserve(first,count)) {
+        if(w.outputDrain.done() && w.rowsCompleted==w.dispatch.expectedRows)finishTensorWorker(key,true);
+        return;
+    }
+    const size_t offset=first*w.dispatch.expectedCols*2,bytes=count*w.dispatch.expectedCols*2;
+    std::vector<uint8_t> raw(bytes);
+    for(size_t j=0;j<bytes/2;++j) {
+        const uint16_t bits=golem_float_to_fp16(w.tilePValues[offset/2+j]);
+        std::memcpy(raw.data()+j*2,&bits,2);
+    }
+    const uint64_t tag=w.pendingOutputTag=nextTensorLocalTag_++;
+    const uint64_t submit=getCurrentSimCycle();
+    const bool accepted=globalMem_->localWriteAsync(w.localPackedPAddr+offset,raw,
+        LocalMemoryClient::SFU,tag,[this,key,first,count,offset,raw,tag,submit](bool ok,uint64_t returned) {
+            auto found=tensorWorkerOps_.find(key);if(found==tensorWorkerOps_.end())return;
+            auto& state=found->second;
+            if(!ok || returned!=tag || state.pendingOutputTag!=tag){finishTensorWorker(key,false);return;}
+            state.outputDrain.complete(first,count);
+            std::copy(raw.begin(),raw.end(),state.attentionResult.observedPackedP.begin()+offset);
+            tensorNormalizeLocalWriteBytes_+=raw.size();
+            traceResourceInterval("attention_output","band_write",coreId_,tag,state.attentionJobId,
+                state.generation,submit,submit,getCurrentSimCycle(),getCurrentSimCycle(),raw.size(),0,state.localPackedPAddr+offset);
+            pumpAttentionPackedOutput(key);
+        });
+    if(accepted){++tensorTileStreamWriteRequests_;return;}
+    w.outputDrain.cancel();w.outputRetryScheduled=true;++tensorLocalRetryEvents_;
+    rowEngineSelfLink_->send(1,new TensorRowEngineEvent(std::get<1>(key),std::get<2>(key),0,
+        TensorRowEngineStage::Max,TensorRowEngineEventKind::PackedOutputRetry,tag,w.generation));
 }
 
 void SFU::issueTensorInputDma(const TensorWorkerKey& key, uint32_t contextIndex)
@@ -3125,6 +3248,7 @@ void SFU::issueTensorInputDma(const TensorWorkerKey& key, uint32_t contextIndex)
 
     context.busy = true;
     context.row = worker.nextRow++;
+    traceAttentionMark(key,contextIndex,"row_begin");
     context.laneValues.clear();
     context.laneValues.reserve(rowEngineVectorLanes_);
     const uint64_t rowBytes = static_cast<uint64_t>(worker.dispatch.expectedCols) * sizeof(float);
@@ -3181,6 +3305,7 @@ void SFU::beginTensorRowStage(const TensorWorkerKey& key,
     TensorWorkerState::Context& context = workerIt->second.contexts[contextIndex];
     context.stage = stage;
     context.chunkBegin = 0;
+    traceAttentionMark(key,contextIndex,"stage_begin");
     context.laneValues.clear();
     if (stage == TensorRowEngineStage::Max) {
         context.rowMax = -std::numeric_limits<float>::infinity();
@@ -3208,6 +3333,12 @@ void SFU::beginTensorRowStage(const TensorWorkerKey& key,
         context.rowSum = 0.0;
         context.reductionPartials.clear();
         context.invSum = 0.0f;
+        context.prefetchedSoftmaxSubChunk = UINT32_MAX;
+        context.prefetchedSoftmaxSubDone = 0;
+        context.chunkReductionWidth = 0;
+        context.chunkReductionValue = 0.0f;
+        context.chunkReductionActive = false;
+        context.chunkReductionWaiting = false;
     } else {
         if (!workerIt->second.localTileMode &&
             (context.rowSum == 0.0 || context.invSum == 0.0f)) {
@@ -3256,6 +3387,8 @@ void SFU::issueTensorLocalRead(const TensorWorkerKey& key, uint32_t contextIndex
     const uint32_t chunkElems = std::min(hardwareLanes, remaining);
     const size_t chunkBytes = static_cast<size_t>(chunkElems) * sizeof(float);
     context.pendingLocalTag = nextTensorLocalTag_++;
+    context.inputConverted = context.stage != TensorRowEngineStage::Max;
+    context.conversionPending = false;
     const uint64_t localTag = context.pendingLocalTag;
     const bool rowResident = worker.localTileMode &&
         (!worker.directScoreMode ||
@@ -3276,30 +3409,35 @@ void SFU::issueTensorLocalRead(const TensorWorkerKey& key, uint32_t contextIndex
         return;
     }
     if (worker.directScoreMode) {
-        const uint32_t rowIndex = context.row - worker.dispatch.row;
-        const bool loadWholeRow = context.stage == TensorRowEngineStage::Max &&
-            context.chunkBegin == 0 && context.residentValues.empty();
-        const size_t begin = static_cast<size_t>(rowIndex) *
-            worker.dispatch.expectedCols +
-            (loadWholeRow ? 0 : context.chunkBegin);
-        const size_t readElements = loadWholeRow
-            ? worker.dispatch.expectedCols : chunkElems;
-        if (!attentionScoreFifo_.canRead(
-                worker.scoreSlot, worker.scoreTag, begin, readElements)) {
-            finishTensorWorker(key, false);
-            return;
+        const size_t begin=size_t(context.row-worker.dispatch.row)*worker.dispatch.expectedCols;
+        const bool whole=context.stage==TensorRowEngineStage::Max && context.chunkBegin==0 && context.residentValues.empty();
+        const size_t offset=begin+(whole?0:context.chunkBegin),count=whole?worker.dispatch.expectedCols:chunkElems;
+        if(!attentionScoreTiles_.canRead(worker.scoreSlot,worker.scoreTag,offset,count)){
+            finishTensorWorker(key,false);return;
         }
-        const size_t readBytes = readElements * sizeof(float);
-        const uint64_t delay = scheduleScoreFifoPort(readBytes, false);
-        statAttentionClusterScoreFifoReads_->addData(1);
-        statAttentionClusterScoreFifoReadBytes_->addData(readBytes);
-        rowEngineSelfLink_->send(
-            delay, new TensorRowEngineEvent(
-                std::get<1>(key), std::get<2>(key), contextIndex, context.stage,
-                TensorRowEngineEventKind::DirectReadDone, localTag,
-                worker.generation));
+        const auto slot=worker.scoreSlot;const auto tag=worker.scoreTag;
+        if(!attentionScoreTiles_.reserveRead(slot,tag,offset,count)){finishTensorWorker(key,false);return;}
+        const bool accepted=globalMem_->localReadAsync(attentionScoreTiles_.address(slot,offset),count*sizeof(float),
+            LocalMemoryClient::SFU,localTag,
+            [this,key,contextIndex,slot,tag,localTag,count,chunkElems,whole](bool ok,uint64_t returnedTag,const std::vector<uint8_t>& raw) {
+                const bool visible=attentionScoreTiles_.finishRead(slot,tag);
+                if(!visible)return;
+                auto it=tensorWorkerOps_.find(key);if(it==tensorWorkerOps_.end() || contextIndex>=it->second.contexts.size())return;
+                auto& c=it->second.contexts[contextIndex];
+                if(!ok || returnedTag!=localTag || c.pendingLocalTag!=localTag || raw.size()!=count*sizeof(float)){
+                    finishTensorWorker(key,false);return;
+                }
+                std::vector<float> values(count);std::memcpy(values.data(),raw.data(),raw.size());
+                if(whole){c.residentValues=std::move(values);c.laneValues.assign(c.residentValues.begin(),c.residentValues.begin()+chunkElems);}
+                else c.laneValues=std::move(values);
+                statAttentionClusterScoreLtcmReads_->addData(1);statAttentionClusterScoreLtcmReadBytes_->addData(raw.size());
+                tensorLaneBufferHighWater_=std::max<uint64_t>(tensorLaneBufferHighWater_,c.laneValues.size());
+                scheduleTensorRowStage(key,contextIndex,c.stage);
+            });
+        if(!accepted){attentionScoreTiles_.finishRead(slot,tag);scheduleTensorLocalRetry(key,contextIndex,TensorRowEngineEventKind::LocalReadRetry);}
         return;
     }
+    traceAttentionMark(key,contextIndex,"local_read_submit");
     const bool accepted = globalMem_->localReadAsync(
         context.scratchAddr + static_cast<uint64_t>(context.chunkBegin) * sizeof(float),
         chunkBytes,
@@ -3328,6 +3466,7 @@ void SFU::issueTensorLocalRead(const TensorWorkerKey& key, uint32_t contextIndex
             } else {
                 tensorNormalizeLocalReadBytes_ += chunkBytes;
             }
+            traceAttentionMark(key,contextIndex,"local_read_done");
             scheduleTensorRowStage(key, contextIndex, callbackContext.stage);
         });
     if (!accepted) {
@@ -3364,59 +3503,29 @@ void SFU::issueTensorLocalWrite(const TensorWorkerKey& key, uint32_t contextInde
     context.pendingLocalTag = nextTensorLocalTag_++;
     const uint64_t localTag = context.pendingLocalTag;
     const size_t chunkBytes = raw.size();
-    if (worker.directScoreMode && context.stage != TensorRowEngineStage::Normalize) {
-        const uint32_t rowIndex = context.row - worker.dispatch.row;
-        const size_t begin = static_cast<size_t>(rowIndex) *
-            worker.dispatch.expectedCols + context.chunkBegin;
-        if (!attentionScoreFifo_.canRead(
-                worker.scoreSlot, worker.scoreTag, begin,
-                context.laneValues.size())) {
-            finishTensorWorker(key, false);
-            return;
-        }
-        const uint64_t delay = scheduleScoreFifoPort(chunkBytes, true);
-        statAttentionClusterScoreFifoInternalWrites_->addData(1);
-        statAttentionClusterScoreFifoInternalWriteBytes_->addData(chunkBytes);
-        rowEngineSelfLink_->send(
-            delay, new TensorRowEngineEvent(
-                std::get<1>(key), std::get<2>(key), contextIndex, context.stage,
-                TensorRowEngineEventKind::DirectWriteDone, localTag,
-                worker.generation));
+    if(worker.directPMode && context.stage==TensorRowEngineStage::Normalize) {
+        const size_t rowIndex=context.row-worker.dispatch.row;
+        if(context.residentValues.size()!=worker.dispatch.expectedCols){finishTensorWorker(key,false);return;}
+        // Each row's initial score read has ACKed before this in-place P write.
+        std::copy(context.laneValues.begin(),context.laneValues.end(),context.residentValues.begin()+context.chunkBegin);
+        if(context.chunkBegin+context.laneValues.size()<worker.dispatch.expectedCols){advanceTensorRowChunk(key,contextIndex);return;}
+        const size_t begin=rowIndex*worker.dispatch.expectedCols,count=worker.dispatch.expectedCols;
+        const auto slot=worker.pSlot;const auto tag=worker.pTag;
+        if(!attentionPTiles_.reserveWrite(slot,tag,begin,count)){finishTensorWorker(key,false);return;}
+        std::vector<uint8_t> payload(count*sizeof(float));std::memcpy(payload.data(),context.residentValues.data(),payload.size());
+        const bool accepted=globalMem_->localWriteAsync(attentionPTiles_.address(slot,begin),payload,
+            LocalMemoryClient::SFU,localTag,[this,key,contextIndex,slot,tag,begin,count,localTag](bool ok,uint64_t returnedTag) {
+                const bool visible=attentionPTiles_.finishWrite(slot,tag,begin,count,ok);
+                if(!visible && !attentionPTiles_.reserved(slot,tag))return;
+                auto it=tensorWorkerOps_.find(key);if(it==tensorWorkerOps_.end() || contextIndex>=it->second.contexts.size())return;
+                if(!ok || !visible || returnedTag!=localTag || it->second.contexts[contextIndex].pendingLocalTag!=localTag){finishTensorWorker(key,false);return;}
+                statAttentionClusterPLtcmWrites_->addData(1);statAttentionClusterPLtcmWriteBytes_->addData(count*sizeof(float));
+                advanceTensorRowChunk(key,contextIndex);
+            });
+        if(!accepted){attentionPTiles_.finishWrite(slot,tag,begin,count,false);scheduleTensorLocalRetry(key,contextIndex,TensorRowEngineEventKind::LocalWriteRetry);}
         return;
     }
-    if (worker.directPMode && context.stage == TensorRowEngineStage::Normalize) {
-        const uint32_t rowIndex = context.row - worker.dispatch.row;
-        if (context.residentValues.size() != worker.dispatch.expectedCols) {
-            finishTensorWorker(key, false);
-            return;
-        }
-        std::copy(context.laneValues.begin(), context.laneValues.end(),
-                  context.residentValues.begin() + context.chunkBegin);
-        if (context.chunkBegin + context.laneValues.size() <
-                worker.dispatch.expectedCols) {
-            advanceTensorRowChunk(key, contextIndex);
-            return;
-        }
-        const size_t begin = static_cast<size_t>(rowIndex) *
-            worker.dispatch.expectedCols;
-        if (!attentionPFifo_.reserveWrite(
-                worker.pSlot, worker.pTag, begin,
-                worker.dispatch.expectedCols)) {
-            finishTensorWorker(key, false);
-            return;
-        }
-        const size_t rowBytes = static_cast<size_t>(
-            worker.dispatch.expectedCols) * sizeof(float);
-        const uint64_t delay = schedulePFifoPort(rowBytes, true);
-        statAttentionClusterPFifoWrites_->addData(1);
-        statAttentionClusterPFifoWriteBytes_->addData(rowBytes);
-        rowEngineSelfLink_->send(
-            delay, new TensorRowEngineEvent(
-                std::get<1>(key), std::get<2>(key), contextIndex, context.stage,
-                TensorRowEngineEventKind::DirectWriteDone, localTag,
-                worker.generation));
-        return;
-    }
+    traceAttentionMark(key,contextIndex,"local_write_submit");
     const bool accepted = globalMem_->localWriteAsync(
         context.scratchAddr + static_cast<uint64_t>(context.chunkBegin) * sizeof(float),
         raw,
@@ -3439,11 +3548,19 @@ void SFU::issueTensorLocalWrite(const TensorWorkerKey& key, uint32_t contextInde
             } else {
                 tensorNormalizeLocalWriteBytes_ += chunkBytes;
             }
+            traceAttentionMark(key,contextIndex,"local_write_done");
             advanceTensorRowChunk(key, contextIndex);
         });
     if (!accepted) {
         scheduleTensorLocalRetry(key, contextIndex, TensorRowEngineEventKind::LocalWriteRetry);
     }
+}
+
+void SFU::submitInputConversion(size_t count, std::function<bool()> valid,
+    std::function<void(size_t,size_t)> convert, std::function<void()> done)
+{
+    if (!inputConversionPort_) throw std::logic_error("SFU conversion requires a bound TileEngine");
+    inputConversionPort_->submitInputConversion(count,std::move(valid),std::move(convert),std::move(done));
 }
 
 void SFU::scheduleTensorRowStage(const TensorWorkerKey& key,
@@ -3461,6 +3578,30 @@ void SFU::scheduleTensorRowStage(const TensorWorkerKey& key,
     TensorWorkerState::Context& context = workerIt->second.contexts[contextIndex];
     if (context.stage != stage || context.laneValues.empty()) {
         finishTensorWorker(key, false);
+        return;
+    }
+    if (inputConversionEnabled_ && stage == TensorRowEngineStage::Max && !context.inputConverted) {
+        if (context.conversionPending) return;
+        context.conversionPending = true;
+        traceAttentionMark(key,contextIndex,"convert_submit");
+        const uint64_t tag=context.pendingLocalTag;
+        auto valid=[this,key,contextIndex,tag]() {
+            auto it=tensorWorkerOps_.find(key);
+            return it!=tensorWorkerOps_.end() && contextIndex<it->second.contexts.size() &&
+                it->second.contexts[contextIndex].busy &&
+                it->second.contexts[contextIndex].stage==TensorRowEngineStage::Max &&
+                it->second.contexts[contextIndex].pendingLocalTag==tag;
+        };
+        submitInputConversion(context.laneValues.size(),valid,
+            [this,key,contextIndex](size_t begin,size_t count) {
+                auto& values=tensorWorkerOps_.at(key).contexts[contextIndex].laneValues;
+                for(size_t i=begin;i<begin+count;++i) values[i]=TEInputConversionAPI::round(values[i]);
+            },[this,key,contextIndex]() {
+                auto& c=tensorWorkerOps_.at(key).contexts[contextIndex];
+                traceAttentionMark(key,contextIndex,"convert_done");
+                c.conversionPending=false;c.inputConverted=true;
+                scheduleTensorRowStage(key,contextIndex,c.stage);
+            });
         return;
     }
     scheduleTensorHardwareOperation(
@@ -3498,6 +3639,26 @@ TensorHardwarePipeline* SFU::tensorHardwarePipeline(
     return nullptr;
 }
 
+void SFU::traceAttentionMath(const TensorWorkerKey& key,uint32_t index,
+    const char* channel,const char* op,uint64_t attempt,uint64_t specialBegin,
+    uint64_t inputDone,uint64_t issue,uint64_t computeDone,uint64_t visible,size_t elements)
+{
+    static const bool enabled=[] {const char* s=std::getenv("GOLEM_ATTENTION_MATH_TRACE");return s&&std::strcmp(s,"0")!=0;}();
+    if(!enabled||!resourceTraceEnabled())return;
+    auto it=tensorWorkerOps_.find(key);if(it==tensorWorkerOps_.end()||!it->second.localTileMode||index>=it->second.contexts.size())return;
+    const auto ticks=[this](uint64_t c){return ceilMulDiv(c,rowEngineTimebaseTicksPerSecond_,rowEngineAcceleratorClockHz_);};
+    if(!resourceTraceLocationSelected(coreId_,ticks(attempt),ticks(visible)))return;
+    const auto&w=it->second;const auto&c=w.contexts[index];
+    std::printf("[ATTENTION_MATH] core=%u tag=%llu job=%llu kv=%u row=%u context=%u chunk=%u stage=%u channel=%s op=%s attempt=%llu special_begin=%llu input_done=%llu issue=%llu compute_done=%llu visible=%llu elements=%zu local_tag=%llu\n",
+        coreId_,(unsigned long long)std::get<1>(key),(unsigned long long)w.attentionJobId,w.attentionKvTileIndex,c.row,index,c.chunkBegin,unsigned(c.stage),channel,op,
+        (unsigned long long)attempt,(unsigned long long)specialBegin,(unsigned long long)inputDone,(unsigned long long)issue,(unsigned long long)computeDone,(unsigned long long)visible,elements,(unsigned long long)c.pendingLocalTag);
+}
+
+void SFU::traceAttentionMark(const TensorWorkerKey& key,uint32_t index,const char* event)
+{
+    auto now=rowEngineCurrentCycle();traceAttentionMath(key,index,"mark",event,now,now,now,now,now,now,0);
+}
+
 void SFU::scheduleTensorHardwareOperation(
     const TensorWorkerKey& key, uint32_t contextIndex,
     TensorRowEngineEventKind completionKind)
@@ -3515,6 +3676,150 @@ void SFU::scheduleTensorHardwareOperation(
         return;
     }
 
+    if(workerAlu_) {
+        const uint64_t now=rowEngineCurrentCycle();
+        if(!context.aluProgramActive) {
+            context.aluProgram.clear();context.aluMicroIndex=0;context.aluSpecial={};
+            auto add=[&](AluOp op,size_t count){if(count)context.aluProgram.emplace_back(int(op),count);};
+            auto tree=[&](AluOp op,size_t n){for(;n>1;n=(n+1)/2)add(op,n/2);};
+            const auto& w=workerIt->second;const size_t n=context.laneValues.size();
+            switch(completionKind) {
+            case TensorRowEngineEventKind::ScaleDone:
+                if(w.dispatch.value!=0.0){add(AluOp::Mul,n);if(w.dispatch.value<0.0)add(AluOp::Compare,n);}break;
+            case TensorRowEngineEventKind::MaxCompareDone:break; // no arithmetic in legacy callback
+            case TensorRowEngineEventKind::MaxReductionDone:tree(AluOp::Max,n);add(AluOp::Max,1);break;
+            case TensorRowEngineEventKind::SumReductionDone:
+                tree(AluOp::Add,n?n:context.reductionPartials.size());break;
+            case TensorRowEngineEventKind::OnlineMaxDone:add(AluOp::Max,1);break;
+            case TensorRowEngineEventKind::OnlineExpDone:
+                add(AluOp::Sub,1);context.aluProgram.emplace_back(100,1);break;
+            case TensorRowEngineEventKind::OnlineMulDone:add(AluOp::Mul,2);break;
+            case TensorRowEngineEventKind::OnlineAddDone:add(AluOp::Add,1);break;
+            case TensorRowEngineEventKind::ReciprocalDone:
+                context.aluProgram.emplace_back(101,1);if(w.localTileMode)add(AluOp::Mul,2);break;
+            case TensorRowEngineEventKind::ResourceDone:
+                if(context.stage==TensorRowEngineStage::ExpSum){
+                    if(!attentionSoftmaxOverlap_ ||
+                       context.prefetchedSoftmaxSubChunk!=context.chunkBegin)
+                        add(AluOp::Sub,n);
+                    const char* predEnv=std::getenv("GOLEM_ATTENTION_EXP_PREDICATION");
+                    const size_t active=(predEnv && std::strcmp(predEnv,"0")!=0 && w.localTileMode && w.dispatch.value<0.0)
+                        ? attentionExpActiveLanes(context.row,w.attentionKeyBegin,context.chunkBegin,n):n;
+                    if(active)context.aluProgram.emplace_back(100,active);
+                }
+                else if(context.stage==TensorRowEngineStage::Normalize)add(AluOp::Mul,n);
+                break;
+            default:output_.fatal(CALL_INFO,-1,"Unsupported ALU Attention operation\n");
+            }
+            context.aluProgramActive=true;
+        }
+        context.pendingHardwareCompletionKind=completionKind;
+        if(context.aluMicroIndex==context.aluProgram.size()) {
+            context.aluProgramActive=false;
+            rowEngineSelfLink_->send(1,new TensorRowEngineEvent(std::get<1>(key),std::get<2>(key),contextIndex,
+                context.stage,completionKind,context.pendingLocalTag,workerIt->second.generation));
+            return;
+        }
+        const auto micro=context.aluProgram[context.aluMicroIndex];uint64_t done=0,first=now;
+        if(!context.traceMathAttempt)context.traceMathAttempt=now;
+        const char* unit=nullptr;
+        if(micro.first<100) {
+            WorkerAlu::Grant grant;
+            if(!workerAlu_->reserve(AluOp(micro.first),micro.second,now,&grant)) {
+                rowEngineSelfLink_->send(1,new TensorRowEngineEvent(std::get<1>(key),std::get<2>(key),contextIndex,
+                    context.stage,TensorRowEngineEventKind::HardwareRetry,context.pendingLocalTag,workerIt->second.generation));return;
+            }
+            done=grant.done;first=grant.first;unit=WorkerAlu::name(AluOp(micro.first));
+        } else {
+            if (attentionSoftmaxOverlap_ && micro.first == 100 &&
+                context.stage == TensorRowEngineStage::ExpSum) {
+                if (context.prefetchedSoftmaxSubChunk == context.chunkBegin &&
+                    now < context.prefetchedSoftmaxSubDone) {
+                    rowEngineSelfLink_->send(context.prefetchedSoftmaxSubDone - now,
+                        new TensorRowEngineEvent(std::get<1>(key), std::get<2>(key),
+                            contextIndex, context.stage,
+                            TensorRowEngineEventKind::HardwareRetry,
+                            context.pendingLocalTag, workerIt->second.generation));
+                    return;
+                }
+                const uint32_t nextChunk = context.chunkBegin +
+                    static_cast<uint32_t>(context.laneValues.size());
+                if (nextChunk < workerIt->second.dispatch.expectedCols &&
+                    context.prefetchedSoftmaxSubChunk != nextChunk) {
+                    const size_t nextCount = std::min<size_t>(rowEngineExpLanes_,
+                        workerIt->second.dispatch.expectedCols - nextChunk);
+                    WorkerAlu::Grant grant;
+                    const bool prefetchAccepted = workerAlu_->reserve(AluOp::Sub, nextCount, now, &grant);
+                    const char* nonblockingEnv = std::getenv("GOLEM_ATTENTION_NONBLOCKING_PREFETCH");
+                    const bool nonblocking = nonblockingEnv && std::strcmp(nonblockingEnv,"0") != 0;
+                    if (!prefetchAccepted && !nonblocking) {
+                        rowEngineSelfLink_->send(1, new TensorRowEngineEvent(
+                            std::get<1>(key), std::get<2>(key), contextIndex,
+                            context.stage, TensorRowEngineEventKind::HardwareRetry,
+                            context.pendingLocalTag, workerIt->second.generation));
+                        return;
+                    }
+                    // Failed speculation never gates ready demand work. If no
+                    // prefetch is accepted, the next chunk issues its own Sub.
+                    if (prefetchAccepted) {
+                    context.prefetchedSoftmaxSubChunk = nextChunk;
+                    context.prefetchedSoftmaxSubDone = grant.done;
+                    traceAttentionMath(key,contextIndex,"prefetch","sub",now,now,now,grant.first,grant.done,grant.done,nextCount);
+                    if (resourceTraceEnabled()) {
+                        const uint64_t start = ceilMulDiv(
+                            grant.first, rowEngineTimebaseTicksPerSecond_,
+                            rowEngineAcceleratorClockHz_);
+                        const uint64_t end = ceilMulDiv(
+                            grant.done, rowEngineTimebaseTicksPerSecond_,
+                            rowEngineAcceleratorClockHz_);
+                        traceResourceInterval("worker_alu", "sub", coreId_,
+                            ++traceResourceSequence_, context.pendingLocalTag,
+                            workerIt->second.generation, start, start, end, end,
+                            nextCount * sizeof(float) * 2, 0, 0, contextIndex);
+                    }
+                    }
+                }
+            }
+            if (attentionSoftmaxOverlap_ && micro.first == 100 &&
+                context.stage == TensorRowEngineStage::ExpSum &&
+                context.prefetchedSoftmaxSubChunk == context.chunkBegin &&
+                now < context.prefetchedSoftmaxSubDone) {
+                rowEngineSelfLink_->send(context.prefetchedSoftmaxSubDone - now,
+                    new TensorRowEngineEvent(std::get<1>(key), std::get<2>(key),
+                        contextIndex, context.stage,
+                        TensorRowEngineEventKind::HardwareRetry,
+                        context.pendingLocalTag, workerIt->second.generation));
+                return;
+            }
+            auto& p=micro.first==100?expPipeline_:reciprocalPipeline_;
+            if(!workerAlu_->special(p,micro.second,1,now,context.aluSpecial,done)) {
+                rowEngineSelfLink_->send(1,new TensorRowEngineEvent(std::get<1>(key),std::get<2>(key),contextIndex,
+                    context.stage,TensorRowEngineEventKind::HardwareRetry,context.pendingLocalTag,workerIt->second.generation));return;
+            }
+            if (attentionSoftmaxOverlap_ && micro.first == 100 && context.stage == TensorRowEngineStage::ExpSum &&
+                context.prefetchedSoftmaxSubChunk == context.chunkBegin) {
+                context.prefetchedSoftmaxSubChunk = UINT32_MAX;
+                context.prefetchedSoftmaxSubDone = 0;
+            }
+            unit=micro.first==100?"exp":"reciprocal";
+        }
+        if(resourceTraceEnabled()) {
+            const uint64_t start=ceilMulDiv(first,rowEngineTimebaseTicksPerSecond_,rowEngineAcceleratorClockHz_);
+            const uint64_t end=ceilMulDiv(done,rowEngineTimebaseTicksPerSecond_,rowEngineAcceleratorClockHz_);
+            traceResourceInterval(micro.first<100?"worker_alu":"sfu",unit,coreId_,++traceResourceSequence_,
+                context.pendingLocalTag,workerIt->second.generation,start,start,end,end,micro.second*2,0,0,contextIndex);
+        }
+        if(micro.first<100)traceAttentionMath(key,contextIndex,"main",unit,context.traceMathAttempt,now,now,first,done,done,micro.second);
+        else {const auto&s=context.aluSpecial;traceAttentionMath(key,contextIndex,"main",unit,context.traceMathAttempt,s.traceAttempt,s.traceInputDone,s.tracePipelineIssue,s.computeDone,done,micro.second);}
+        context.traceMathAttempt=0;
+        context.aluSpecial={};
+        ++context.aluMicroIndex;
+        const bool last=context.aluMicroIndex==context.aluProgram.size();
+        if(last)context.aluProgramActive=false;
+        rowEngineSelfLink_->send(std::max<uint64_t>(1,done-now),new TensorRowEngineEvent(std::get<1>(key),std::get<2>(key),contextIndex,
+            context.stage,last?completionKind:TensorRowEngineEventKind::HardwareRetry,context.pendingLocalTag,workerIt->second.generation));
+        return;
+    }
     if (resourceTraceEnabled() && context.traceHardwareSubmit == 0)
         context.traceHardwareSubmit = getCurrentSimCycle();
     const uint64_t now = rowEngineCurrentCycle();
@@ -3592,6 +3897,10 @@ void SFU::advanceTensorRowChunk(const TensorWorkerKey& key, uint32_t contextInde
         else beginTensorRowStage(key, contextIndex, TensorRowEngineStage::ExpSum);
     } else if (context.stage == TensorRowEngineStage::ExpSum) {
         statTensorExpSumDoneTick_->addData(getCurrentSimCycle());
+        if (context.chunkReductionActive) {
+            context.chunkReductionWaiting = true;
+            return;
+        }
         scheduleTensorHardwareOperation(
             key, contextIndex,
             arithmetic_.fp16() ? TensorRowEngineEventKind::SumReductionDone :
@@ -3604,6 +3913,124 @@ void SFU::advanceTensorRowChunk(const TensorWorkerKey& key, uint32_t contextInde
     }
 }
 
+void SFU::pumpTensorChunkReduction(const TensorWorkerKey& key, uint32_t contextIndex)
+{
+    auto it = tensorWorkerOps_.find(key);
+    if (it == tensorWorkerOps_.end() || contextIndex >= it->second.contexts.size()) return;
+    auto& context = it->second.contexts[contextIndex];
+    if (!context.busy || !context.chunkReductionActive) return;
+    const uint64_t now = rowEngineCurrentCycle();
+    uint64_t delay = 1;
+    if (context.chunkReductionWidth > 1) {
+        WorkerAlu::Grant grant;
+        if (workerAlu_->reserve(AluOp::Add, context.chunkReductionWidth / 2, now, &grant)) {
+            traceAttentionMath(key,contextIndex,"reduce","add",now,now,now,grant.first,grant.done,grant.done,grant.elements);
+            context.chunkReductionWidth = (context.chunkReductionWidth + 1) / 2;
+            delay = std::max<uint64_t>(1, grant.done - now);
+            if (resourceTraceEnabled()) {
+                const auto ticks = [&](uint64_t cycle) {
+                    return ceilMulDiv(cycle, rowEngineTimebaseTicksPerSecond_, rowEngineAcceleratorClockHz_);
+                };
+                traceResourceInterval("worker_alu", "softmax_chunk_reduce", coreId_,
+                    ++traceResourceSequence_, context.pendingLocalTag, it->second.generation,
+                    ticks(now), ticks(grant.first), ticks(grant.done), ticks(grant.done),
+                    grant.elements * 2, 0, 0, contextIndex);
+            }
+        }
+    } else {
+        context.reductionPartials.push_back(context.chunkReductionValue);
+        context.chunkReductionActive = false;
+        if (context.chunkReductionWaiting) {
+            context.chunkReductionWaiting = false;
+            scheduleTensorHardwareOperation(key, contextIndex, TensorRowEngineEventKind::SumReductionDone);
+        }
+        return;
+    }
+    rowEngineSelfLink_->send(delay, new TensorRowEngineEvent(
+        std::get<1>(key), std::get<2>(key), contextIndex, context.stage,
+        TensorRowEngineEventKind::ChunkReductionPump, context.pendingLocalTag, it->second.generation));
+}
+
+void SFU::issueTensorOnlineAlpha(const TensorWorkerKey& key, uint32_t contextIndex)
+{
+    auto workerIt = tensorWorkerOps_.find(key);
+    if (workerIt == tensorWorkerOps_.end() || rowEngineSelfLink_ == nullptr ||
+        !workerAlu_ || contextIndex >= workerIt->second.contexts.size()) {
+        return;
+    }
+    TensorWorkerState& worker = workerIt->second;
+    TensorWorkerState::Context& context = worker.contexts[contextIndex];
+    const uint64_t now = rowEngineCurrentCycle();
+    const char* predEnv=std::getenv("GOLEM_ATTENTION_EXP_PREDICATION");
+    if(predEnv && std::strcmp(predEnv,"0")!=0 && worker.attentionKvTileIndex==0) {
+        // Initial m=-inf implies alpha=0. Keep the normal completion/join and
+        // all downstream FP16 Mul/Add boundaries; no fabricated ROM service.
+        rowEngineSelfLink_->send(1,new TensorRowEngineEvent(std::get<1>(key),std::get<2>(key),
+            contextIndex,context.stage,TensorRowEngineEventKind::OnlineAlphaDone,
+            context.pendingLocalTag,worker.generation));
+        return;
+    }
+    if (!context.onlineAlphaSubIssued) {
+        WorkerAlu::Grant grant;
+        if (!workerAlu_->reserve(AluOp::Sub, 1, now, &grant)) {
+            rowEngineSelfLink_->send(1, new TensorRowEngineEvent(
+                std::get<1>(key), std::get<2>(key), contextIndex,
+                context.stage, TensorRowEngineEventKind::OnlineAlphaRetry,
+                context.pendingLocalTag, worker.generation));
+            return;
+        }
+        if (resourceTraceEnabled()) {
+            const uint64_t start = ceilMulDiv(
+                grant.first, rowEngineTimebaseTicksPerSecond_,
+                rowEngineAcceleratorClockHz_);
+            const uint64_t end = ceilMulDiv(
+                grant.done, rowEngineTimebaseTicksPerSecond_,
+                rowEngineAcceleratorClockHz_);
+            traceResourceInterval("worker_alu", "sub", coreId_,
+                ++traceResourceSequence_, context.pendingLocalTag,
+                worker.generation, start, start, end, end, sizeof(float) * 2,
+                0, 0, contextIndex);
+        }
+        context.onlineAlphaSubIssued = true;
+        traceAttentionMath(key,contextIndex,"alpha","sub",now,now,now,grant.first,grant.done,grant.done,1);
+        if (grant.done > now) {
+            rowEngineSelfLink_->send(grant.done - now, new TensorRowEngineEvent(
+                std::get<1>(key), std::get<2>(key), contextIndex,
+                context.stage, TensorRowEngineEventKind::OnlineAlphaRetry,
+                context.pendingLocalTag, worker.generation));
+            return;
+        }
+    }
+    uint64_t done = 0;
+    if (!workerAlu_->special(expPipeline_, 1, 1, now,
+                             context.onlineAlphaSpecial, done)) {
+        rowEngineSelfLink_->send(1, new TensorRowEngineEvent(
+            std::get<1>(key), std::get<2>(key), contextIndex,
+            context.stage, TensorRowEngineEventKind::OnlineAlphaRetry,
+            context.pendingLocalTag, worker.generation));
+        return;
+    }
+    {const auto&s=context.onlineAlphaSpecial;traceAttentionMath(key,contextIndex,"alpha","exp",s.traceAttempt,s.traceAttempt,s.traceInputDone,s.tracePipelineIssue,s.computeDone,done,1);}
+    if (resourceTraceEnabled()) {
+        const uint64_t computeDone = context.onlineAlphaSpecial.computeDone
+            ? context.onlineAlphaSpecial.computeDone : done;
+        const uint64_t start = ceilMulDiv(
+            computeDone - std::min(computeDone, expPipeline_.latency),
+            rowEngineTimebaseTicksPerSecond_, rowEngineAcceleratorClockHz_);
+        const uint64_t end = ceilMulDiv(
+            computeDone, rowEngineTimebaseTicksPerSecond_,
+            rowEngineAcceleratorClockHz_);
+        traceResourceInterval("sfu", "exp", coreId_,
+            ++traceResourceSequence_, context.pendingLocalTag,
+            worker.generation, start, start, end, end, sizeof(float), 0, 0,
+            contextIndex);
+    }
+    rowEngineSelfLink_->send(std::max<uint64_t>(1, done - now),
+        new TensorRowEngineEvent(std::get<1>(key), std::get<2>(key),
+            contextIndex, context.stage, TensorRowEngineEventKind::OnlineAlphaDone,
+            context.pendingLocalTag, worker.generation));
+}
+
 void SFU::completeTensorRow(const TensorWorkerKey& key, uint32_t contextIndex)
 {
     auto workerIt = tensorWorkerOps_.find(key);
@@ -3613,6 +4040,7 @@ void SFU::completeTensorRow(const TensorWorkerKey& key, uint32_t contextIndex)
     TensorWorkerState& worker = workerIt->second;
     TensorWorkerState::Context& mutableContext = worker.contexts[contextIndex];
     if (worker.localTileMode) {
+        traceAttentionMark(key,contextIndex,"row_done");
         const uint32_t resultIndex = mutableContext.row - worker.dispatch.row;
         if (resultIndex >= worker.attentionResult.oldOutputScale.size()) {
             finishTensorWorker(key, false);
@@ -3624,13 +4052,20 @@ void SFU::completeTensorRow(const TensorWorkerKey& key, uint32_t contextIndex)
         mutableContext.residentValues.clear();
         worker.rowsCompleted += 1;
         statSoftmaxRows_->addData(1);
+        if(worker.overlapOutput) {
+            worker.outputDrain.ready(resultIndex);
+            pumpAttentionPackedOutput(key);
+            return;
+        }
         if (worker.rowsCompleted == worker.dispatch.expectedRows) {
             if (worker.tileStreamActive) {
                 issueAttentionTileStreamWrite(key);
             } else {
                 finishTensorWorker(key, true);
             }
-        } else {
+        } else if (!worker.bandStream) {
+            // Band mode assigns each row once after its source read ACK;
+            // a completed early row must not pull an unread future row.
             issueTensorInputDma(key, contextIndex);
         }
         return;
@@ -3682,16 +4117,6 @@ void SFU::handleTensorRowEngineEvent(SST::Event* event)
     const TensorRowEngineEventKind kind = rowEvent->kind();
     const uint64_t localTag = rowEvent->localTag();
     const uint64_t generation = rowEvent->generation();
-    if (kind == TensorRowEngineEventKind::ScoreFifoWriteDone) {
-        delete rowEvent;
-        completeAttentionScoreWrite(localTag);
-        return;
-    }
-    if (kind == TensorRowEngineEventKind::PFifoReadDone) {
-        delete rowEvent;
-        completeAttentionPRead(localTag);
-        return;
-    }
     delete rowEvent;
 
     auto workerIt = tensorWorkerOps_.find(key);
@@ -3701,6 +4126,12 @@ void SFU::handleTensorRowEngineEvent(SST::Event* event)
         return;
     }
     TensorWorkerState& worker = workerIt->second;
+    if(kind==TensorRowEngineEventKind::PackedOutputRetry) {
+        if(worker.overlapOutput && worker.outputRetryScheduled && localTag==worker.pendingOutputTag) {
+            worker.outputRetryScheduled=false;pumpAttentionPackedOutput(key);
+        }
+        return;
+    }
     if (kind == TensorRowEngineEventKind::AttentionStart) {
         if (worker.attentionFirstTileForJob) {
             statAttentionRsqrtReadyTick_->addData(getCurrentSimCycle());
@@ -3742,7 +4173,7 @@ void SFU::handleTensorRowEngineEvent(SST::Event* event)
         if (kind == TensorRowEngineEventKind::TileStreamReadDone) {
             tensorMaxLocalReadBytes_ +=
                 worker.tileScoreValues.size() * sizeof(float);
-            scheduleAttentionRowDispatch(key);
+            if(!worker.bandStream)scheduleAttentionRowDispatch(key);
             return;
         }
         tensorNormalizeLocalWriteBytes_ +=
@@ -3751,6 +4182,40 @@ void SFU::handleTensorRowEngineEvent(SST::Event* event)
         return;
     }
     TensorWorkerState::Context& context = worker.contexts[contextIndex];
+    if (kind == TensorRowEngineEventKind::ChunkReductionPump) {
+        // The row remains owned until the reduction drains. Chunk tags can
+        // advance meanwhile; worker generation and row stage guard this event.
+        if (context.stage == TensorRowEngineStage::ExpSum)
+            pumpTensorChunkReduction(key, contextIndex);
+        return;
+    }
+    if (kind == TensorRowEngineEventKind::OnlineAlphaRetry ||
+        kind == TensorRowEngineEventKind::OnlineAlphaDone) {
+        if (!context.busy || context.stage != TensorRowEngineStage::ExpSum) return;
+        if (kind == TensorRowEngineEventKind::OnlineAlphaRetry) {
+            issueTensorOnlineAlpha(key, contextIndex);
+            return;
+        }
+        auto onlineIt = attentionOnlineContexts_.find(
+            AttentionOnlineRowKey(worker.attentionJobId,
+                worker.attentionOnlineHeadIndex, context.row));
+        if (onlineIt == attentionOnlineContexts_.end() || !onlineIt->second.valid ||
+            onlineIt->second.jobId != worker.attentionJobId ||
+            onlineIt->second.globalRow != context.row) {
+            finishTensorWorker(key, false);
+            return;
+        }
+        const AttentionOnlineRowContext& online = onlineIt->second;
+        context.pendingAlpha = std::isinf(online.m) && online.m < 0.0
+            ? 0.0 : arithmetic_.exp(arithmetic_.sub(online.m, context.pendingMNew));
+        context.pendingBeta = 1.0;
+        context.onlineAlphaReady = true;
+        traceAttentionMark(key,contextIndex,"alpha_ready");
+        if (context.onlineRowSumReady)
+            scheduleTensorHardwareOperation(
+                key, contextIndex, TensorRowEngineEventKind::OnlineMulDone);
+        return;
+    }
     if (!context.busy || context.stage != stage || context.pendingLocalTag != localTag) {
         return;
     }
@@ -3773,58 +4238,6 @@ void SFU::handleTensorRowEngineEvent(SST::Event* event)
     if (kind == TensorRowEngineEventKind::HardwareRetry) {
         scheduleTensorHardwareOperation(
             key, contextIndex, context.pendingHardwareCompletionKind);
-        return;
-    }
-    if (kind == TensorRowEngineEventKind::DirectReadDone) {
-        const uint32_t rowIndex = context.row - worker.dispatch.row;
-        const uint32_t chunkElems = std::min(
-            stage == TensorRowEngineStage::ExpSum
-                ? rowEngineExpLanes_ : rowEngineVectorLanes_,
-            worker.dispatch.expectedCols - context.chunkBegin);
-        if (stage == TensorRowEngineStage::Max && context.chunkBegin == 0 &&
-            context.residentValues.empty()) {
-            const size_t begin = static_cast<size_t>(rowIndex) *
-                worker.dispatch.expectedCols;
-            if (!attentionScoreFifo_.read(
-                    worker.scoreSlot, worker.scoreTag, begin,
-                    worker.dispatch.expectedCols, context.residentValues)) {
-                finishTensorWorker(key, false);
-                return;
-            }
-            context.laneValues.assign(
-                context.residentValues.begin(),
-                context.residentValues.begin() + chunkElems);
-        } else {
-            const size_t begin = static_cast<size_t>(rowIndex) *
-                worker.dispatch.expectedCols + context.chunkBegin;
-            if (!attentionScoreFifo_.read(
-                    worker.scoreSlot, worker.scoreTag, begin, chunkElems,
-                    context.laneValues)) {
-                finishTensorWorker(key, false);
-                return;
-            }
-        }
-        tensorLaneBufferHighWater_ = std::max<uint64_t>(
-            tensorLaneBufferHighWater_, context.laneValues.size());
-        scheduleTensorRowStage(key, contextIndex, stage);
-        return;
-    }
-    if (kind == TensorRowEngineEventKind::DirectWriteDone) {
-        const uint32_t rowIndex = context.row - worker.dispatch.row;
-        const bool directP = context.stage == TensorRowEngineStage::Normalize &&
-            worker.directPMode;
-        const size_t begin = static_cast<size_t>(rowIndex) *
-            worker.dispatch.expectedCols + (directP ? 0 : context.chunkBegin);
-        const bool ok = directP
-            ? attentionPFifo_.commitWrite(
-                worker.pSlot, worker.pTag, begin, context.residentValues)
-            : attentionScoreFifo_.overwrite(
-                worker.scoreSlot, worker.scoreTag, begin, context.laneValues);
-        if (!ok) {
-            finishTensorWorker(key, false);
-            return;
-        }
-        advanceTensorRowChunk(key, contextIndex);
         return;
     }
     auto numericTrace = [&](const char* phase, const std::vector<float>& values) {
@@ -3853,8 +4266,12 @@ void SFU::handleTensorRowEngineEvent(SST::Event* event)
             statAttentionMaskedElements_->addData(masked);
         }
         numericTrace("scaled", context.laneValues);
-        scheduleTensorHardwareOperation(
-            key, contextIndex, TensorRowEngineEventKind::MaxCompareDone);
+        // ALU mode already charged all scale/mask operations. MaxCompareDone
+        // performs no arithmetic; the next real operation is the MAX tree.
+        const bool fuseEmpty = workerAlu_ && attentionFusedControl_;
+        if(fuseEmpty)++attentionEmptyCommandsElided_;
+        scheduleTensorHardwareOperation(key, contextIndex, fuseEmpty ?
+            TensorRowEngineEventKind::MaxReductionDone : TensorRowEngineEventKind::MaxCompareDone);
         return;
     }
     if (kind == TensorRowEngineEventKind::MaxCompareDone) {
@@ -3883,6 +4300,14 @@ void SFU::handleTensorRowEngineEvent(SST::Event* event)
         if (arithmetic_.fp16() && context.laneValues.empty()) {
             context.rowSum=arithmetic_.treeSum(context.reductionPartials);
             context.reductionPartials.clear();
+            if (worker.localTileMode && workerAlu_ && attentionSoftmaxOverlap_) {
+                context.onlineRowSumReady = true;
+                traceAttentionMark(key,contextIndex,"rowsum_ready");
+                if (context.onlineAlphaReady)
+                    scheduleTensorHardwareOperation(
+                        key, contextIndex, TensorRowEngineEventKind::OnlineMulDone);
+                return;
+            }
             scheduleTensorHardwareOperation(key,contextIndex,worker.localTileMode ?
                 TensorRowEngineEventKind::OnlineExpDone : TensorRowEngineEventKind::ReciprocalDone);
             return;
@@ -3916,7 +4341,16 @@ void SFU::handleTensorRowEngineEvent(SST::Event* event)
         }
         context.pendingMNew = std::max(
             online.m, static_cast<double>(context.rowMax));
-        if (arithmetic_.fp16()) beginTensorRowStage(key,contextIndex,TensorRowEngineStage::ExpSum);
+        if (arithmetic_.fp16()) {
+            context.onlineAlphaSubIssued = false;
+            context.onlineAlphaSpecial = {};
+            context.onlineAlphaReady = false;
+            context.onlineRowSumReady = false;
+            context.pendingAlpha = 1.0;
+            if (workerAlu_ && attentionSoftmaxOverlap_)
+                issueTensorOnlineAlpha(key, contextIndex);
+            beginTensorRowStage(key,contextIndex,TensorRowEngineStage::ExpSum);
+        }
         else scheduleTensorHardwareOperation(
             key, contextIndex, TensorRowEngineEventKind::OnlineExpDone);
         return;
@@ -3987,9 +4421,30 @@ void SFU::handleTensorRowEngineEvent(SST::Event* event)
         return;
     }
     if (stage == TensorRowEngineStage::ExpSum) {
+        const bool overlapReduction = attentionReductionOverlap_ && workerAlu_ &&
+            arithmetic_.fp16() && worker.localTileMode;
+        if (overlapReduction && context.chunkReductionActive) {
+            rowEngineSelfLink_->send(1, new TensorRowEngineEvent(
+                std::get<1>(key), std::get<2>(key), contextIndex, stage, kind,
+                localTag, generation));
+            return;
+        }
         for (float& value : context.laneValues) {
             value = arithmetic_.exp(arithmetic_.sub(value,
                 arithmetic_.fp16() && worker.localTileMode ? context.pendingMNew : context.rowMax));
+        }
+        if (overlapReduction) {
+            numericTrace("exp", context.laneValues);
+            // Functional value only: publish the partial after every tree level
+            // has completed on WorkerAlu. Reuse the resident exp payload in place.
+            context.chunkReductionValue = arithmetic_.treeSum(context.laneValues);
+            context.chunkReductionWidth = context.laneValues.size();
+            context.chunkReductionActive = true;
+            std::copy(context.laneValues.begin(), context.laneValues.end(),
+                context.residentValues.begin() + context.chunkBegin);
+            pumpTensorChunkReduction(key, contextIndex);
+            advanceTensorRowChunk(key, contextIndex);
+            return;
         }
         scheduleTensorHardwareOperation(
             key, contextIndex, TensorRowEngineEventKind::SumReductionDone);

@@ -23,7 +23,7 @@ SOURCE = r'''
 #include <sst/elements/golem/attention/decoderOpJob.h>
 using namespace SST::Golem;
 void run(uint32_t rows,uint32_t lane,uint32_t width) {
- GlobalMemoryAPI gm;WorkerCommandProcessorAPI wcp;SFUAPI sfu;DecoderOpJob job(&gm,&wcp,&sfu);
+ GlobalMemoryAPI gm;TileEngineAPI wcp;SFUAPI sfu;DecoderOpJob job(&gm,&wcp,&sfu);
  DecoderOpDesc d{};d.magic=GOLEM_DECODER_OP_MAGIC;d.size_bytes=sizeof(d);d.op=7;d.rows=rows;
  d.input_dim=d.output_dim=width;d.lane=lane;d.manager=0;d.epoch=9;
  d.input_addr=0x40000000;d.input1_addr=0x50000000;d.output_addr=0x60000000;d.completion_addr=0x70000000;
@@ -66,7 +66,7 @@ class DecoderSiluFusionTest(unittest.TestCase):
     def test_real_job_rounding_bounded_chunks_SFU_retry_and_no_act_DMA(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for name in ('globalmemory/globalmemory.h', 'workercmdproc/workercmdproc.h'):
+            for name in ('globalmemory/globalmemory.h', 'tileengine/tileEngine.h'):
                 path = root / 'sst/elements/golem' / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text('#include "stub.h"\n')

@@ -136,3 +136,9 @@ baseline/attention_cluster_8qk_8pv/.all_gemm_reuse_runner_*/
 !/test/reports/sfu_fp16_20261029/summary.json
 !/test/reports/sfu_fp16_20261029/summary.csv
 !/test/reports/sfu_fp16_20261029/diagnose_rmsnorm.py
+
+# Hybrid experiment build and output
+/experiment/build_attention*/
+/experiment/results/
+/core
+/core.*

@@ -18,6 +18,8 @@
 #include <vector>
 
 #include <sst/core/component.h>
+#include <sst/core/link.h>
+#include <sst/elements/golem/tileengine/input_converter.h>
 #include <sst/core/output.h>
 #include <sst/core/params.h>
 #include <sst/core/statapi/statbase.h>
@@ -30,7 +32,6 @@
 #include <sst/elements/golem/sfu/sfu.h>
 #include <sst/elements/golem/globalmemory/globalmemory.h>
 #include <sst/elements/golem/requestscheduler/requestscheduler.h>
-#include <sst/elements/golem/workercmdproc/partialCPrefetch.h>
 
 namespace SST {
 namespace Golem {
@@ -117,12 +118,12 @@ struct WorkerWindowDescriptor {
     uint64_t c_base_addr = 0;
 };
 
-class WorkerCommandProcessorAPI : public SST::SubComponent {
+class TileEngineAPI : public SST::SubComponent, public TEInputConversionAPI {
 public:
-    SST_ELI_REGISTER_SUBCOMPONENT_API(SST::Golem::WorkerCommandProcessorAPI)
+    SST_ELI_REGISTER_SUBCOMPONENT_API(SST::Golem::TileEngineAPI)
 
-    WorkerCommandProcessorAPI(ComponentId_t id, SST::Params& params) : SST::SubComponent(id) {}
-    ~WorkerCommandProcessorAPI() override = default;
+    TileEngineAPI(ComponentId_t id, SST::Params& params) : SST::SubComponent(id) {}
+    ~TileEngineAPI() override = default;
 
     virtual void bindResources(
         uint32_t coreId,
@@ -365,15 +366,22 @@ public:
     virtual bool handleArrayDone(uint32_t arrayId, uint64_t cycle) = 0;
 };
 
-class TileEngineLocal : public WorkerCommandProcessorAPI {
+class TEConversionEvent : public SST::Event {
+public:
+    TEConversionEvent() = default;
+    void serialize_order(SST::Core::Serialization::serializer& ser) override { SST::Event::serialize_order(ser); }
+    ImplementSerializable(SST::Golem::TEConversionEvent);
+};
+
+class TileEngineLocal : public TileEngineAPI {
 public:
     SST_ELI_REGISTER_SUBCOMPONENT(
         TileEngineLocal,
         "golem",
         "TileEngineLocal",
         SST_ELI_ELEMENT_VERSION(1, 0, 0),
-        "Tile Engine with compatible GEMM, Attention and decoder interfaces",
-        SST::Golem::WorkerCommandProcessorAPI)
+        "Tile execution engine with shared input format conversion",
+        SST::Golem::TileEngineAPI)
 
     SST_ELI_DOCUMENT_PARAMS(
         {"native_precision_mode", "Opt-in packed native workload mode; -1 preserves guest ABI", "-1"},
@@ -387,6 +395,12 @@ public:
         {"native_a_offset", "Native input region offset", "0"},
         {"native_b_offset", "Native weight region offset", "0"},
         {"native_c_offset", "Native output region offset", "0"},
+        {"accelerator_clock_hz", "TE accelerator clock in Hz", "2300000000"},
+        {"input_conversion", "Shared TE FP32-to-FP16 converter; 0 is legacy timing only", "1"},
+        {"convert_lanes", "Input elements per conversion beat", "32"},
+        {"convert_latency", "Conversion latency in cycles (architectural assumption)", "2"},
+        {"convert_ii", "Conversion initiation interval in cycles", "1"},
+        {"convert_depth", "Maximum conversion beats in flight", "2"},
         {"verbose", "Verbosity", "0"},
         {"dtype_is_float", "Output vector stores float elements", "0"},
         {"stage3_trace", "Enable Stage3 2D window trace", "0"},
@@ -394,7 +408,7 @@ public:
         {"prefetch_windows", "Number of 2D K-windows to prefetch ahead of the active window", "1"},
         {"cross_macro_prefetch", "Prefetch the next macro task's first K-window while the current final window computes", "0"},
         {"attention_pv_panel_prefetch", "Double-buffer local-SRAM V panels for Attention PV", "0"},
-        {"window_k_tiles", "WCP K-tiles per scheduler transaction", "4"},
+        {"window_k_tiles", "TE K-tiles per scheduler transaction", "4"},
         {"c_buffer_bytes", "Private partial-C SRAM capacity in bytes", "0"},
         {"c_buffer_read_bytes_per_cycle", "Independent partial-C SRAM read bandwidth", "256"},
         {"c_buffer_write_bytes_per_cycle", "Independent partial-C SRAM write bandwidth", "256"},
@@ -402,20 +416,20 @@ public:
         {"attention_tile_storage_banks", "Banks exposed in Attention tile-storage mode (1 through 16)", "16"},
         {"attention_tile_storage_bank_bytes_per_cycle", "Per-bank bandwidth in Attention tile-storage mode", "64"},
         {"gemm_proxy_queue_depth", "Maximum queued generic GEMM control commands", "32"},
-        {"gemm_proxy_issue_width", "Generic GEMM control commands issued per WCP cycle", "1"},
-        {"gemm_proxy_command_latency_cycles", "Minimum WCP control latency before a generic GEMM command can issue", "1"},
-        {"gemm_proxy_completion_latency_cycles", "WCP latency from array completion to generic GEMM client callback", "1"},
+        {"gemm_proxy_issue_width", "Generic GEMM control commands issued per TE cycle", "1"},
+        {"gemm_proxy_command_latency_cycles", "Minimum TE control latency before a generic GEMM command can issue", "1"},
+        {"gemm_proxy_completion_latency_cycles", "TE latency from array completion to generic GEMM client callback", "1"},
         {"final_c_write_enable", "Legacy switch for final C DMA writes", "1"},
         {"output_mode", "Final C destination: hbm or fusion", "hbm"},
         {"fusion_dump_enable", "Dump fusion-consumed final C tiles for verification", "0"},
         {"fusion_dump_dir", "Directory for per-core fusion C records", ""})
 
     SST_ELI_DOCUMENT_STATISTICS(
-        {"gemm_proxy_commands_issued", "Generic GEMM control commands issued by WCP", "commands", 1},
-        {"gemm_proxy_queue_full_stalls", "Generic GEMM commands rejected because the WCP queue was full", "stalls", 1},
-        {"gemm_proxy_queue_wait_cycles", "Aggregate command residence time in the generic GEMM WCP queue", "cycles", 1},
-        {"gemm_proxy_launch_commands", "Generic GEMM array launch commands issued by WCP", "commands", 1},
-        {"gemm_proxy_completion_callbacks", "Generic GEMM array completions delivered by WCP", "callbacks", 1},
+        {"gemm_proxy_commands_issued", "Generic GEMM control commands issued by TE", "commands", 1},
+        {"gemm_proxy_queue_full_stalls", "Generic GEMM commands rejected because the TE queue was full", "stalls", 1},
+        {"gemm_proxy_queue_wait_cycles", "Aggregate command residence time in the generic GEMM TE queue", "cycles", 1},
+        {"gemm_proxy_launch_commands", "Generic GEMM array launch commands issued by TE", "commands", 1},
+        {"gemm_proxy_completion_callbacks", "Generic GEMM array completions delivered by TE", "callbacks", 1},
         {"gemm_proxy_completion_delay_cycles", "Aggregate modeled array-completion callback delay", "cycles", 1},
         {"attention_tile_storage_acquires", "Successful Attention tile-storage mode acquisitions", "acquires", 1},
         {"attention_tile_storage_releases", "Successful Attention tile-storage mode releases", "releases", 1},
@@ -437,7 +451,7 @@ public:
         {"attention_accumulator_read_wait_cycles", "Cycles waiting for O C-buffer RAW, read ports, or banks", "cycles", 1})
 
     TileEngineLocal(ComponentId_t id, SST::Params& params)
-        : WorkerCommandProcessorAPI(id, params),
+        : TileEngineAPI(id, params),
           verbose_(params.find<int>("verbose", 0)),
           outputIsFloat_(params.find<int>("dtype_is_float", 0) != 0),
           stage3Trace_(params.find<int>("stage3_trace", 0) != 0),
@@ -465,7 +479,18 @@ public:
           fusionDumpEnable_(params.find<int>("fusion_dump_enable", 0) != 0),
           fusionDumpDir_(params.find<std::string>("fusion_dump_dir", "")),
           cBufferStorage_(cBufferBytes_, 0),
-          output_("WorkerCommandProcessor[@p:@l]: ", verbose_, 0, SST::Output::STDOUT) {
+          output_("TileEngine[@p:@l]: ", verbose_, 0, SST::Output::STDOUT) {
+        inputConversionEnabled_ = params.find<bool>("input_conversion", true);
+        conversionClockHz_ = params.find<uint64_t>("accelerator_clock_hz",2300000000ULL);
+        conversionTicksPerSecond_ = getTimeConverter("1s")->getFactor();
+        if (!conversionClockHz_ || !conversionTicksPerSecond_)
+            throw std::invalid_argument("TE conversion clock must be positive");
+        inputConverter_.configure(params.find<uint32_t>("convert_lanes",32),
+            params.find<uint32_t>("convert_latency",2),params.find<uint32_t>("convert_ii",1),
+            params.find<uint32_t>("convert_depth",2));
+        conversionLink_ = configureSelfLink("TEConversionSelf",std::to_string(conversionClockHz_)+"Hz",
+            new SST::Event::Handler2<TileEngineLocal,&TileEngineLocal::handleConversionEvent>(this));
+
         if (attentionClusterQkArrays_ == 0 ||
             attentionClusterQkArrays_ >= 64 ||
             (attentionClusterQkArrays_ % 2) != 0) {
@@ -525,6 +550,23 @@ public:
         statAttentionAccumulatorReadWaitCycles_ = registerStatistic<uint64_t>("attention_accumulator_read_wait_cycles");
     }
 
+    bool inputConversionEnabled() const override { return inputConversionEnabled_; }
+    void submitInputConversion(size_t count, std::function<bool()> valid,
+        std::function<void(size_t,size_t)> convert, std::function<void()> done) override {
+        if (!inputConversionEnabled_) throw std::logic_error("disabled TE converter submitted");
+        inputConverter_.submit(count,conversionCycle(),std::move(valid),std::move(convert),std::move(done));
+        pumpInputConverter();
+    }
+    void finish() override {
+        if (!vectorEngine_) return; // Controller-only TE has no conversion datapath.
+    output_.output("[TE_INPUT_CONVERTER] core=%u enabled=%u units=1 lanes=%u latency_cycles=%u ii_cycles=%u depth=%u elements=%llu batches=%llu lane_slots=%llu queue_wait_cycles=%llu capacity_stall_cycles=%llu max_inflight=%llu request_high_water=%llu pending_beats=%zu pending=%u rounding=rne subnormals=gradual payload_fifo_bytes=0 owner=tile_engine destination=existing_context latency_basis=architecture_assumption\n",
+        coreId_,unsigned(inputConversionEnabled_),inputConverter_.lanes,inputConverter_.latency,inputConverter_.ii,inputConverter_.depth,
+        (unsigned long long)inputConverter_.elements,(unsigned long long)inputConverter_.batches,
+        (unsigned long long)inputConverter_.laneSlots,(unsigned long long)inputConverter_.waitCycles,
+        (unsigned long long)inputConverter_.capacityStallCycles,(unsigned long long)inputConverter_.maxFlight,
+        (unsigned long long)inputConverter_.requestHighWater,inputConverter_.pendingBeats(),unsigned(inputConverter_.active()));
+    }
+
     void bindResources(
         uint32_t coreId,
         SST::Output* output,
@@ -538,6 +580,7 @@ public:
         array_ = array;
         requestScheduler_ = requestScheduler;
         vectorEngine_ = vectorEngine;
+        if (vectorEngine_) vectorEngine_->bindTEInputConverter(this);
         if (outputMode_ == "fusion" && fusionDumpEnable_) {
             const std::string separator =
                 (!fusionDumpDir_.empty() && fusionDumpDir_.back() == '/') ? "" : "/";
@@ -546,7 +589,7 @@ public:
             fusionDump_.open(path, std::ios::binary | std::ios::trunc);
             if (!fusionDump_.is_open() && extOutput_ != nullptr) {
                 extOutput_->output(
-                    "[Core %u] [wcp] ERROR: cannot open fusion C dump: %s\n",
+                    "[Core %u] [te] ERROR: cannot open fusion C dump: %s\n",
                     coreId_, path.c_str());
             }
         }
@@ -1373,7 +1416,7 @@ public:
             !blockKSupported || header.block_m != header.hw_output_size) {
             if (extOutput_ != nullptr) {
                 extOutput_->output(
-                    "[Core %u] [wcp] ERROR: minimal micro-tiling requires block_m==hw_out and block_k<=hw_in or block_k multiple of hw_in, got block_m=%u block_k=%u hw_out=%u hw_in=%u\n",
+                    "[Core %u] [te] ERROR: minimal micro-tiling requires block_m==hw_out and block_k<=hw_in or block_k multiple of hw_in, got block_m=%u block_k=%u hw_out=%u hw_in=%u\n",
                     coreId_, header.block_m, header.block_k, header.hw_output_size, header.hw_input_size);
             }
             return false;
@@ -1386,7 +1429,7 @@ public:
              header.block_n > header.attention_rows_per_band)) {
             if (extOutput_ != nullptr) {
                 extOutput_->output(
-                    "[Core %u] [wcp] ERROR: invalid row-major Attention panel layout\n",
+                    "[Core %u] [te] ERROR: invalid row-major Attention panel layout\n",
                     coreId_);
             }
             return false;
@@ -1399,7 +1442,7 @@ public:
         if (reuseM > 1 && reuseN > 1 && residentK == 0) {
             if (extOutput_ != nullptr) {
                 extOutput_->output(
-                    "[Core %u] [wcp] ERROR: 2D K-window reuse needs enough slots for active+prefetch window buffers, got k_tiles=%u local_slot_count=%u reuse_m=%u reuse_n=%u prefetch_windows=%u\n",
+                    "[Core %u] [te] ERROR: 2D K-window reuse needs enough slots for active+prefetch window buffers, got k_tiles=%u local_slot_count=%u reuse_m=%u reuse_n=%u prefetch_windows=%u\n",
                     coreId_, kTiles, header.local_slot_count, reuseM, reuseN, prefetchWindowDepth_);
             }
             return false;
@@ -1407,7 +1450,7 @@ public:
         if (!(reuseM > 1 && reuseN > 1) && reuseN > 1 && kTiles > slotCount) {
             if (extOutput_ != nullptr) {
                 extOutput_->output(
-                    "[Core %u] [wcp] ERROR: A-reuse requires k_tiles<=local_slot_count, got k_tiles=%u local_slot_count=%u reuse_n=%u\n",
+                    "[Core %u] [te] ERROR: A-reuse requires k_tiles<=local_slot_count, got k_tiles=%u local_slot_count=%u reuse_n=%u\n",
                     coreId_, kTiles, header.local_slot_count, reuseN);
             }
             return false;
@@ -1415,7 +1458,7 @@ public:
         if (!(reuseM > 1 && reuseN > 1) && reuseM > 1 && kTiles > slotCount) {
             if (extOutput_ != nullptr) {
                 extOutput_->output(
-                    "[Core %u] [wcp] ERROR: B-reuse requires k_tiles<=local_slot_count, got k_tiles=%u local_slot_count=%u reuse_m=%u\n",
+                    "[Core %u] [te] ERROR: B-reuse requires k_tiles<=local_slot_count, got k_tiles=%u local_slot_count=%u reuse_m=%u\n",
                     coreId_, kTiles, header.local_slot_count, reuseM);
             }
             return false;
@@ -1431,7 +1474,7 @@ public:
                 cBufferReadBytesPerCycle_ == 0 || cBufferWriteBytesPerCycle_ == 0) {
                 if (extOutput_ != nullptr) {
                     extOutput_->output(
-                        "[Core %u] [wcp] ERROR: partial-C buffer too small: required=%" PRIu64
+                        "[Core %u] [te] ERROR: partial-C buffer too small: required=%" PRIu64
                         " configured=%" PRIu64 " reuse=%ux%u tile_bytes=%" PRIu64 "\n",
                         coreId_, requiredCBufferBytes,
                         cBufferBytes_,
@@ -1485,7 +1528,7 @@ public:
             if (!cacheRangeValid) {
                 if (extOutput_ != nullptr) {
                     extOutput_->output(
-                        "[Core %u] [wcp] ERROR: invalid local-GM PV V-cache range"
+                        "[Core %u] [te] ERROR: invalid local-GM PV V-cache range"
                         " base=%" PRIu64 " bytes=%" PRIu64 " entry=%" PRIu64 "\n",
                         coreId_, header.attention_pv_cache_gm_addr,
                         header.attention_pv_cache_bytes, entryBytes);
@@ -1537,7 +1580,7 @@ public:
                 static_cast<uint64_t>(attentionPvVectorCacheIndex_) * entryBytes;
             if (extOutput_ != nullptr) {
                 extOutput_->output(
-                    "[Core %u] [wcp] PV_V_RESIDENCY hit=%u source=%" PRIu64
+                    "[Core %u] [te] PV_V_RESIDENCY hit=%u source=%" PRIu64
                     " local_addr=%" PRIu64 "\n",
                     coreId_, attentionPvVectorResidentHit_ ? 1u : 0u,
                     header.off_gemm_vec_base,
@@ -1560,7 +1603,7 @@ public:
         deriveTask(taskIndex_);
         if (extOutput_ != nullptr) {
             extOutput_->verbose(CALL_INFO, 1, 0,
-                "[WCP] core=%u start worker_slot=%u tasks=%u block_n=%u\n",
+                "[TE] core=%u start worker_slot=%u tasks=%u block_n=%u\n",
                 coreId_, header_.worker_slot, header_.task_count, header_.block_n);
         }
         lastAccountCycle_ = 0;
@@ -1725,7 +1768,7 @@ public:
             std::vector<uint8_t> chunk(
                 payload.begin() + offset, payload.begin() + offset + bytes);
             const bool accepted = globalMem_->localWriteAsync(
-                destination + offset, chunk, LocalMemoryClient::WCP,
+                destination + offset, chunk, LocalMemoryClient::TE,
                 ++attentionPvVectorReadTag_,
                 [this, pending, allOk, completed, target, header, callback](
                     bool ok, uint64_t) mutable {
@@ -1873,7 +1916,7 @@ public:
             if (extOutput_ != nullptr) {
                 const uint64_t dma_time = tileReadyWaitCycles_ + txnWaitCycles_ + writebackWaitCycles_;
                 extOutput_->output(
-                    "[Core %u] [wcp] LATENCY(cycles): dma_issue=0 dma_wait=%" PRIu64
+                    "[Core %u] [te] LATENCY(cycles): dma_issue=0 dma_wait=%" PRIu64
                     " dma_total=%" PRIu64 " compute=%" PRIu64
                     " compute_submit=0 compute_wait=%" PRIu64
                     " sched_protocol=0 c_store=%" PRIu64
@@ -1899,12 +1942,12 @@ public:
                     totalWindowCycles_, header_.descriptor_start_cycle,
                     workerStartCycle_, workerEndCycle_);
                 extOutput_->output(
-                    "[Core %u] [wcp] MACRO_PREFETCH enabled=%u submitted=%" PRIu64
+                    "[Core %u] [te] MACRO_PREFETCH enabled=%u submitted=%" PRIu64
                     " adopted=%" PRIu64 "\n",
                     coreId_, crossMacroPrefetch_ ? 1u : 0u,
                     crossMacroPrefetchSubmitCount_, crossMacroPrefetchAdoptCount_);
                 extOutput_->output(
-                    "[Core %u] [wcp] OUTPUT mode=%s fusion_consumed=%" PRIu64 "\n",
+                    "[Core %u] [te] OUTPUT mode=%s fusion_consumed=%" PRIu64 "\n",
                     coreId_, outputMode_.c_str(), fusionConsumedCount_);
             }
             if (header_.finished_mailbox_addr != 0) {
@@ -2302,7 +2345,7 @@ private:
                 break;
             }
             if (resourceTraceEnabled()) {
-                traceResourceInterval("wcp", "command_queue", coreId_, command.traceRequest,
+                traceResourceInterval("te", "command_queue", coreId_, command.traceRequest,
                     command.tag, command.storageGeneration, command.traceSubmitTick,
                     getCurrentSimCycle(), getCurrentSimCycle(), getCurrentSimCycle(),
                     command.payload.size() * command.elemBytes + command.bytePayload.size(),
@@ -2343,7 +2386,7 @@ private:
                 cycle - completion.arrayDoneCycle);
             if (completion.trace && --completion.trace->remaining == 0) {
                 const auto& trace = *completion.trace;
-                traceResourceInterval("wcp", "array_compute", coreId_, trace.request, 0,
+                traceResourceInterval("te", "array_compute", coreId_, trace.request, 0,
                     trace.generation, trace.submit, trace.start, trace.done, getCurrentSimCycle(),
                     0, trace.depth);
             }
@@ -2610,7 +2653,7 @@ private:
         const bool prefetchReady = frontPrefetch != nullptr &&
                                   are2DTransactionsReady(frontPrefetch->txnIds, twoDWindowTransactionTileCount(frontPrefetch->kCount), false);
         extOutput_->output(
-            "[Core %u] [wcp] STAGE3_TRACE event=%s cycle=%" PRIu64
+            "[Core %u] [te] STAGE3_TRACE event=%s cycle=%" PRIu64
             " task_idx=%u task=%" PRIu64 " macro=%u reuseM=%u/%u reuseN=%u/%u"
             " win_valid=%u win_k=%u+%u win_buf=%u totalK=%u residentK=%u"
             " active_txn=%" PRIu64 " active_ids=%zu active_ready=%u retired=%u/%u"
@@ -2977,7 +3020,7 @@ private:
             const uint64_t gap = cycle > window->lastSegmentEndCycle
                                      ? cycle - window->lastSegmentEndCycle
                                      : 0;
-            // A one-cycle WCP/array event handoff is present even when the
+            // A one-cycle TE/array event handoff is present even when the
             // next tile is ready.  Report only the excess interval as an
             // intra-window bubble so this metric reflects exposed delay.
             const uint64_t exposedGap = gap > 1 ? gap - 1 : 0;
@@ -3009,7 +3052,7 @@ private:
         }
         for (const auto& window : windowTimelines_) {
             extOutput_->output(
-                "[Core %u] [wcp] WINDOW_BREAKDOWN task_idx=%u task=%" PRIu64
+                "[Core %u] [te] WINDOW_BREAKDOWN task_idx=%u task=%" PRIu64
                 " macro=%u window=%u k_begin=%u k_count=%u tile_count=%u buffer=%u txn=%" PRIu64
                 " submit=%" PRIu64 " first_data=%" PRIu64 " first_tile_ready=%" PRIu64
                 " ready=%" PRIu64 " activate=%" PRIu64 " compute_start=%" PRIu64
@@ -3849,7 +3892,7 @@ private:
         const size_t chunkMax = globalMem_->localMaxRequestBytes();
         if (bytes <= chunkMax) {
             return globalMem_->localReadAsync(
-                addr, bytes, LocalMemoryClient::WCP,
+                addr, bytes, LocalMemoryClient::TE,
                 ++attentionPvVectorReadTag_,
                 [callback = std::move(callback), bytes](
                     bool ok, uint64_t, const std::vector<uint8_t>& data) {
@@ -3860,7 +3903,7 @@ private:
         for (size_t offset = 0; offset < bytes; offset += chunkMax) {
             const size_t chunk = std::min(chunkMax, bytes - offset);
             const bool accepted = globalMem_->localReadAsync(
-                addr + offset, chunk, LocalMemoryClient::WCP,
+                addr + offset, chunk, LocalMemoryClient::TE,
                 ++attentionPvVectorReadTag_,
                 [state, offset, chunk, callback](
                     bool ok, uint64_t, const std::vector<uint8_t>& data) {
@@ -3964,11 +4007,33 @@ private:
         ropeCacheUsedBytes_ += payload.size();
     }
 
-    TilePayloadLoadStatus loadTilePayload(uint32_t local_tile_idx) {
-        if (ropePayloadPending_) {
-            if (getCurrentSimCycle() < ropePayloadReadyTick_) {
-                return TilePayloadLoadStatus::Pending;
-            }
+    bool tryIssueRopePanel(const std::vector<uint8_t>& bytes,
+                           const std::vector<uint32_t>& positions,
+                           SFUVectorResult* result) {
+        const size_t width = header_.block_k;
+        std::vector<double> values(bytes.size() / 2), coefficients(positions.size() * width);
+        std::vector<uint32_t> compactPositions(positions.size());
+        for (size_t i = 0; i < values.size(); ++i) values[i] = decodeElement(bytes.data() + i * 2);
+        for (size_t row = 0; row < positions.size(); ++row) {
+            compactPositions[row] = row;
+            for (size_t i = 0; i < width; ++i)
+                coefficients[row * width + i] = header_.attention_rope_table.at(
+                    size_t(positions[row]) * header_.k + ropeDimOffset_ + i);
+        }
+        SFUVectorRequest request{}; request.op = SFUVectorOp::Rope;
+        request.input = &values; request.coefficients = &coefficients;
+        request.positions = &compactPositions; request.rowWidth = request.activeWidth = width;
+        request.coefficientStride = width;
+        return vectorEngine_->issueVectorOp(request, result);
+    }
+    TilePayloadLoadStatus pollRopePayload() {
+        if (!ropeMatIssued_) ropeMatIssued_ = tryIssueRopePanel(activeMatPayload_, ropeQueryPositions_, &ropeMatResult_);
+        if (!ropeVecIssued_) ropeVecIssued_ = tryIssueRopePanel(activeVecPayload_, ropeKeyPositions_, &ropeVecResult_);
+        const auto ready = [this](bool needed, bool issued, const SFUVectorResult& r) {
+            return !needed || (issued && r.completed && getCurrentSimCycle() >= r.readyTick);
+        };
+        if (!ready(ropeMatNeeded_, ropeMatIssued_, ropeMatResult_) ||
+            !ready(ropeVecNeeded_, ropeVecIssued_, ropeVecResult_)) return TilePayloadLoadStatus::Pending;
             const auto pack = [](const std::vector<double>& values,
                                  std::vector<uint8_t>* bytes) {
                 bytes->resize(values.size() * sizeof(uint16_t));
@@ -3979,17 +4044,22 @@ private:
                                 &bits, sizeof(bits));
                 }
             };
-            if (!ropeMatResult_.values.empty()) {
+            if (ropeMatNeeded_) {
                 pack(ropeMatResult_.values, &activeMatPayload_);
                 cacheRopePanel(true, ropeMatKey_, activeMatPayload_);
             }
-            if (!ropeVecResult_.values.empty()) {
+            if (ropeVecNeeded_) {
                 pack(ropeVecResult_.values, &activeVecPayload_);
                 cacheRopePanel(false, ropeVecKey_, activeVecPayload_);
             }
-            ropePayloadPending_ = false;
-            return TilePayloadLoadStatus::Ready;
-        }
+        ropeMatResult_.values.clear(); ropeVecResult_.values.clear();
+        ropeQueryPositions_.clear(); ropeKeyPositions_.clear();
+        ropePayloadPending_ = false;
+        return TilePayloadLoadStatus::Ready;
+    }
+
+    TilePayloadLoadStatus loadTilePayload(uint32_t local_tile_idx) {
+        if (ropePayloadPending_) return pollRopePayload();
         const uint64_t vec_bytes = current_.vec_stride_bytes;
         const uint32_t slotCount = std::max<uint32_t>(header_.local_slot_count, 1u);
         const uint32_t matSlotIdx = is2DReuse() ? groupMatSlotFor(local_tile_idx) : (local_tile_idx % slotCount);
@@ -4130,44 +4200,15 @@ private:
             for (uint32_t row = 0; row < header_.block_n; ++row) {
                 keyPositions[row] = nTile * header_.block_n + row;
             }
-            const auto decode = [this](const std::vector<uint8_t>& bytes) {
-                std::vector<double> values(bytes.size() / sizeof(uint16_t));
-                for (size_t index = 0; index < values.size(); ++index) {
-                    values[index] = decodeElement(
-                        bytes.data() + index * sizeof(uint16_t));
-                }
-                return values;
-            };
-            const auto issueRope = [this, &decode, dimOffset](
-                    const std::vector<uint8_t>& bytes,
-                    const std::vector<uint32_t>& positions,
-                    SFUVectorResult* result) {
-                const std::vector<double> values = decode(bytes);
-                SFUVectorRequest request{};
-                request.op = SFUVectorOp::Rope;
-                request.input = &values;
-                request.coefficients = &header_.attention_rope_table;
-                request.positions = &positions;
-                request.rowWidth = header_.block_k;
-                request.activeWidth = header_.block_k;
-                request.coefficientStride = header_.k;
-                request.coefficientOffset = dimOffset;
-                return vectorEngine_->issueVectorOp(request, result);
-            };
-            ropeMatResult_ = {};
-            ropeVecResult_ = {};
-            if ((matCached == ropeMatCache_.end() &&
-                 !issueRope(activeMatPayload_, queryPositions,
-                            &ropeMatResult_)) ||
-                (vecCached == ropeVecCache_.end() &&
-                 !issueRope(activeVecPayload_, keyPositions,
-                            &ropeVecResult_))) {
-                return TilePayloadLoadStatus::Failed;
-            }
-            ropePayloadReadyTick_ = std::max(
-                ropeMatResult_.readyTick, ropeVecResult_.readyTick);
+            ropeDimOffset_ = dimOffset;
+            ropeQueryPositions_ = std::move(queryPositions);
+            ropeKeyPositions_ = std::move(keyPositions);
+            ropeMatNeeded_ = matCached == ropeMatCache_.end();
+            ropeVecNeeded_ = vecCached == ropeVecCache_.end();
+            ropeMatIssued_ = !ropeMatNeeded_; ropeVecIssued_ = !ropeVecNeeded_;
+            ropeMatResult_ = {}; ropeVecResult_ = {};
             ropePayloadPending_ = true;
-            return TilePayloadLoadStatus::Pending;
+            return pollRopePayload();
         }
         return TilePayloadLoadStatus::Ready;
     }
@@ -4252,7 +4293,7 @@ private:
                     static_cast<uint32_t>(activeComputeTileIndex_),
                     static_cast<uint32_t>(activeComputeSlotIndex_))) {
                 if (extOutput_ != nullptr) extOutput_->output(
-                    "[Core %u] [wcp] ERROR: build PV tile micro-ops failed task=%" PRIu64
+                    "[Core %u] [te] ERROR: build PV tile micro-ops failed task=%" PRIu64
                     " tile=%d k=%u block_k=%u\n", coreId_, current_.task_id,
                     activeComputeTileIndex_, header_.k, header_.block_k);
                 phase_ = Phase::DONE;
@@ -4278,7 +4319,7 @@ private:
             }
             if (loadStatus == TilePayloadLoadStatus::Failed) {
                 if (extOutput_ != nullptr) extOutput_->output(
-                    "[Core %u] [wcp] ERROR: load PV tile payload failed task=%" PRIu64
+                    "[Core %u] [te] ERROR: load PV tile payload failed task=%" PRIu64
                     " tile=%d vec_read_failed=%u source=%" PRIu64 "\n",
                     coreId_, current_.task_id, activeComputeTileIndex_,
                     attentionPvVectorReadFailed_, header_.off_gemm_vec_base);
@@ -4295,7 +4336,7 @@ private:
         }
         if (!issueActiveMicroTile()) {
             if (extOutput_ != nullptr) extOutput_->output(
-                "[Core %u] [wcp] ERROR: issue PV micro-tile failed task=%" PRIu64
+                "[Core %u] [te] ERROR: issue PV micro-tile failed task=%" PRIu64
                 " tile=%d\n", coreId_, current_.task_id,
                 activeComputeTileIndex_);
             phase_ = Phase::DONE;
@@ -4728,7 +4769,7 @@ private:
                 entry.data, entry.readyCycle)) {
             if (extOutput_ != nullptr) {
                 extOutput_->output(
-                    "[Core %u] [wcp] ERROR: C-buffer read out of range: idx=%zu bytes=%zu capacity=%" PRIu64 "\n",
+                    "[Core %u] [te] ERROR: C-buffer read out of range: idx=%zu bytes=%zu capacity=%" PRIu64 "\n",
                     coreId_, idx, partialTileBytes(), cBufferBytes_);
             }
             phase_ = Phase::DONE;
@@ -4820,7 +4861,11 @@ private:
             return;
         }
         const size_t current = currentPartialIndex();
-        if (!firstPartialReadyForNextWindow(windowReuseDone_, current)) return;
+        for (size_t idx = 0; idx < windowReuseDone_.size(); ++idx) {
+            if (idx != current && windowReuseDone_[idx] == 0) {
+                return;
+            }
+        }
         issueCBufferPrefetch(nextKBegin, 0, cycle);
     }
 
@@ -4837,7 +4882,7 @@ private:
         if (!cBufferWrite(partialCBufferOffset(idx), tile, cycle, readyCycle)) {
             if (extOutput_ != nullptr) {
                 extOutput_->output(
-                    "[Core %u] [wcp] ERROR: C-buffer write out of range: idx=%zu bytes=%zu capacity=%" PRIu64 "\n",
+                    "[Core %u] [te] ERROR: C-buffer write out of range: idx=%zu bytes=%zu capacity=%" PRIu64 "\n",
                     coreId_, idx, tile.size(), cBufferBytes_);
             }
             phase_ = Phase::DONE;
@@ -5040,7 +5085,7 @@ private:
                 }
                 if (haveDbg && extOutput_ != nullptr && doneTile >= 0 && static_cast<size_t>(doneTile) < tileRetireCycles_.size()) {
                     extOutput_->output(
-                        "[Core %u] [wcp] TILE TRACE: task=%" PRIu64 " tile=%d slot=%d submit=%" PRIu64
+                        "[Core %u] [te] TILE TRACE: task=%" PRIu64 " tile=%d slot=%d submit=%" PRIu64
                         " mat_done=%" PRIu64 " vec_done=%" PRIu64 " ready=%" PRIu64
                         " compute_start=%" PRIu64 " compute_done=%" PRIu64 " retire=%" PRIu64
                         " compute_start_sched=%" PRIu64 " compute_done_sched=%" PRIu64 " retire_sched=%" PRIu64 "\n",
@@ -5240,13 +5285,13 @@ private:
             // existing header also uses this band for causal masking/RoPE.
             const uint32_t queryBand = header_.attention_query_band;
             const uint32_t queryLocalTile =
-                queryRow / header_.block_m;
+                (queryRow % header_.attention_rows_per_band) / header_.block_m;
             const uint32_t keyRow = n_tile * header_.block_n;
             const uint32_t keyBand = keyRow / header_.attention_rows_per_band;
             const uint32_t keyLocalTile =
                 (keyRow % header_.attention_rows_per_band) / header_.block_n;
             const uint32_t queryTilesPerBand =
-                header_.attention_query_length / header_.block_m;
+                header_.attention_rows_per_band / header_.block_m;
             const uint32_t keyTilesPerBand =
                 header_.attention_rows_per_band / header_.block_n;
             const uint64_t panelBytes = static_cast<uint64_t>(header_.block_m) *
@@ -5369,6 +5414,24 @@ private:
     SST::Golem::GlobalMemoryAPI* globalMem_ = nullptr;
     SST::Golem::ComputeArray* array_ = nullptr;
     SST::Golem::RequestSchedulerAPI* requestScheduler_ = nullptr;
+    TEInputConverter inputConverter_;
+    bool inputConversionEnabled_ = true, converterPumpPending_ = false;
+    SST::Link* conversionLink_ = nullptr;
+    uint64_t conversionClockHz_ = 0, conversionTicksPerSecond_ = 0;
+    uint64_t conversionCycle() const {
+        const auto n=static_cast<unsigned __int128>(getCurrentSimCycle())*conversionClockHz_;
+        return static_cast<uint64_t>((n+conversionTicksPerSecond_-1)/conversionTicksPerSecond_);
+    }
+    void handleConversionEvent(SST::Event* event) {
+        delete event; converterPumpPending_=false; pumpInputConverter();
+    }
+    void pumpInputConverter() {
+        inputConverter_.step(conversionCycle());
+        if (inputConverter_.active() && !converterPumpPending_) {
+            converterPumpPending_=true;
+            conversionLink_->send(1,new TEConversionEvent());
+        }
+    }
     SST::Golem::SFUAPI* vectorEngine_ = nullptr;
     std::deque<GemmProxyCommand> gemmProxyCommands_;
     std::unordered_map<uint32_t, GemmArrayDoneCallback> gemmArrayDoneCallbacks_;
@@ -5638,7 +5701,10 @@ private:
     bool qkPayloadReadFailed_ = false;
     uint32_t qkPayloadReadsPending_ = 0;
     bool ropePayloadPending_ = false;
-    uint64_t ropePayloadReadyTick_ = 0;
+    bool ropeMatNeeded_ = false, ropeVecNeeded_ = false;
+    bool ropeMatIssued_ = false, ropeVecIssued_ = false;
+    uint32_t ropeDimOffset_ = 0;
+    std::vector<uint32_t> ropeQueryPositions_, ropeKeyPositions_;
     SFUVectorResult ropeMatResult_;
     SFUVectorResult ropeVecResult_;
     uint64_t ropeMatKey_ = 0;

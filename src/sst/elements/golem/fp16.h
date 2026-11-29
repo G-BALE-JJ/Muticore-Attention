@@ -60,7 +60,7 @@ inline uint16_t golem_float_to_fp16(float value) {
         return static_cast<uint16_t>(sign | 0x7c00u);
     }
     if (unbiased < -14) {
-        if (unbiased < -24) {
+        if (unbiased < -25) {
             return sign;
         }
         const uint32_t mantissa = fraction | 0x00800000u;

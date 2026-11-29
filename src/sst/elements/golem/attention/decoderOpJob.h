@@ -3,9 +3,10 @@
 #include <sst/elements/golem/attention/decoderOpAbi.h>
 #include <sst/elements/golem/attention/decoderMemoryLayout.h>
 #include <sst/elements/golem/globalmemory/globalmemory.h>
-#include <sst/elements/golem/workercmdproc/workercmdproc.h>
+#include <sst/elements/golem/tileengine/tileEngine.h>
 #include <sst/elements/golem/fp16.h>
 #include <sst/elements/golem/attention/reuseWindowGemm.h>
+#include <sst/elements/golem/attention/ffnTileReadiness.h>
 #include <sst/elements/golem/attention/reuseWeightInterface.h>
 #include <sst/elements/golem/attention/softwareLayerResidency.h>
 #include <sst/elements/golem/attention/pvWoInputInterface.h>
@@ -21,14 +22,26 @@ namespace SST { namespace Golem {
 // drain while subsequent tiles compute; completion waits for every HBM ACK.
 class DecoderOpJob {
 public:
-    DecoderOpJob(GlobalMemoryAPI* gm, WorkerCommandProcessorAPI* wcp, SFUAPI* sfu,ReuseWeightInterface* sharing=nullptr,PvWoInputInterface* pvWoInput=nullptr)
+    DecoderOpJob(GlobalMemoryAPI* gm, TileEngineAPI* wcp, SFUAPI* sfu,ReuseWeightInterface* sharing=nullptr,PvWoInputInterface* pvWoInput=nullptr)
         : gm_(gm), wcp_(wcp), sfu_(sfu), window_(gm,wcp), downWindow_(gm,wcp), sharing_(sharing), pvWoInput_(pvWoInput) {
-        allGemmWindow_=option("GOLEM_ALL_GEMM_REUSE_WINDOW",0,0,1);
+        // Scope the existing software tiling to decoder GEMMs independently
+        // of QKV/attention, so operator experiments have an isolated control.
+        allGemmWindow_=option("GOLEM_DECODER_GEMM_REUSE_WINDOW",
+                              option("GOLEM_ALL_GEMM_REUSE_WINDOW",0,0,1),0,1);
+        woGemmWindow_=option("GOLEM_DECODER_WO_REUSE_WINDOW",0,0,1);
         blockPipeline_=option("GOLEM_DECODER_FFN_BLOCK_PIPELINE",0,0,1);
         pipelinePolicy_=option("GOLEM_DECODER_FFN_PIPELINE_POLICY",2,0,2);
         reuseGamma_=option("GOLEM_DECODER_GAMMA_REUSE",0,0,1);
         streamFfn_=option("GOLEM_DECODER_FFN_SFU_STREAM",0,0,1);
         ffnChunkLimit_=option("GOLEM_DECODER_FFN_SFU_CHUNK",8192,1024,8192);
+        readyFfn_=option("GOLEM_DECODER_FFN_READY_PIPELINE",0,0,1);
+        if(readyFfn_){streamFfn_=true;ffnChunkLimit_=4096;}
+        ffnDataflow_=option("GOLEM_DECODER_FFN_DATAFLOW",0,0,1);
+        ffnTuSchedule_=option("GOLEM_DECODER_FFN_TU_SCHEDULE",0,0,1);
+        if(ffnTuSchedule_)ffnDataflow_=true;
+        if(ffnDataflow_){blockPipeline_=streamFfn_=readyFfn_=true;ffnChunkLimit_=4096;pipelinePolicy_=0;}
+        lmRangeEnabled_=option("GOLEM_DECODER_LM_RANGE",0,0,1);
+        stageReady_=option("GOLEM_DECODER_STAGE_READY_PREFETCH",0,0,1);
         normHandoff_=option("GOLEM_DECODER_NORM_FFN_HANDOFF",0,0,1);
         stageChain_=option("GOLEM_DECODER_GM_STAGE_CHAIN",0,0,1);
         addNormFusion_=option("GOLEM_DECODER_ADD_NORM_FUSION",0,0,1);
@@ -60,6 +73,11 @@ public:
             throw std::invalid_argument("GOLEM_DECODER_LM_N_PARALLEL");
     }
     bool start(const DecoderOpDesc& d) {
+        if(d.op==1 && d.stage==11 && d.input1_addr &&
+           (!lmRangeEnabled_ || d.rows!=1 || d.input1_addr<d.output_dim ||
+            d.input1_addr>1048576 || d.input1_addr%64 ||
+            d.output_dim!=std::min<uint64_t>(8192,d.input1_addr) ||
+            uint64_t(d.epoch)+(d.input1_addr+8191)/8192>UINT32_MAX))return false;
         if (active_ || done_ || pvWoLeased_ || !gm_ || !wcp_ || !sfu_ || wcp_->isBusy() ||
             d.magic != GOLEM_DECODER_OP_MAGIC || d.size_bytes != sizeof(d) ||
             d.op < 1 || d.op > 9 || !d.rows ||
@@ -67,7 +85,8 @@ public:
             !d.output_dim || d.output_dim % 64 || (d.op!=6 && d.input_dim > 8192) || (d.op==6 && d.input_dim>1048576) ||
             d.output_dim > 8192 || !d.input_addr || !d.output_addr ||
             (d.op != 1 && d.op!=6 && d.op!=8 && d.op!=9 && d.input_dim != d.output_dim) ||
-            (d.op != 1 && d.op!=9 && d.output_tile_begin) || (d.rows==1 && d.op==1 && d.head_dim) ||
+            (d.op != 1 && d.op!=9 && d.output_tile_begin &&
+             !(stageReady_ && d.op==2 && d.stage==2)) || (d.rows==1 && d.op==1 && d.head_dim) ||
             ((d.op == 2 || d.op == 3 || d.op == 5 || d.op==7 || d.op==8 || d.op==9) && !d.input1_addr) ||
             (d.op==8 && d.head_dim) ||
             ((d.op == 1 || d.op==6 || d.op==8 || d.op==9) && (!d.weights_offset || !d.node_stride ||
@@ -92,23 +111,41 @@ public:
             // A mismatched consumer must never fall back to stale HBM.
             if(!same || !match)return false;
             chainJob_=expected;
-        } else if(stageChain_ && allGemmWindow_ && d.op==1 && d.stage==1 &&
+        } else if(stageChain_ && (allGemmWindow_ || woGemmWindow_) && d.op==1 && d.stage==1 &&
                   d.rows<=256 && d.lane*64<d.rows && d.input_dim<=2048 &&
                   d.output_dim==d.input_dim && panelLimit_ && ffnLayout_==2 &&
-                  !normHandoff_ && !blockPipeline_ && !sharing_) {
+                  !normHandoff_ && (!blockPipeline_ || ffnDataflow_) && !sharing_) {
             chainJob_=1;chainDesc_=d;
         }
         fusedAddNorm_=addNormFusion_ && chainJob_==2;
-        // Software descriptor extension, using fields unused by residual Add.
-        // Refuse an incomplete fused consumer instead of reading stale HBM.
+        // Reject malformed consumers before moving the retained operands.
+        // A failed submit must leave the producer-owned payload retryable.
         if(fusedAddNorm_ && (!d.weights_offset || !d.head_dim || !d.node_stride || d.completion_addr))return false;
         if(d.op==2 && d.stage==2 && d.head_dim && !fusedAddNorm_)return false;
+        const bool readyIdentity=stageReady_ && d.epoch==stageReadyDesc_.epoch &&
+            d.manager==stageReadyDesc_.manager && d.lane==stageReadyDesc_.lane &&
+            d.rows==stageReadyDesc_.rows && d.input_dim==stageReadyDesc_.input_dim &&
+            d.node_stride==stageReadyDesc_.node_stride;
+        const bool takeOperands=readyIdentity && stageOperandsValid_ && fusedAddNorm_ &&
+            d.input_addr==stageReadyDesc_.output_addr;
+        const bool takeWeights=readyIdentity && stageWeightsValid_ && chainJob_==4 &&
+            d.weights_offset==stageReadyDesc_.output_tile_begin;
+        if((stageOperandsValid_ && !takeOperands) || (stageWeightsValid_ && !takeWeights))return false;
+        auto readyGate=takeOperands?std::move(ffnGateRead_):BackgroundRead{};
+        auto readyUp=takeOperands?std::move(ffnUpRead_):BackgroundRead{};
+        std::array<BackgroundRead,DecoderMemoryLayout::decoder_prefetch_slots> readyWeights;
+        if(takeWeights)for(uint32_t i=0;i<prefetchSlots_;++i)readyWeights[i]=std::move(weightReads_[i]);
+        useStageOperands_=takeOperands;useStageWeights_=takeWeights;
+        stageOperandsValid_=stageWeightsValid_=false;stageOperandIssued_=false;
+        stageWeightIssued_=false;stageRowAck_=0;stageReadyBytes_=0;
+        // Software descriptor extension, using fields unused by residual Add.
+        // Refuse an incomplete fused consumer instead of reading stale HBM.
         fusedNormPhase_=false;fusedNormChunks_=fusedNormReadSaved_=0;
         chainReadSaved_=chainWriteSaved_=chainLocalBytes_=0;
         layerProducer_=layerResidency_ && chainJob_==4;
         const uint32_t layers=configuredLayers();
         elideOutput_=elideIntermediateOutput_ && inputResidency_ && layerProducer_ && stageChain_ &&
-            allGemmWindow_ && ffnLayout_==2 && !normHandoff_ && !blockPipeline_ &&
+            (allGemmWindow_ || woGemmWindow_) && ffnLayout_==2 && !normHandoff_ && (!blockPipeline_ || ffnDataflow_) &&
             !sharing_ && layers>1 && d.epoch>0 && d.epoch<layers;
         elidedOutputBytes_=0;
         layerConsumer_=layerResidency_ && stageChain_ && d.op==3 && d.stage==10 &&
@@ -143,14 +180,21 @@ public:
         }
         pvWoLeased_=usePvWoDirect_;
         d_ = d; singleRow_=d.rows==1 && d.op==1;
+        lmRangeCompletion_=d.completion_addr;
+        if(lmRangeEnabled_ && singleRow_ && d.stage==11 && d.input1_addr>d.output_dim)
+            d_.completion_addr=0;
         sharedWeights_=allGemmWindow_ && sharing_ && d.op==9;sharedAccounted_=false;
         if(sharedWeights_)sharing_->begin(d.epoch);
-        if(blockPipeline_ && d.op==9 && (!allGemmWindow_ || ffnLayout_!=2 || sharedWeights_))
+        if(blockPipeline_ && d.op==9 && (!(allGemmWindow_ || ffnDataflow_) || ffnLayout_!=2 || sharedWeights_))
             throw std::invalid_argument("FFN block pipeline requires private all-window layout2");
         pipelineProducerBlock_=false;
         arrayOwner_=0;arrayPreferred_=1;arrayWaiting_[0]=arrayWaiting_[1]=false;
         downTask_={};pipelineWrite_.clear();pipelineWritePending_=false;pipelineProducerTransfers_=pipelineDownTransfers_=pipelineBothActive_=0;pipelinePasses_=0;
         pipelineLeaseWait_=0;
+        ffnPublishedTiles_=ffnEarlyDown_=ffnParkedC_=ffnInputWait_=0;
+        ffnDownPublished_[0]=ffnDownPublished_[1]=false;
+        ffnProducerGrants_=ffnDownGrants_=0;
+        ffnAdmissionEarly_=ffnAdmissionFull_=0;
         gammaLoaded_=false;
         row_ = singleRow_ ? 0 : d.lane * 64; nt_ = kt_ = 0; active_ = true;
         status_ = 0; started_ = false; hbmRead_ = hbmWrite_ = localRead_ = localWrite_ = 0;
@@ -164,10 +208,11 @@ public:
         groupRemaining_[0]=groupRemaining_[1]=0;
         groupLaunches_=groupProgramCycles_=groupComputeArrayCycles_=groupOverlapCycles_=0;
         lmLaunches_=lmArrayTiles_=0;
-        siluMultiplySecond_=false;
         ffnUp_=false; ffnReady_[0]=ffnReady_[1]=false;
         ffnState_=FfnState::Idle; ffnConsumer_=0; ffnOffset_=0;
         ffnGateRead_=BackgroundRead{}; ffnUpRead_=BackgroundRead{};
+        if(takeOperands){ffnGateRead_=std::move(readyGate);ffnUpRead_=std::move(readyUp);}
+        if(takeWeights)for(uint32_t i=0;i<prefetchSlots_;++i)weightReads_[i]=std::move(readyWeights[i]);
         ffnWrite_.clear(); ffnWritePending_=false;
         for(auto& chunk:ffnStream_)chunk=FfnChunk{};
         ffnStreamOverlap_=ffnStreamHighWater_=0;
@@ -212,6 +257,7 @@ public:
         for (auto& read:weightReads_) pumpRead(read);
         pumpRead(inputRead_);
         pumpRead(ffnGateRead_); pumpRead(ffnUpRead_);
+        pumpStageReady();
         for (auto& read:downWeightReads_) pumpRead(read);
         pumpRead(downInputRead_);
         if (isFfn()) pumpFfn();
@@ -219,6 +265,8 @@ public:
         if (d_.op==9 && d_.residual_offset) pumpResidual();
         if (!started_) {
             started_ = true; startTick_ = tick;
+            if(useStageWeights_)std::printf("[DECODER_STAGE_READY] event=consume_weights core=%u epoch=%u stage=4 bytes=%u tick=%llu capacity_added=0\n",
+                core(),d_.epoch,prefetchSlots_*8192,(unsigned long long)tick_);
             std::printf("[DECODER_OP] event=start core=%u stage=%u op=%u tick=%llu K=%u N=%u epoch=%u\n",
                 core(), d_.stage, d_.op, (unsigned long long)tick, d_.input_dim, d_.output_dim, d_.epoch);
         }
@@ -227,12 +275,6 @@ public:
             if(fusedAddNorm_)std::printf("[DECODER_ADD_NORM_SFU] core=%u epoch=%u op=%u elements=%zu submit_tick=%llu done_tick=%llu\n",
                 core(),d_.epoch,fusedNormPhase_?2u:3u,vectorResult_.values.size(),
                 (unsigned long long)fusedVectorSubmit_,(unsigned long long)vectorResult_.readyTick);
-            if (d_.op==7 && !siluMultiplySecond_) {
-                // SFU SiLU returns FP16-rounded values. Preserve that boundary
-                // while retaining its bounded 8192-element result on chip.
-                vectorInput_=std::move(vectorResult_.values);
-                siluMultiplySecond_=true; defer([this] { issueVector(); });
-            } else {
             auto bytes = encode(vectorResult_.values);
             vectorResult_.values.clear();
             if(fusedAddNorm_ && fusedNormPhase_) {
@@ -246,7 +288,6 @@ public:
             } else if(chainJob_==3)cacheNormChunk(bytes);
             else if(cacheNorm_)writeLocal(outGM(),bytes,[this,bytes]{cacheNormChunk(bytes);});
             else writeLocal(outGM(), bytes, [this] { storeVector(); });
-            }
         }
         if (next_) { auto f = std::move(next_); next_ = {}; f(); }
     }
@@ -269,9 +310,16 @@ private:
         if(owner==1 && !producerReady){++ffnSlotWaitCycles_;return false;}
         // Finish a Gate/Up pair before lending arrays to Down, so its SFU
         // work can cover the following consumer pass. Prefetch is independent.
-        if(pipelinePolicy_ && pipelineProducerBlock_ && producerReady){if(owner==2)return false;}
-        else if(arrayPreferred_!=owner && arrayWaiting_[2-owner] && (owner==1 || producerReady))return false;
-        arrayOwner_=owner;arrayWaiting_[owner-1]=false;return true;
+        if(!ffnDataflow_ && pipelinePolicy_ && pipelineProducerBlock_ && producerReady){if(owner==2)return false;}
+        else if(arrayPreferred_!=owner && arrayWaiting_[2-owner] && (owner==1 || producerReady) &&
+                (!ffnTuSchedule_ || (owner==1?downWindow_.dispatchReady():window_.dispatchReady())))return false;
+        arrayOwner_=owner;arrayWaiting_[owner-1]=false;
+        if(ffnDataflow_){if(owner==1)++ffnProducerGrants_;else ++ffnDownGrants_;}
+        if(ffnTuSchedule_ && owner==2){
+            if(ffnTileReady_[downConsumer_].complete())++ffnAdmissionFull_;
+            else ++ffnAdmissionEarly_;
+        }
+        return true;
     }
     void releasePipelineArrays(uint32_t owner) {
         if(arrayOwner_!=owner)throw std::logic_error("FFN array lease owner");
@@ -333,7 +381,7 @@ private:
             [this](uint32_t k){return inputGM()+uint64_t(k)*activeRows_*128;},true,weightFetcher(),
             pipelined()?ReuseWindowGemm::Acquire([this]{return acquirePipelineArrays(1);}):ReuseWindowGemm::Acquire{},
             pipelined()?ReuseWindowGemm::Release([this]{releasePipelineArrays(1);}):ReuseWindowGemm::Release{},
-            isFfn()?ffnGmLookahead_:0,isFfn() && ffnDemandOrder_);
+            isFfn()?ffnGmLookahead_:0,isFfn() && ffnDemandOrder_,{},ffnTuSchedule_ && pipelined());
     }
     void initialDownWindow(uint32_t n,ReuseWindowGemm::Loaded done) {
         if(cycle_<downPartialReady_) {defer([this,n,done]{initialDownWindow(n,done);});return;}
@@ -370,12 +418,26 @@ private:
     // Bounded producer/consumer software pipeline. The two engines use
     // independent weight slots; all 64 arrays are leased for one C tile at a
     // time. Only acknowledged GM writes publish a gated panel to Down.
+    bool admitPipelineDown(uint32_t panel,uint32_t first,uint32_t count) const {
+        uint32_t prefix=0;
+        while(prefix<count && ffnTileReady_[panel].ready(first+prefix))++prefix;
+        if(prefix==count)return true;
+        // When a producer can run, wait for the complete C-tile input
+        // interval. Under panel backpressure or producer exhaustion, one
+        // existing prefetch window of contiguous K credits admits early
+        // compute. C stays live until its existing output boundary.
+        const uint32_t credits=std::min(prefetchSlots_,count);
+        const bool noProducer=!window_.active() &&
+            (!pipelineProducerSlotAvailable() || nt_>=d_.output_dim/64);
+        return prefix>=credits && noProducer;
+    }
     void pumpPipelineDown() {
         if(downActive_ || downTask_ || !pipelineWrite_.empty())return;
         for(uint32_t i=0;i<2;++i){
             if(!downReady_[i] || panels_[i].firstTile!=downNextK_)continue;
             downReady_[i]=false;downActive_=true;downConsumer_=i;downN_=0;downK_=0;
             const auto& p=panels_[i];
+            if(ffnDataflow_ && !ffnTileReady_[i].complete())++ffnEarlyDown_;
             std::vector<uint32_t> tiles;for(uint32_t n=0;n<d_.input_dim/64;++n)tiles.push_back(n);
             ReuseWindowGemm::Initial initial;
             if(p.firstTile)initial=[this](uint32_t n,ReuseWindowGemm::Loaded cb){pipelineInitialDown(n,std::move(cb));};
@@ -387,10 +449,14 @@ private:
                 [this](uint32_t n,const std::vector<double>& v){pipelineDownOutput(n,v);},
                 [this](bool ok){
                     if(!ok){finish(false);return;}accountWindow("down",downWindow_);
+                    if(ffnDataflow_){ffnParkedC_+=downWindow_.inputParks();ffnInputWait_+=downWindow_.inputReadyWaitCycles();}
                     downNextK_=panels_[downConsumer_].firstTile+panels_[downConsumer_].tiles;
                     ++downPasses_;++pipelinePasses_;downActive_=false;
                 },std::move(initial),[this](uint32_t k){return panelGM(downConsumer_)+uint64_t(k)*activeRows_*128;},false,{},
-                [this]{return acquirePipelineArrays(2);},[this]{releasePipelineArrays(2);},ffnGmLookahead_,ffnDemandOrder_);
+                [this]{return acquirePipelineArrays(2);},[this]{releasePipelineArrays(2);},ffnGmLookahead_,ffnDemandOrder_,
+                ffnDataflow_?ReuseWindowGemm::InputReady([this,i](uint32_t k){return ffnTileReady_[i].ready(k);}):ReuseWindowGemm::InputReady{},
+                ffnTuSchedule_,ffnTuSchedule_?ReuseWindowGemm::Admission([this,i](uint32_t first,uint32_t count){
+                    return admitPipelineDown(i,first,count);}):ReuseWindowGemm::Admission{});
             return;
         }
     }
@@ -558,6 +624,13 @@ private:
             (unsigned long long)prefetchRequests_,(unsigned long long)prefetchHits_,(unsigned long long)prefetchWaitCycles_);
         if (singleRow_) std::printf("[DECODER_LM_FLOW] core=%u stage=%u epoch=%u n_parallel=%u launches=%llu array_k_tiles=%llu\n",
             core(),d_.stage,d_.epoch,lmParallel_,(unsigned long long)lmLaunches_,(unsigned long long)lmArrayTiles_);
+        if(isFfn())std::printf("[DECODER_FFN_DATAFLOW] core=%u stage=%u epoch=%u enabled=%u published_tiles=%llu early_down_windows=%llu parked_c=%llu input_wait_cycles=%llu producer_grants=%llu down_grants=%llu contexts=2 live_element_budget=8192 capacity_added=0\n",
+            core(),d_.stage,d_.epoch,ffnDataflow_?1u:0u,(unsigned long long)ffnPublishedTiles_,
+            (unsigned long long)ffnEarlyDown_,(unsigned long long)ffnParkedC_,(unsigned long long)ffnInputWait_,
+            (unsigned long long)ffnProducerGrants_,(unsigned long long)ffnDownGrants_);
+        if(isFfn())std::printf("[DECODER_FFN_TU_SCHEDULE] core=%u stage=%u epoch=%u enabled=%u early_admissions=%llu full_admissions=%llu parks=%llu capacity_added=0\n",
+            core(),d_.stage,d_.epoch,ffnTuSchedule_?1u:0u,(unsigned long long)ffnAdmissionEarly_,
+            (unsigned long long)ffnAdmissionFull_,(unsigned long long)ffnParkedC_);
         if (isFfn()) std::printf("[DECODER_FFN_FLOW] core=%u stage=%u epoch=%u panels_produced=%llu panels_consumed=%llu vector_chunks=%llu gemm_sfu_overlap_cycles=%llu slot_wait_cycles=%llu gm_required_bytes=%llu\n",
             core(),d_.stage,d_.epoch,(unsigned long long)ffnProduced_,(unsigned long long)ffnConsumed_,
             (unsigned long long)ffnChunks_,(unsigned long long)ffnOverlapCycles_,(unsigned long long)ffnSlotWaitCycles_,
@@ -593,6 +666,17 @@ private:
             core(), d_.stage, d_.op, (unsigned long long)tick_, (unsigned long long)startTick_,
             (unsigned long long)status_, (unsigned long long)hbmRead_, (unsigned long long)hbmWrite_,
             (unsigned long long)localRead_, (unsigned long long)localWrite_, d_.epoch);
+        if(ok && lmRangeEnabled_ && singleRow_ && d_.stage==11 && d_.input1_addr>d_.output_dim){
+            DecoderOpDesc next=d_;
+            next.input1_addr-=d_.output_dim;next.output_tile_begin+=d_.output_dim/64;
+            next.output_addr+=uint64_t(d_.output_dim)*2;++next.epoch;
+            next.output_dim=std::min<uint64_t>(8192,next.input1_addr);
+            next.completion_addr=lmRangeCompletion_;
+            std::printf("[DECODER_LM_RANGE] core=%u completed_epoch=%u next_epoch=%u tick=%llu contexts=1 capacity_added=0\n",
+                core(),d_.epoch,next.epoch,(unsigned long long)tick_);
+            done_=false;
+            if(!start(next)){status_=1;active_=false;done_=true;next_={};}
+        }
     }
     static std::vector<double> decode(const std::vector<uint8_t>& b) {
         std::vector<double> v(b.size()/2);
@@ -655,10 +739,12 @@ private:
             std::vector<uint8_t> bytes(localBuffer_.begin()+row*128,localBuffer_.begin()+(row+1)*128);
             ++stridedNext_;++stridedPending_;
             if (!gm_->localWriteAsync(localAddr_+row*stridedStride_,bytes,LocalMemoryClient::RoCC,++tag_,
-                [this](bool ok,uint64_t) {
+                [this,row](bool ok,uint64_t) {
                     --stridedPending_;
                     if (!ok) { finish(false);return; }
                     ++stridedDone_;localWrite_+=128;
+                    if(stageReady_ && chainJob_==1 && nt_+1==d_.output_dim/64)
+                        stageRowAck_|=uint64_t(1)<<row;
                 })) { --stridedNext_;--stridedPending_; }
         }
         defer([this] { pumpPanelTile(); });
@@ -777,7 +863,7 @@ private:
             }
             panelStart_=nt_;
         }
-        if (allGemmWindow_) { startProducerWindow(); return; }
+        if (allGemmWindow_ || (ffnDataflow_ && isFfn()) || (woGemmWindow_ && d_.op==1 && d_.stage==1)) { startProducerWindow(); return; }
         if (prefetchEnabled_) {
             auto& read=weightReads_[weightSlot_];
             if (!read.busy && !read.ready && !read.pending) beginWeightRead(weightSlot_,nt_,kt_,ffnUp_);
@@ -1035,6 +1121,7 @@ private:
                 p.row=row_; p.rows=rows; p.firstTile=panelStart_; p.tiles=tiles;
                 p.nextRow=p.inFlight=0;
                 if (isFfn() && !ffnUp_) {
+                    if(ffnDataflow_){ffnTileReady_[index].reset(rows,tiles);ffnDownPublished_[index]=false;}
                     ffnUp_=true; nt_=panelStart_; kt_=0; panelCount_=0;
                     defer([this] { loadWeight(); }); return;
                 }
@@ -1530,10 +1617,10 @@ private:
             const bool silu=ffnState_==FfnState::IssueSilu;
             SFUVectorRequest r{}; r.input=&ffnInput_; r.coefficients=&ffnCoefficients_;
             r.rowWidth=panels_[ffnConsumer_].tiles*64;
-            r.op=silu?SFUVectorOp::Silu:SFUVectorOp::Multiply;
+            r.op=silu?SFUVectorOp::SiluMultiply:SFUVectorOp::Multiply;
             if (sfu_->issueVectorOp(r,&ffnResult_)) {
-                ffnInput_.clear(); if (!silu) ffnCoefficients_.clear();
-                ffnState_=silu?FfnState::WaitSilu:FfnState::WaitMultiply;
+                ffnInput_.clear(); ffnCoefficients_.clear();
+                ffnState_=FfnState::WaitMultiply;
             }
             break;
         }
@@ -1609,10 +1696,10 @@ private:
             case FfnState::IssueMultiply:{
                 const bool silu=c.state==FfnState::IssueSilu;
                 SFUVectorRequest request{};request.input=&c.input;request.coefficients=&c.coefficients;
-                request.rowWidth=width;request.op=silu?SFUVectorOp::Silu:SFUVectorOp::Multiply;
+                request.rowWidth=width;request.op=silu?SFUVectorOp::SiluMultiply:SFUVectorOp::Multiply;
                 if(sfu_->issueVectorOp(request,&c.result)){
-                    c.input.clear();if(!silu)c.coefficients.clear();
-                    c.state=silu?FfnState::WaitSilu:FfnState::WaitMultiply;
+                    c.input.clear();c.coefficients.clear();
+                    c.state=FfnState::WaitMultiply;
                 }break;
             }
             case FfnState::WaitSilu:
@@ -1632,6 +1719,14 @@ private:
                 c.writePending=true;FfnChunk* chunk=&c;
                 if(!gm_->localWriteAsync(address,bytes,LocalMemoryClient::RoCC,++tag_,[this,chunk,len](bool ok,uint64_t){
                     chunk->writePending=false;if(!ok){finish(false);return;}
+                    if(ffnDataflow_){
+                        const uint16_t published=ffnTileReady_[ffnConsumer_].acknowledge(
+                            chunk->offset+chunk->writeOffset/2,len/2);
+                        for(uint16_t bits=published;bits;bits&=bits-1)++ffnPublishedTiles_;
+                        if(d_.op==9 && published && !ffnDownPublished_[ffnConsumer_]){
+                            ffnDownPublished_[ffnConsumer_]=true;downReady_[ffnConsumer_]=true;
+                        }
+                    }
                     localWrite_+=len;chunk->writeOffset+=len;
                     if(chunk->writeOffset==chunk->bytes.size()){
                         chunk->bytes.clear();chunk->state=FfnState::Idle;++ffnChunks_;
@@ -1642,20 +1737,33 @@ private:
             }
         }
         ffnStreamHighWater_=std::max<uint64_t>(ffnStreamHighWater_,occupied);
+        if(readyFfn_){
+            size_t live=0;for(const auto& chunk:ffnStream_)if(chunk.state!=FfnState::Idle)live+=chunk.elements;
+            if(live>8192)throw std::logic_error("FFN ready pipeline exceeds original element budget");
+        }
         if(io && compute)++ffnStreamOverlap_;
         if(compute && wcp_->isBusy())++ffnOverlapCycles_;
         if(ffnOffset_==total && ffnStream_[0].state==FfnState::Idle && ffnStream_[1].state==FfnState::Idle){
-            if(d_.op==9)downReady_[ffnConsumer_]=true;
+            if(ffnDataflow_ && !ffnTileReady_[ffnConsumer_].complete())throw std::logic_error("FFN unpublished GM writes");
+            if(d_.op==9){if(!ffnDataflow_)downReady_[ffnConsumer_]=true;}
             else{auto& p=panels_[ffnConsumer_];p.draining=true;p.nextRow=p.inFlight=0;}
             ++ffnConsumed_;ffnConsumer_=1-ffnConsumer_;ffnState_=FfnState::Idle;
         }
     }
     void loadVector() {
-        siluMultiplySecond_=false;
         fusedNormPhase_=false;
         // At most 8192 FP16 elements fit the bounded vector request.
         vectorRows_=std::min(activeRows_-(vectorRow_-row_), std::max(1u,8192u/d_.input_dim));
         const size_t bytes=vectorRows_*d_.input_dim*2;
+        if(useStageOperands_ && vectorRow_==row_){
+            if(!ffnGateRead_.ready || !ffnUpRead_.ready || ffnGateRead_.data.size()!=bytes || ffnUpRead_.data.size()!=bytes){finish(false);return;}
+            vectorInput_=decode(ffnGateRead_.data);vectorCoefficients_=decode(ffnUpRead_.data);
+            ffnGateRead_=BackgroundRead{};ffnUpRead_=BackgroundRead{};
+            chainReadSaved_+=bytes;layerResidualSaved_+=bytes;
+            std::printf("[DECODER_STAGE_READY] event=consume_operands core=%u epoch=%u stage=2 bytes=%zu tick=%llu capacity_added=0\n",
+                core(),d_.epoch,2*bytes,(unsigned long long)tick_);
+            useStageOperands_=false;issueVector();return;
+        }
         const auto consume=[this,bytes](uint64_t address) {
             readLocal(address,bytes,[this](const std::vector<uint8_t>& b) {
                 vectorInput_=decode(b);
@@ -1691,14 +1799,13 @@ private:
         SFUVectorRequest r{}; r.input=&vectorInput_; r.coefficients=&vectorCoefficients_;
         r.rowWidth=d_.input_dim; r.epsilon=1.0e-6f;
         r.op=fusedNormPhase_?SFUVectorOp::RmsNorm:d_.op==2?SFUVectorOp::Add:d_.op==3?SFUVectorOp::RmsNorm:
-            (d_.op==4 || (d_.op==7 && !siluMultiplySecond_))?SFUVectorOp::Silu:SFUVectorOp::Multiply;
+            d_.op==7?SFUVectorOp::SiluMultiply:d_.op==4?SFUVectorOp::Silu:SFUVectorOp::Multiply;
         if (!sfu_->issueVectorOp(r,&vectorResult_)) {
-            if (d_.op==3 && !chainJob_) finish(false);
-            else defer([this] { issueVector(); }); // finite request queue: retry
+            defer([this] { issueVector(); }); // finite request queue: retry
             return;
         }
         vectorInput_.clear();
-        if (d_.op!=7 || siluMultiplySecond_) vectorCoefficients_.clear();
+        vectorCoefficients_.clear();
         vectorWaiting_=true;
         if(fusedAddNorm_)fusedVectorSubmit_=tick_;
     }
@@ -1738,6 +1845,20 @@ private:
     void pumpNormCache(){
         const size_t width=d_.input_dim;
         if(normWriteDone_==localBuffer_.size()){
+            if(stageReady_ && fusedAddNorm_ && !stageWeightIssued_ && d_.output_tile_begin && prefetchEnabled_ && d_.input_dim/64>=prefetchSlots_){
+                stageWeightIssued_=true;
+                for(uint32_t i=0;i<prefetchSlots_;++i){
+                    auto& read=weightReads_[i];read=BackgroundRead{};
+                    read.tile=0;read.k=i;read.pending=true;read.phase=1;read.weight=true;
+                    read.source=d_.node_stride+d_.output_tile_begin+uint64_t(i)*8192;
+                    read.address=gm_->getBaseAddr()+DecoderMemoryLayout::decoder_prefetch_gm+uint64_t(i)*8192;
+                    read.submitted=cycle_;read.data.resize(8192);hbmRead_+=8192;
+                    gm_->dma_read_from_host_to_globalmem(read.source,8192,read.address,[this,i](bool ok){
+                        auto& r=weightReads_[i];r.pending=false;r.phase=2;r.dmaDone=cycle_;
+                        if(!ok){finish(false);return;}r.busy=true;
+                    });
+                }
+            }
             localBuffer_.clear();storeVector();return;
         }
         while(normWriteNext_<localBuffer_.size() && normWritePending_<writeWindow_){
@@ -1757,6 +1878,16 @@ private:
         defer([this]{pumpNormCache();});
     }
     void signal() {
+        if(stageReady_ && chainJob_==1 && stageOperandIssued_){
+            if(!ffnGateRead_.ready || !ffnUpRead_.ready){defer([this]{signal();});return;}
+            stageOperandsValid_=true;stageReadyDesc_=d_;
+        }
+        if(stageReady_ && fusedAddNorm_ && stageWeightIssued_){
+            for(uint32_t i=0;i<prefetchSlots_;++i)if(!weightReads_[i].ready){defer([this]{signal();});return;}
+            if(!stageWeightsValid_)std::printf("[DECODER_STAGE_READY] event=produce_weights core=%u epoch=%u stage=2 bytes=%u tick=%llu capacity_added=0\n",
+                core(),d_.epoch,prefetchSlots_*8192,(unsigned long long)tick_);
+            stageWeightsValid_=true;stageReadyDesc_=d_;
+        }
         if (panels_[0].draining || panels_[1].draining || downPanels_[0].draining || downPanels_[1].draining ||
             downActive_ || downReady_[0] || downReady_[1] || cycle_<downPartialReady_ ||
             ffnReady_[0] || ffnReady_[1] || ffnState_!=FfnState::Idle ||
@@ -1781,8 +1912,29 @@ private:
         std::memcpy(b.data(),&value,8);
         writeLocal(outGM(),b,[this] { storeHBM(outGM(),d_.completion_addr,8,[this] { finish(true); }); });
     }
-    GlobalMemoryAPI* gm_; WorkerCommandProcessorAPI* wcp_; SFUAPI* sfu_;
+    GlobalMemoryAPI* gm_; TileEngineAPI* wcp_; SFUAPI* sfu_;
+    void pumpStageReady(){
+        if(!stageReady_ || chainJob_!=1 || stageOperandIssued_ || !inputResidency_ ||
+           !layerResidency_ || !addNormFusion_ || d_.input_dim>2048 || !activeRows_)return;
+        const uint32_t rows=std::min(activeRows_,8192u/d_.input_dim);
+        const uint64_t mask=rows==64?~uint64_t(0):(uint64_t(1)<<rows)-1;
+        if((stageRowAck_&mask)!=mask)return;
+        stageOperandIssued_=true;stageReadyBytes_=uint64_t(rows)*d_.input_dim*2;
+        ffnGateRead_=BackgroundRead{};ffnUpRead_=BackgroundRead{};
+        ffnGateRead_.address=chainWoGM();ffnUpRead_.address=chainGM();
+        ffnGateRead_.data.resize(stageReadyBytes_);ffnUpRead_.data.resize(stageReadyBytes_);
+        ffnGateRead_.busy=ffnUpRead_.busy=true;
+        std::printf("[DECODER_STAGE_READY] event=produce_operands core=%u epoch=%u stage=1 bytes=%llu tick=%llu capacity_added=0\n",
+            core(),d_.epoch,(unsigned long long)(2*stageReadyBytes_),(unsigned long long)tick_);
+    }
+    bool stageReady_=false,stageOperandIssued_=false,stageWeightIssued_=false;
+    bool stageOperandsValid_=false,stageWeightsValid_=false,useStageOperands_=false,useStageWeights_=false;
+    uint64_t stageRowAck_=0,stageReadyBytes_=0;DecoderOpDesc stageReadyDesc_{};
     ReuseWindowGemm window_,downWindow_;
+    bool ffnTuSchedule_=false;
+    uint64_t ffnAdmissionEarly_=0,ffnAdmissionFull_=0;
+    bool ffnDataflow_=false,ffnDownPublished_[2]{};FfnTileReadiness ffnTileReady_[2];
+    uint64_t ffnPublishedTiles_=0,ffnEarlyDown_=0,ffnParkedC_=0,ffnInputWait_=0,ffnProducerGrants_=0,ffnDownGrants_=0;
     bool blockPipeline_=false,pipelineProducerBlock_=false;uint32_t pipelinePolicy_=2;uint32_t arrayOwner_=0,arrayPreferred_=1;bool arrayWaiting_[2]{};
     Task downTask_;std::vector<uint8_t> pipelineWrite_;size_t pipelineWriteOffset_=0,pipelineWriteNext_=0;
     uint32_t pipelineWritePending_=0,pipelineWriteN_=0;
@@ -1804,7 +1956,7 @@ private:
     DecoderOpDesc lmInputDesc_{};uint64_t lmInputSaved_=0;
     DecoderOpDesc chainDesc_{};uint64_t chainH1Address_=0,chainNormAddress_=0;
     uint64_t chainReadSaved_=0,chainWriteSaved_=0,chainLocalBytes_=0;
-    bool allGemmWindow_=false,windowDownSink_=false;
+    bool allGemmWindow_=false,windowDownSink_=false,woGemmWindow_=false;
     bool reuseGamma_=false,gammaLoaded_=false;
     bool normHandoff_=false,cacheNorm_=false,useNormCache_=false,normCacheValid_=false;
     DecoderOpDesc normCacheDesc_{};
@@ -1828,8 +1980,8 @@ private:
     bool singleRow_=false;
     uint32_t lmParallel_=1,lmWidth_=0,lmIndex_=0;
     uint64_t lmLaunches_=0,lmArrayTiles_=0;
-    bool siluMultiplySecond_=false;
-    bool streamFfn_=false;uint32_t ffnChunkLimit_=8192;
+    bool streamFfn_=false,readyFfn_=false,lmRangeEnabled_=false;uint32_t ffnChunkLimit_=8192;
+    uint64_t lmRangeCompletion_=0;
     FfnChunk ffnStream_[2];uint64_t ffnStreamOverlap_=0,ffnStreamHighWater_=0;
     bool ffnUp_=false,ffnReady_[2]{},ffnWritePending_=false;
     FfnState ffnState_=FfnState::Idle;

@@ -1,9 +1,0 @@
-[
-  {
-    "phase": "gemv",
-    "worker": 0,
-    "any_native_compute_cycles": 256.0,
-    "matrix_programming_cycles": 8448.0,
-    "program_compute_overlap_cycles": 0.0
-  }
-]

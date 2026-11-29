@@ -16,6 +16,7 @@ public:
     struct Config {
         uint32_t banks = 8, lineBytes = 128, responseCycles = 1;
         uint32_t responseCapacity = 32, requestCapacity = 256;
+        uint32_t bytesPerCycle = 256;
     };
     struct Request {
         uint64_t id, address, length, eligibleCycle;
@@ -35,7 +36,8 @@ public:
     explicit LocalGmBankScheduler(Config c) : config_(c) {
         auto pow2 = [](uint32_t x) { return x && !(x & (x - 1)); };
         if (!pow2(c.banks) || !pow2(c.lineBytes) || !c.responseCycles ||
-            !c.responseCapacity || !c.requestCapacity)
+            !c.responseCapacity || !c.requestCapacity || c.bytesPerCycle < c.lineBytes ||
+            c.bytesPerCycle % c.lineBytes)
             throw std::invalid_argument("invalid local GM bank configuration");
         stats_.bankBeats.resize(c.banks);
     }
@@ -50,29 +52,31 @@ public:
         stepped_ = true; lastCycle_ = cycle;
         while (!responses_.empty() && responses_.front() <= cycle) responses_.pop_front();
         std::vector<Grant> result;
-        int grantedBank = -1;
+        std::vector<bool> bankGranted(config_.banks, false);
         // Fixed compute priority is the reference HDL client-index priority.
         for (uint32_t lane = 0; lane < 2; ++lane) {
-            if (queues_[lane].empty() || queues_[lane].front().eligibleCycle > cycle) continue;
-            auto& r = queues_[lane].front();
-            const uint64_t address = r.address + r.offset;
-            const uint32_t bank = (address / config_.lineBytes) % config_.banks;
-            if (static_cast<int>(bank) == grantedBank) { ++stats_.bankConflictCycles; continue; }
-            if (responses_.size() >= config_.responseCapacity) {
-                ++stats_.responseBlockedLaneCycles; continue;
+              for (uint32_t beat = 0; beat < config_.bytesPerCycle / config_.lineBytes; ++beat) {
+                if (queues_[lane].empty() || queues_[lane].front().eligibleCycle > cycle) break;
+                auto& r = queues_[lane].front();
+                const uint64_t address = r.address + r.offset;
+                const uint32_t bank = (address / config_.lineBytes) % config_.banks;
+                if (bankGranted[bank]) { ++stats_.bankConflictCycles; break; }
+                if (responses_.size() >= config_.responseCapacity) {
+                    ++stats_.responseBlockedLaneCycles; break;
+                }
+                const uint64_t bytes = std::min<uint64_t>(r.length - r.offset,
+                    config_.lineBytes - address % config_.lineBytes);
+                Grant g{r.id, address, r.offset, bytes, cycle + config_.responseCycles,
+                        lane, bank, r.offset + bytes == r.length};
+                result.push_back(g);
+                responses_.push_back(g.readyCycle);
+                ++stats_.laneBeats[lane]; ++stats_.bankBeats[bank];
+                stats_.payloadBytes += bytes;
+                stats_.responseHighWater = std::max<uint64_t>(stats_.responseHighWater, responses_.size());
+                bankGranted[bank] = true;
+                r.offset += bytes;
+                if (g.last) queues_[lane].pop_front();
             }
-            const uint64_t bytes = std::min<uint64_t>(r.length - r.offset,
-                config_.lineBytes - address % config_.lineBytes);
-            Grant g{r.id, address, r.offset, bytes, cycle + config_.responseCycles,
-                    lane, bank, r.offset + bytes == r.length};
-            result.push_back(g);
-            responses_.push_back(g.readyCycle);
-            ++stats_.laneBeats[lane]; ++stats_.bankBeats[bank];
-            stats_.payloadBytes += bytes;
-            stats_.responseHighWater = std::max<uint64_t>(stats_.responseHighWater, responses_.size());
-            grantedBank = static_cast<int>(bank);
-            r.offset += bytes;
-            if (g.last) queues_[lane].pop_front();
         }
         return result;
     }

@@ -43,7 +43,7 @@ enum class LocalMemoryClient : uint8_t {
     Dma,
     RoCC,
     SFU,
-    WCP,
+    TE,
     Control,
     ProjectionOracleOperand,
 };
@@ -132,6 +132,9 @@ enum class ControlTransportMessageKind {
     GemmWeightDelivery,
     GemmWeightFinish,
     GemmWeightRelease,
+    HybridDispatch, HybridComplete, HybridMode, HybridModeAck,
+    HybridActivationData, HybridActivationAck,
+    HybridExchangeData, HybridExchangeAck,
 };
 
 struct ControlTransportMessage {
@@ -169,6 +172,10 @@ struct ControlTransportMessage {
     uint64_t pReadyCycle = 0;
     uint64_t pvDispatchCycle = 0;
     uint64_t pvReceiveCycle = 0;
+    // P transport can publish stable four-row slices of a 64x256 window.
+    // These fields describe transport assembly only; GEMM remains 64x256.
+    uint32_t pRowOffset = 0;
+    uint16_t pRowSliceMask = 0xffff;
     std::vector<float> payload;
     std::vector<uint8_t> tensorPayload;
     std::vector<float> scales;
@@ -208,6 +215,8 @@ struct ControlTransportMessage {
         ser & pReadyCycle;
         ser & pvDispatchCycle;
         ser & pvReceiveCycle;
+        ser & pRowOffset;
+        ser & pRowSliceMask;
         ser & payload;
         ser & tensorPayload;
         ser & scales;
@@ -330,12 +339,18 @@ public:
     using ControlMessageHandler = std::function<void(const ControlTransportMessage&)>;
     virtual void wr_to_globalmem(uint64_t wr_addr, size_t length, const std::vector<uint8_t>& wr_data) = 0;
     virtual void rd_from_globalmem(uint64_t rd_addr, size_t length, std::vector<uint8_t>& rd_data) = 0;
+    virtual size_t localMaxRequestBytes() const = 0;
+    virtual size_t localReadPorts() const { return 1; }
+    virtual size_t localReadBacklog() const { return 0; }
+    virtual bool localRangeValid(uint64_t address, size_t length) const {
+        return address >= getBaseAddr() && address - getBaseAddr() <= getSize() &&
+               length <= getSize() - (address - getBaseAddr());
+    }
     virtual bool localReadAsync(uint64_t addr, size_t length, LocalMemoryClient client,
                                 uint64_t tag, LocalReadCallback cb) = 0;
     virtual bool localWriteAsync(uint64_t addr, const std::vector<uint8_t>& data,
                                  LocalMemoryClient client, uint64_t tag,
                                  LocalWriteCallback cb) = 0;
-    virtual size_t localMaxRequestBytes() const = 0;
     virtual void wr_to_network(uint64_t wr_addr, size_t length, std::vector<uint8_t>& wr_data) = 0;
     virtual void rd_to_network(uint64_t rd_addr, size_t length, uint64_t returnAddr) = 0;
     virtual void setBaseAddr(uint64_t addr) = 0;
@@ -378,6 +393,10 @@ public:
  * 使用 SST_ELI_REGISTER_SUBCOMPONENT 注册该实现，指定接口类为 GlobalMemoryAPI
  */
 class GlobalMemoryImplement : public GlobalMemoryAPI {
+    bool separateDmaRegisters_ = false;
+    std::array<uint64_t, 8> dmaRegisters_{};
+    uint64_t dmaStatusAddress(uint64_t offset) const;
+    std::string networkEndpointName;
 public:
     SST_ELI_REGISTER_SUBCOMPONENT(
         GlobalMemoryImplement,                      // C++ 类名
@@ -392,6 +411,7 @@ public:
     )
 
     SST_ELI_DOCUMENT_PARAMS({
+        {"network_endpoint_name", "Logical endpoint name for hybrid manager/worker discovery", ""},
         {"baseAddr", "起始物理地址", "0"},
         {"size",     "内存字节容量", "0"},
         {"src_id",   "Logical core index for this GlobalMemory instance."},
@@ -407,11 +427,12 @@ public:
         {"local_access_model", "Local GM model: legacy or banked", "legacy"},
         {"local_access_banks", "Banked model SRAM bank count", "8"},
         {"local_access_line_bytes", "Banked model bytes per ingress beat", "128"},
+        {"local_access_bank_bytes_per_cycle", "Banked model bandwidth per compute/DMA ingress, shared by reads and writes", "256"},
         {"local_access_response_cycles", "Banked model grant-to-completion cycles", "1"},
         {"local_access_response_capacity", "Banked model in-flight beat response capacity", "32"},
         {"local_access_clock", "Clock used by the modeled local-memory scheduler", "1GHz"},
         {"local_access_base_latency_cycles", "Base cycles for an accepted local-memory request", "1"},
-        {"local_access_bytes_per_cycle", "Transfer bandwidth per local-memory port", "64"},
+        {"local_access_bytes_per_cycle", "Transfer bandwidth per local-memory port", "256"},
         {"local_access_read_ports", "Number of modeled local-memory read ports", "1"},
         {"local_access_write_ports", "Number of modeled local-memory write ports", "1"},
         {"local_access_queue_depth", "Maximum queued plus in-flight local-memory requests", "32"},
@@ -453,18 +474,21 @@ public:
     void init(unsigned int phase) override;
     void setup() override;
     void complete(unsigned int phase) override;
+    void useSeparateDmaRegisters() { separateDmaRegisters_ = true; }
     void finish() override;
 
     // 将数据写入本地 GlobalMemory 存储
     void wr_to_globalmem(uint64_t wr_addr, size_t length, const std::vector<uint8_t>& wr_data) override;
     // 从本地 GlobalMemory 读取数据
     void rd_from_globalmem(uint64_t rd_addr, size_t length, std::vector<uint8_t>& rd_data) override;
+    size_t localMaxRequestBytes() const override { return localAccessMaxRequestBytes_; }
+    size_t localReadPorts() const override { return localAccessReadPorts_; }
+    size_t localReadBacklog() const override { return localReadsInFlight_ + localReadQueue_.size(); }
     bool localReadAsync(uint64_t addr, size_t length, LocalMemoryClient client,
                         uint64_t tag, LocalReadCallback cb) override;
     bool localWriteAsync(uint64_t addr, const std::vector<uint8_t>& data,
                          LocalMemoryClient client, uint64_t tag,
                          LocalWriteCallback cb) override;
-    size_t localMaxRequestBytes() const override { return localAccessMaxRequestBytes_; }
     // 发起对远端 GlobalMemory 节点的写请求
     void wr_to_network(uint64_t wr_addr, size_t length, std::vector<uint8_t>& wr_data) override;
     // 发起对远端 GlobalMemory 节点的读请求
@@ -852,12 +876,12 @@ public:
 
     void wr_to_globalmem(uint64_t wr_addr, size_t length, const std::vector<uint8_t>& wr_data) override;
     void rd_from_globalmem(uint64_t rd_addr, size_t length, std::vector<uint8_t>& rd_data) override;
+    size_t localMaxRequestBytes() const override { return size; }
     bool localReadAsync(uint64_t addr, size_t length, LocalMemoryClient client,
                         uint64_t tag, LocalReadCallback cb) override;
     bool localWriteAsync(uint64_t addr, const std::vector<uint8_t>& data,
                          LocalMemoryClient client, uint64_t tag,
                          LocalWriteCallback cb) override;
-    size_t localMaxRequestBytes() const override { return size; }
     void wr_to_network(uint64_t wr_addr, size_t length, std::vector<uint8_t>& wr_data) override;
     void rd_to_network(uint64_t rd_addr, size_t length, uint64_t returnAddr) override;
     void setBaseAddr(uint64_t addr) override { baseAddr = addr; }

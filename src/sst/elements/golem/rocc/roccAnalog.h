@@ -25,12 +25,15 @@
 #include <sst/elements/golem/groupctrl/groupctrl.h>
 #include <sst/elements/golem/requestscheduler/requestscheduler.h>
 #include <sst/elements/golem/sfu/sfu.h>
-#include <sst/elements/golem/workercmdproc/workercmdproc.h>
+#include <sst/elements/golem/tileengine/tileEngine.h>
+#include <sst/elements/golem/isa/xtilemc_isa.h>
+#include <sst/elements/golem/isa/nativeDescriptor.h>
 #include <sst/elements/golem/attention/attentionCluster.h>
 #include <sst/elements/golem/attention/projectionJob.h>
 #include <sst/elements/golem/attention/decoderOpJob.h>
 #include <sst/elements/golem/attention/reuseWeightCohort.h>
 #include <sst/elements/golem/attention/pvWoHandoff.h>
+#include <sst/elements/golem/attention/pvSliceAssembly.h>
 #include <sst/elements/golem/attention/decoderMemoryLayout.h>
 #include <sst/elements/vanadis/rocc/vroccinterface.h>
 #include <sst/elements/golem/globalmemory/globalmemory.h>
@@ -53,10 +56,10 @@
 #include <set>
 #include <tuple>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 #include <iostream>
 
-#include <sst/elements/golem/isa/nativeDescriptor.h>
 using namespace SST::Interfaces;
 using namespace SST::Golem;
 
@@ -73,8 +76,8 @@ constexpr uint8_t GOLEM_ROCC_FUNC7_TILE_MVM_BATCH = 0x11;
 constexpr uint8_t GOLEM_ROCC_FUNC7_TILE_WAIT_BATCH = 0x12;
 constexpr uint8_t GOLEM_ROCC_FUNC7_TILE_GM2IMAT_BCAST = 0x13;
 constexpr uint8_t GOLEM_ROCC_FUNC7_TILE_GM2IVEC_BATCH = 0x14;
-constexpr uint8_t GOLEM_ROCC_FUNC7_WCP_START = 0x15;
-constexpr uint8_t GOLEM_ROCC_FUNC7_WCP_WAIT = 0x16;
+constexpr uint8_t GOLEM_ROCC_FUNC7_WCP_START = XTileMC::kFunc7Submit;
+constexpr uint8_t GOLEM_ROCC_FUNC7_WCP_WAIT = XTileMC::kFunc7Wait;
 constexpr uint8_t GOLEM_ROCC_FUNC7_SFU_SOFTMAX_TILE = 0x17;
 constexpr uint8_t GOLEM_ROCC_FUNC7_SFU_WAIT = 0x18;
 constexpr uint8_t GOLEM_ROCC_FUNC7_SFU_PRIMITIVE = 0x19;
@@ -534,6 +537,7 @@ public:
         attentionWorkerClusterQkWorkersPerManager_ = std::max<uint32_t>(
             1u, std::min<uint32_t>(2u, params.find<uint32_t>(
                 "attention_worker_cluster_qk_workers_per_manager", 1)));
+        attentionWorkerClusterPStream_ = params.find<bool>("attention_worker_cluster_p_stream", false);
         attentionWorkerClusterRowPriority_ = params.find<bool>(
             "attention_worker_cluster_row_priority", false);
         attentionWorkerClusterWindowMajor_ = params.find<bool>(
@@ -648,7 +652,41 @@ public:
                 output->fatal(CALL_INFO, -1,
                     "Error: sfuEnable=1 but required user subcomponent 'sfu' is missing for RoCCAnalog.\n");
             }
+            const uint32_t aluLanes=params.find<uint32_t>("worker_alu_lanes",0);
+            if(aluLanes) {
+                WorkerAlu::Config c;c.lanes=aluLanes;
+                c.depthPerLane=params.find<uint32_t>("worker_alu_depth_per_lane",16);
+                c.maxPendingElements=params.find<uint32_t>("worker_alu_pending_elements",256);
+                c.readOperandsPerCycle=params.find<uint32_t>("worker_alu_read_operands",32);
+                c.writeResultsPerCycle=params.find<uint32_t>("worker_alu_write_results",16);
+                c.issuePerCycle=params.find<uint32_t>("worker_alu_issue_width",16);
+                c.ii=params.find<uint64_t>("worker_alu_ii",1);
+                c.explicitLinks=params.find<uint32_t>("worker_alu_explicit_links",0)!=0;
+                c.dependencySchedule=params.find<uint32_t>("worker_alu_dependency_schedule",0)!=0;
+                c.toSfuBytesPerCycle=params.find<uint32_t>("worker_alu_to_sfu_bpc",256);
+                c.fromSfuBytesPerCycle=params.find<uint32_t>("worker_alu_from_sfu_bpc",256);
+                c.linkCredits=params.find<uint32_t>("worker_alu_link_credits",16);
+                for(size_t i=0;i<size_t(AluOp::Count);++i)
+                    c.latency[i]=params.find<uint64_t>(std::string("worker_alu_latency_")+WorkerAlu::name(AluOp(i)),c.latency[i]);
+                workerAlu_.reset(new WorkerAlu(c));
+                sfu->bindWorkerAlu(workerAlu_.get());
+                output->output("[WORKER_ALU_CONFIG] core=%u lanes=%zu depth_per_lane=%zu pending_elements=%zu read_operands=%zu write_results=%zu issue_width=%zu ii=%llu owner=worker fma=1 precision=fp16\n",
+                    unsigned(coreID),c.lanes,c.depthPerLane,c.maxPendingElements,c.readOperandsPerCycle,c.writeResultsPerCycle,c.issuePerCycle,(unsigned long long)c.ii);
+                output->output("[WORKER_MATH_CONFIG] core=%u explicit_links=%u to_sfu_bpc=%zu from_sfu_bpc=%zu link_credits=%zu dependency_schedule=%u\n",
+                    unsigned(coreID),unsigned(c.explicitLinks),c.toSfuBytesPerCycle,c.fromSfuBytesPerCycle,c.linkCredits,unsigned(c.dependencySchedule));
+                for(size_t i=0;i<size_t(AluOp::Count);++i)
+                    output->output("[WORKER_ALU_LATENCY] core=%u op=%s cycles=%llu\n",unsigned(coreID),WorkerAlu::name(AluOp(i)),(unsigned long long)c.latency[i]);
+            }
             sfu->bindGlobalMemory(globalMem);
+            if(attentionClusterEnable_ || attentionWorkerClusterBridge_) {
+                const uint64_t tileBytes=AttentionTileResidency::kBytes;
+                if(attentionWindowBytes_<tileBytes || attentionWindowOffset_>globalMem->getSize() ||
+                   attentionWindowBytes_>globalMem->getSize()-attentionWindowOffset_ ||
+                   !sfu->configureAttentionTileStorage(globalMem->getBaseAddr()+attentionWindowOffset_+
+                       attentionWindowBytes_-tileBytes,tileBytes))
+                    output->fatal(CALL_INFO,-1,"Attention score/P LTCM region exceeds existing memory window\n");
+            }
+
             sfu->setCoreInfo(
                 static_cast<uint32_t>(coreID),
                 params.find<uint32_t>("active_worker_cores", 1));
@@ -706,22 +744,22 @@ public:
             requestScheduler->bindGlobalMemory(globalMem);
         }
 
-        workerCommandProcessor = nullptr;
-        if (params.find<int>("workerCommandProcessorEnable", 0) != 0) {
-            workerCommandProcessor = loadUserSubComponent<SST::Golem::WorkerCommandProcessorAPI>(
-                "worker_command_processor", ComponentInfo::SHARE_NONE);
-            if (nullptr == workerCommandProcessor) {
+        tileEngine = nullptr;
+        if (params.find<int>("tileEngineEnable", 0) != 0) {
+            tileEngine = loadUserSubComponent<SST::Golem::TileEngineAPI>(
+                "tile_engine", ComponentInfo::SHARE_NONE);
+            if (nullptr == tileEngine) {
                 output->fatal(CALL_INFO, -1,
-                    "Error: workerCommandProcessorEnable=1 but required user subcomponent 'worker_command_processor' is missing for RoCCAnalog.\n");
+                    "Error: tileEngineEnable=1 but required user subcomponent 'tile_engine' is missing for RoCCAnalog.\n");
             }
-            workerCommandProcessor->bindResources(static_cast<uint32_t>(coreID), output, globalMem, array, requestScheduler, sfu);
+            tileEngine->bindResources(static_cast<uint32_t>(coreID), output, globalMem, array, requestScheduler, sfu);
         }
         std::printf("[CORE_RESOURCE_OWNERSHIP] core=%llu array_present=%u sfu_present=%u\n",
             (unsigned long long)coreID, array != nullptr, sfu != nullptr);
-        if (attentionGenericGemmEnable_ && workerCommandProcessor == nullptr) {
+        if (attentionGenericGemmEnable_ && tileEngine == nullptr) {
             output->fatal(
                 CALL_INFO, -1,
-                "Error: attention_generic_gemm_enable=1 requires workerCommandProcessorEnable=1.\n");
+                "Error: attention_generic_gemm_enable=1 requires tileEngineEnable=1.\n");
         }
         if (attentionQkScoreRowBurst_ &&
             (!attentionGenericGemmEnable_ || attentionQkDataflowTranspose_ ||
@@ -780,7 +818,7 @@ public:
             attentionClusterConfig_.elemBytes = inputOperandSize;
             const std::string error = attentionClusterConfig_.validate();
             if (!error.empty() || (outputOperandSize != 2 && outputOperandSize != 4) ||
-                !attentionGenericGemmEnable_ || workerCommandProcessor == nullptr ||
+                !attentionGenericGemmEnable_ || tileEngine == nullptr ||
                 (sfu == nullptr && params.find<int>("managerOnly", 0) == 0) ||
                 !attentionKvPairReuse_ || !attentionPvActiveK_) {
                 output->fatal(
@@ -822,12 +860,13 @@ public:
     bool isBusy() override { return busy; }
 
     bool isCPUWaitBlocked() override {
-        if (workerCommandProcessor == nullptr || !workerCommandProcessor->isBusy() || roccCmd_q.empty()) {
+        if (tileEngine == nullptr || !tileEngine->isBusy() || roccCmd_q.empty()) {
             return false;
         }
         const auto* cmd = roccCmd_q.front();
-        return cmd != nullptr && cmd->inst != nullptr &&
-               cmd->inst->func7 == GOLEM_ROCC_FUNC7_WCP_WAIT;
+        if (!cmd || !cmd->inst || cmd->inst->func7 != GOLEM_ROCC_FUNC7_WCP_WAIT) return false;
+        return cmd->inst->xs2 && cmd->rs1 == 0
+            ? true : cmd->rs1 != 0 && (cmd->rs1 == activeXTileMCToken_ || cmd->rs1 == nativeToken_);
     }
   
     size_t roccQueueSize() override { return roccCmd_q.size(); }
@@ -1004,8 +1043,24 @@ public:
         if (requestScheduler) {
             requestScheduler->finish();
         }
+        if (tileEngine) tileEngine->finish();
         if (sfu) {
             sfu->finish();
+        }
+        if(workerAlu_) {
+            // SFU accelerator cycles use the same worker clock.
+            auto& a=*workerAlu_;
+            output->output("[WORKER_ALU_SUMMARY] core=%u requests=%llu pending=%zu high_water=%zu max_reads=%zu max_writes=%zu max_issues=%zu backpressure=%llu queue_wait=%llu writeback_delay=%llu\n",
+                unsigned(coreID),(unsigned long long)a.requests,a.pending,a.highWater,a.maxReads,a.maxWrites,a.maxIssues,
+                (unsigned long long)a.backpressure,(unsigned long long)a.queueWait,(unsigned long long)a.writebackDelay);
+            for(size_t d=0;d<2;++d) {
+                const auto& l=a.links[d];
+                output->output("[WORKER_MATH_LINK] core=%u direction=%s transfers=%llu bytes=%llu wait_cycles=%llu backpressure=%llu high_water=%zu pending=%zu max_bytes=%zu\n",
+                    unsigned(coreID),d?"from_sfu":"to_sfu",(unsigned long long)l.transfers,(unsigned long long)l.totalBytes,
+                    (unsigned long long)l.waitCycles,(unsigned long long)l.backpressure,l.highWater,l.completions.size(),l.maxBytes);
+            }
+            for(size_t i=0;i<size_t(AluOp::Count);++i)
+                output->output("[WORKER_ALU_OP] core=%u op=%s elements=%llu\n",unsigned(coreID),WorkerAlu::name(AluOp(i)),(unsigned long long)a.elements[i]);
         }
     }
   
@@ -1018,7 +1073,7 @@ public:
             !oracleProjectionStarted_ && cycle >= oracleStartCycle()) {
             if (cycle != oracleStartCycle()) output->fatal(CALL_INFO, -1, "oracle start missed its baseline origin\n");
             oracleProjectionDesc_ = oracleProjectionDescriptor(coreID);
-            if (projectionJob_ == nullptr) projectionJob_.reset(new ProjectionJob(globalMem, workerCommandProcessor, sfu));
+            if (projectionJob_ == nullptr) projectionJob_.reset(new ProjectionJob(globalMem, tileEngine, sfu));
             if (!projectionJob_->start(oracleProjectionDesc_)) output->fatal(CALL_INFO, -1, "oracle projection rejected\n");
             oracleProjectionStarted_ = true;
             std::printf("[ORACLE_EVENT] oracle=worker_start core=%llu cycle=%llu action=projection_start\n",
@@ -1044,8 +1099,9 @@ public:
         progressAttentionWorkerClusterVBroadcast();
         if(weightCohort_)weightCohort_->tick();
         if(pvWoHandoff_)pvWoHandoff_->tick();
-        if (workerCommandProcessor != nullptr && workerCommandProcessor->isBusy()) {
-            workerCommandProcessor->tick(cycle);
+        if (tileEngine != nullptr && tileEngine->isBusy()) {
+            tileEngine->tick(cycle);
+            retireXTileMCTask();
         }
         if (projectionJob_ != nullptr) projectionJob_->tick(cycle, getCurrentSimCycle());
         if (decoderOpJob_ != nullptr) decoderOpJob_->tick(cycle, getCurrentSimCycle());
@@ -1269,9 +1325,9 @@ public:
                 }
                 roccCmd_q.pop_front();
                 uint64_t status = 1;
-                if (coreID >= 4 && coreID < 20 && array && globalMem && workerCommandProcessor &&
+                if (coreID >= 4 && coreID < 20 && array && globalMem && tileEngine &&
                     (!projectionJob_ || !projectionJob_->active())) {
-                    if (!decoderOpJob_) decoderOpJob_.reset(new DecoderOpJob(globalMem, workerCommandProcessor, sfu,weightCohort_.get(),pvWoHandoff_.get()));
+                    if (!decoderOpJob_) decoderOpJob_.reset(new DecoderOpJob(globalMem, tileEngine, sfu,weightCohort_.get(),pvWoHandoff_.get()));
                     std::vector<uint8_t> raw;
                     globalMem->rd_from_globalmem(next_cmd->rs1, sizeof(DecoderOpDesc), raw);
                     if (raw.size() == sizeof(DecoderOpDesc)) {
@@ -1722,7 +1778,119 @@ public:
         return true;
     }
 
-    // rs2!=0 selects a versioned native descriptor; rs2==0 remains legacy WCP.
+    uint64_t activeXTileMCToken_ = 0;
+    uint64_t nextXTileMCToken_ = 1;
+    std::unordered_set<uint64_t> completedXTileMCTokens_;
+
+    void retireXTileMCTask() {
+        if (activeXTileMCToken_ && !tileEngine->isBusy()) {
+            completedXTileMCTokens_.insert(activeXTileMCToken_);
+            activeXTileMCToken_ = 0;
+        }
+    }
+
+    bool replyXTileMC(SST::Vanadis::RoCCCommand* cmd, uint64_t value) {
+        enqueueResponse(new SST::Vanadis::RoCCResponse(
+            cmd->inst->rd, value, cmd->cmd_id, cmd->hw_thread));
+        delete cmd;
+        return true;
+    }
+
+    bool trySubmitXTileMC(SST::Vanadis::RoCCCommand* cmd) {
+        using namespace XTileMC;
+        const auto reject = [&](XTileMC::Status status) { return replyXTileMC(cmd, submitError(status)); };
+        if (!tileEngine || !globalMem) return reject(Status::Unsupported);
+        retireXTileMCTask();
+        if (tileEngine->isBusy()) return reject(Status::QueueFull);
+
+        const uint64_t base = globalMem->getBaseAddr();
+        const uint64_t size = globalMem->getSize();
+        const uint64_t address = cmd->rs1;
+        const uint64_t bytes = cmd->rs2;
+        if (address % kDescriptorAlignment || address < base || address - base > size ||
+            bytes < sizeof(DescriptorHeaderV01) || bytes > kMaxDescriptorBytes ||
+            bytes > size - (address - base)) {
+            return reject(Status::InvalidDescriptor);
+        }
+        std::vector<uint8_t> raw;
+        globalMem->rd_from_globalmem(address, bytes, raw);
+        if (raw.size() != bytes) return reject(Status::InvalidDescriptor);
+        DescriptorHeaderV01 abi{};
+        std::memcpy(&abi, raw.data(), sizeof(abi));
+        if (abi.magic == kDescriptorMagic && (abi.abi_major != kAbiMajor || abi.abi_minor != kAbiMinor))
+            return reject(Status::Unsupported);
+        const auto status = validateDescriptor(abi, bytes, sizeof(WorkerDescriptorV01));
+        if (status != Status::Success) return reject(status);
+        WorkerDescriptorV01 payload{};
+        std::memcpy(&payload, raw.data() + sizeof(abi), sizeof(payload));
+        if (payload.reserved0 || payload.reserved1 || payload.block_n == 0 ||
+            payload.block_n > numArrays || payload.block_k == 0 || arrayInputSize == 0 ||
+            (payload.block_k > arrayInputSize && payload.block_k % arrayInputSize != 0) ||
+            payload.hw_input_size != arrayInputSize || payload.hw_output_size != arrayOutputSize ||
+            payload.block_m != arrayOutputSize || payload.elem_bytes != inputOperandSize ||
+            payload.elem_bytes != outputOperandSize) {
+            return reject(Status::InvalidDescriptor);
+        }
+
+        WorkerTaskListHeader header{};
+        header.worker_slot = payload.worker_slot;
+        header.task_count = payload.task_count;
+        header.active_worker_cores = payload.active_worker_cores;
+        header.total_groups = payload.total_groups;
+        header.data_memory_node_count = payload.data_memory_node_count;
+        header.mem_node_size = payload.mem_node_size;
+        header.m = payload.m;
+        header.n = payload.n;
+        header.k = payload.k;
+        header.hw_input_size = payload.hw_input_size;
+        header.hw_output_size = payload.hw_output_size;
+        header.block_m = payload.block_m;
+        header.block_n = payload.block_n;
+        header.block_k = payload.block_k;
+        header.elem_bytes = payload.elem_bytes;
+        header.mat_stride_bytes = payload.mat_stride_bytes;
+        header.vec_stride_bytes = payload.vec_stride_bytes;
+        header.off_gemm_mat_base = payload.off_gemm_mat_base;
+        header.off_gemm_vec_base = payload.off_gemm_vec_base;
+        header.off_gemm_out_base = payload.off_gemm_out_base;
+        header.local_mat_ping_gm_addr = payload.local_mat_ping_gm_addr;
+        header.local_mat_pong_gm_addr = payload.local_mat_pong_gm_addr;
+        header.local_mat_slot2_gm_addr = payload.local_mat_slot2_gm_addr;
+        header.local_mat_slot3_gm_addr = payload.local_mat_slot3_gm_addr;
+        header.local_vec_ping_gm_addr = payload.local_vec_ping_gm_addr;
+        header.local_vec_pong_gm_addr = payload.local_vec_pong_gm_addr;
+        header.local_vec_slot2_gm_addr = payload.local_vec_slot2_gm_addr;
+        header.local_vec_slot3_gm_addr = payload.local_vec_slot3_gm_addr;
+        header.local_mat_slot_stride_bytes = payload.local_mat_slot_stride_bytes;
+        header.local_vec_slot_stride_bytes = payload.local_vec_slot_stride_bytes;
+        header.local_slot_count = payload.local_slot_count;
+        header.local_accum_gm_addr = payload.local_accum_gm_addr;
+        header.local_out_gm_addr = payload.local_out_gm_addr;
+        header.finished_mailbox_addr = payload.finished_mailbox_addr;
+        header.a_reuse_n_tiles = payload.a_reuse_n_tiles;
+        header.n_group_count = payload.n_group_count;
+        header.b_reuse_m_tiles = payload.b_reuse_m_tiles;
+        header.m_group_count = payload.m_group_count;
+        header.data_node_map_mode = payload.data_node_map_mode;
+        header.descriptor_start_cycle = payload.descriptor_start_cycle;
+        if (!tileEngine->startWindow(header)) return reject(Status::ExecutionFault);
+        activeXTileMCToken_ = nextXTileMCToken_++;
+        if (nextXTileMCToken_ >= nativeTokenBit_) {
+            nextXTileMCToken_ = 1;
+        }
+        return replyXTileMC(cmd, activeXTileMCToken_);
+    }
+
+    bool tryWaitXTileMC(SST::Vanadis::RoCCCommand* cmd) {
+        using XTileMC::Status;
+        if (!tileEngine) return replyXTileMC(cmd, uint64_t(Status::Unsupported));
+        retireXTileMCTask();
+        if (cmd->rs1 && cmd->rs1 == activeXTileMCToken_) return false;
+        const bool completed = completedXTileMCTokens_.erase(cmd->rs1) != 0;
+        return replyXTileMC(cmd, uint64_t(completed ? Status::Success : Status::BadToken));
+    }
+
+    static constexpr uint64_t nativeTokenBit_ = uint64_t{1} << 62;
     uint64_t nativeToken_=0,nextNativeToken_=1;
     void nativeReply(SST::Vanadis::RoCCCommand* cmd,int64_t value) {
         enqueueResponse(new SST::Vanadis::RoCCResponse(cmd->inst->rd,uint64_t(value),cmd->cmd_id,cmd->hw_thread));
@@ -1731,9 +1899,9 @@ public:
     bool tryStartNativeDescriptor(SST::Vanadis::RoCCCommand* cmd) {
         using namespace GolemNative;
         auto fail=[&](GolemNative::Status s){nativeReply(cmd,-int64_t(s));return true;};
-        if(!workerCommandProcessor) return fail(GolemNative::Status::Unsupported);
+        if(!tileEngine) return fail(GolemNative::Status::Unsupported);
         // A completed, unconsumed token still owns the single descriptor slot.
-        if(nativeToken_ || workerCommandProcessor->isBusy()) return fail(GolemNative::Status::QueueFull);
+        if(nativeToken_ || tileEngine->isBusy()) return fail(GolemNative::Status::QueueFull);
         const uint64_t gmBase=globalMem->getBaseAddr();
         if(cmd->rs1!=gmBase+0x2000 || cmd->rs2<sizeof(Command) || cmd->rs2>MaxCommandBytes || cmd->rs2%8)
             return fail(GolemNative::Status::InvalidDescriptor);
@@ -1785,9 +1953,9 @@ public:
         h.local_out_gm_addr=gmBase+0x114000;h.descriptor_start_cycle=c.start_cycle;
         XTileMC::PrecisionSpecV02 precision{c.precision,XTileMC::inputBits(mode),
             XTileMC::integerMode(mode)?0u:1u,32,1,{0,0,0}};
-        if(!workerCommandProcessor->startPlacedWindow(h,placement,&precision)) return fail(GolemNative::Status::ExecutionFault);
-        nativeToken_=nextNativeToken_++;
-        if(!nextNativeToken_ || nextNativeToken_>uint64_t(INT64_MAX)) nextNativeToken_=1;
+        if(!tileEngine->startPlacedWindow(h,placement,&precision)) return fail(GolemNative::Status::ExecutionFault);
+        nativeToken_=nativeTokenBit_ | nextNativeToken_++;
+        if(!nextNativeToken_ || nextNativeToken_>=nativeTokenBit_) nextNativeToken_=1;
         std::printf("[NATIVE_WORKLOAD] core=%u mode=%u physical_worker=%u logical_worker=%u workers=%u tasks=%u replicate_b=%u\n",
             unsigned(coreID),c.precision,c.physical_worker,c.logical_worker,c.worker_count,h.task_count,unsigned(placement.replicateB));
         std::printf("[NATIVE_DESCRIPTOR_ACCEPT] core=%u token=%llu bytes=%zu\n",unsigned(coreID),
@@ -1799,28 +1967,42 @@ public:
         if(cmd->rs1!=nativeToken_ || !nativeToken_) {
             nativeReply(cmd,int64_t(GolemNative::Status::BadToken));return true;
         }
-        if(workerCommandProcessor && workerCommandProcessor->isBusy()) return false;
+        if(tileEngine && tileEngine->isBusy()) return false;
         nativeToken_=0;nativeReply(cmd,int64_t(GolemNative::Status::Success));return true;
     }
 
     bool tryStartWorkerWindow(SST::Vanadis::RoCCCommand* cmd) {
-        if(cmd && cmd->inst && cmd->rs2) return tryStartNativeDescriptor(cmd);
-        if (workerCommandProcessor == nullptr || cmd == nullptr || cmd->inst == nullptr) {
+        if (cmd && cmd->inst && cmd->rs2) {
+            uint32_t magic = 0;
+            if (globalMem && cmd->rs2 >= sizeof(magic) &&
+                globalMem->localRangeValid(cmd->rs1, sizeof(magic))) {
+                std::vector<uint8_t> prefix;
+                globalMem->rd_from_globalmem(cmd->rs1, sizeof(magic), prefix);
+                if (prefix.size() == sizeof(magic)) std::memcpy(&magic, prefix.data(), sizeof(magic));
+            }
+            if (magic == GolemNative::Magic) {
+                retireXTileMCTask();
+                return tryStartNativeDescriptor(cmd);
+            }
+            return trySubmitXTileMC(cmd);
+        }
+        if (tileEngine == nullptr || cmd == nullptr || cmd->inst == nullptr) {
             return true;
         }
-        if (workerCommandProcessor->isBusy()) {
+        if (tileEngine->isBusy()) {
             return false;
         }
         std::vector<uint8_t> raw;
-        globalMem->rd_from_globalmem(cmd->rs1, sizeof(WorkerTaskListHeader), raw);
-        if (raw.size() < sizeof(WorkerTaskListHeader)) {
+        constexpr size_t legacyBytes = offsetof(WorkerTaskListHeader, attention_key_window_major);
+        globalMem->rd_from_globalmem(cmd->rs1, legacyBytes, raw);
+        if (raw.size() < legacyBytes) {
             enqueueResponse(new SST::Vanadis::RoCCResponse(
                 cmd->inst->rd, 1, cmd->cmd_id, cmd->hw_thread));
             delete cmd;
             return true;
         }
         WorkerTaskListHeader header{};
-        std::memcpy(&header, raw.data(), sizeof(header));
+        std::memcpy(&header, raw.data(), legacyBytes);
         const bool blockKSupported =
             arrayInputSize > 0 &&
             (header.block_k <= static_cast<uint32_t>(arrayInputSize) ||
@@ -1835,19 +2017,21 @@ public:
             delete cmd;
             return true;
         }
-        const bool ok = workerCommandProcessor->startWindow(header);
+        retireXTileMCTask();
+        const bool ok = tileEngine->startWindow(header);
         enqueueResponse(new SST::Vanadis::RoCCResponse(
             cmd->inst->rd, ok ? 0 : 1, cmd->cmd_id, cmd->hw_thread));
         delete cmd;
-        return ok;
+        return true;
     }
 
     bool tryWaitWorkerWindow(SST::Vanadis::RoCCCommand* cmd) {
-        if(cmd && cmd->inst && cmd->rs1) return tryWaitNativeDescriptor(cmd);
-        if (workerCommandProcessor == nullptr || cmd == nullptr || cmd->inst == nullptr) {
+        if (cmd && cmd->inst && (cmd->rs1 & nativeTokenBit_)) return tryWaitNativeDescriptor(cmd);
+        if (cmd && cmd->inst && (cmd->rs1 || !cmd->inst->xs2)) return tryWaitXTileMC(cmd);
+        if (tileEngine == nullptr || cmd == nullptr || cmd->inst == nullptr) {
             return true;
         }
-        if (workerCommandProcessor->isBusy()) {
+        if (tileEngine->isBusy()) {
             return false;
         }
         enqueueResponse(new SST::Vanadis::RoCCResponse(
@@ -1977,9 +2161,9 @@ public:
     void issueProjectionJob(SST::Vanadis::RoCCCommand* cmd) {
         uint64_t result = 1;
         if (coreID >= 4 && coreID < 20 && array != nullptr &&
-            workerCommandProcessor != nullptr && globalMem != nullptr) {
+            tileEngine != nullptr && globalMem != nullptr) {
             if (projectionJob_ == nullptr)
-                projectionJob_.reset(new ProjectionJob(globalMem, workerCommandProcessor, sfu));
+                projectionJob_.reset(new ProjectionJob(globalMem, tileEngine, sfu));
             std::vector<uint8_t> raw;
             globalMem->rd_from_globalmem(cmd->rs1, sizeof(ProjectionJobDesc), raw);
             if (raw.size() == sizeof(ProjectionJobDesc)) {
@@ -2268,6 +2452,8 @@ public:
         std::vector<float> p;
         std::vector<float> scales;
         uint16_t rowSliceMask = 0;
+        uint16_t sentSliceMask = 0;
+        std::array<uint64_t, 16> sliceReadyCycle = {};
         bool vPrefetchReadyToHint = false;
         bool vPrefetchHinted = false;
         bool dispatched = false;
@@ -2526,7 +2712,7 @@ public:
                 : attentionWorker_->activeOperandBank)
             : 0;
         if (attentionGenericGemmEnable_) {
-            return workerCommandProcessor->programGemmMatrixBankAsync(
+            return tileEngine->programGemmMatrixBankAsync(
                 arrayId, bank, matrix, elemBytes, tag, LastTickCycle,
                 std::move(callback));
         }
@@ -2541,7 +2727,7 @@ public:
         const uint32_t bank = attentionWorker_
             ? attentionWorker_->activeOperandBank : 0;
         if (attentionGenericGemmEnable_) {
-            return workerCommandProcessor->programGemmMatrixGroupBankAsync(
+            return tileEngine->programGemmMatrixGroupBankAsync(
                 arrayIds, bank, matrix, elemBytes, tag, LastTickCycle,
                 std::move(callback));
         }
@@ -2559,7 +2745,7 @@ public:
                 : attentionWorker_->activeOperandBank)
             : 0;
         if (attentionGenericGemmEnable_) {
-            return workerCommandProcessor->programGemmInputBankAsync(
+            return tileEngine->programGemmInputBankAsync(
                 arrayId, bank, input, elemBytes, tag, LastTickCycle,
                 std::move(callback));
         }
@@ -2578,7 +2764,7 @@ public:
                 : attentionWorker_->activeOperandBank)
             : 0;
         if (attentionGenericGemmEnable_) {
-            return workerCommandProcessor->programGemmMatrixActiveBankAsync(
+            return tileEngine->programGemmMatrixActiveBankAsync(
                 arrayId, bank, matrix, activeColumns, elemBytes, tag, LastTickCycle,
                 std::move(callback));
         }
@@ -2595,7 +2781,7 @@ public:
         const uint32_t bank = attentionWorker_
             ? attentionWorker_->activeOperandBank : 0;
         if (attentionGenericGemmEnable_) {
-            return workerCommandProcessor->programGemmMatrixGroupActiveBankAsync(
+            return tileEngine->programGemmMatrixGroupActiveBankAsync(
                 arrayIds, bank, matrix, activeColumns, elemBytes, tag, LastTickCycle,
                 std::move(callback));
         }
@@ -2611,7 +2797,7 @@ public:
         const uint32_t bank = attentionWorker_
             ? attentionWorker_->activeOperandBank : 0;
         if (attentionGenericGemmEnable_) {
-            return workerCommandProcessor->programGemmInputActiveBankAsync(
+            return tileEngine->programGemmInputActiveBankAsync(
                 arrayId, bank, input, activeColumns, elemBytes, tag, LastTickCycle,
                 std::move(callback));
         }
@@ -2624,7 +2810,7 @@ public:
         uint32_t arrayId, const std::vector<double>& values, size_t elemBytes,
         uint64_t tag, Golem::ComputeArray::BufferCallback callback) {
         if (attentionGenericGemmEnable_) {
-            return workerCommandProcessor->writeGemmOutputAsync(
+            return tileEngine->writeGemmOutputAsync(
                 arrayId, values, elemBytes, tag, LastTickCycle, std::move(callback));
         }
         return array->writeOutputAsync(
@@ -2635,7 +2821,7 @@ public:
         uint32_t arrayId, size_t elemBytes, uint64_t tag,
         Golem::ComputeArray::BufferReadCallback callback) {
         if (attentionGenericGemmEnable_) {
-            return workerCommandProcessor->readGemmOutputAsync(
+            return tileEngine->readGemmOutputAsync(
                 arrayId, elemBytes, tag, LastTickCycle, std::move(callback));
         }
         return array->readOutputAsync(
@@ -2646,8 +2832,8 @@ public:
         const std::vector<uint32_t>& arrayIds,
         const std::vector<double>& matrix, uint64_t tag,
         Golem::ComputeArray::BufferCallback callback) {
-        if (!attentionWorker_ || !workerCommandProcessor) return false;
-        return workerCommandProcessor->programGemmMatrixGroupClassBankAsync(
+        if (!attentionWorker_ || !tileEngine) return false;
+        return tileEngine->programGemmMatrixGroupClassBankAsync(
             arrayIds, attentionWorker_->activeOperandBank, matrix,
             sizeof(float), AttentionClusterTrafficClass::QkKMatrix, tag,
             LastTickCycle, std::move(callback));
@@ -2657,8 +2843,8 @@ public:
         const std::vector<uint32_t>& arrayIds,
         const std::vector<double>& input, uint64_t tag,
         Golem::ComputeArray::BufferCallback callback) {
-        if (!attentionWorker_ || !workerCommandProcessor) return false;
-        return workerCommandProcessor->programGemmInputGroupBankAsync(
+        if (!attentionWorker_ || !tileEngine) return false;
+        return tileEngine->programGemmInputGroupBankAsync(
             arrayIds, attentionWorker_->activeOperandBank, input,
             sizeof(float), AttentionClusterTrafficClass::QkQPair, tag,
             LastTickCycle, std::move(callback));
@@ -2668,8 +2854,8 @@ public:
         const std::vector<uint32_t>& arrayIds,
         const std::vector<double>& input, uint64_t tag,
         Golem::ComputeArray::BufferCallback callback) {
-        if (!attentionWorker_ || !workerCommandProcessor) return false;
-        return workerCommandProcessor->programGemmInputGroupBankAsync(
+        if (!attentionWorker_ || !tileEngine) return false;
+        return tileEngine->programGemmInputGroupBankAsync(
             arrayIds, attentionWorker_->clusterPvOperandBank, input,
             sizeof(float), AttentionClusterTrafficClass::PvPInput, tag,
             LastTickCycle, std::move(callback));
@@ -2679,8 +2865,8 @@ public:
         const std::vector<uint32_t>& arrayIds,
         const std::vector<double>& input, uint64_t tag,
         Golem::ComputeArray::BufferCallback callback) {
-        if (!attentionWorker_ || !workerCommandProcessor) return false;
-        return workerCommandProcessor->programGemmInputGroupBankAsync(
+        if (!attentionWorker_ || !tileEngine) return false;
+        return tileEngine->programGemmInputGroupBankAsync(
             arrayIds, attentionWorker_->activeOperandBank, input,
             sizeof(float), AttentionClusterTrafficClass::SequentialPvInput, tag,
             LastTickCycle, std::move(callback));
@@ -2691,8 +2877,8 @@ public:
         const std::vector<double>& inputs,
         AttentionClusterTrafficClass trafficClass, uint64_t tag,
         Golem::ComputeArray::BufferCallback callback) {
-        if (!attentionWorker_ || !workerCommandProcessor) return false;
-        return workerCommandProcessor->programGemmInputScatterBankAsync(
+        if (!attentionWorker_ || !tileEngine) return false;
+        return tileEngine->programGemmInputScatterBankAsync(
             arrayIds, attentionWorker_->activeOperandBank, inputs,
             sizeof(float), trafficClass, tag, LastTickCycle,
             std::move(callback));
@@ -2701,8 +2887,8 @@ public:
     bool readAttentionClusterScoreAsync(
         uint32_t arrayId, uint64_t tag,
         Golem::ComputeArray::BufferReadCallback callback) {
-        if (!workerCommandProcessor) return false;
-        return workerCommandProcessor->readGemmOutputClassAsync(
+        if (!tileEngine) return false;
+        return tileEngine->readGemmOutputClassAsync(
             arrayId, sizeof(float), AttentionClusterTrafficClass::QkScoreOut,
             tag, LastTickCycle, std::move(callback));
     }
@@ -2710,8 +2896,8 @@ public:
     bool readAttentionClusterScorePairAsync(
         const std::vector<uint32_t>& arrayIds, uint64_t tag,
         Golem::ComputeArray::BufferReadCallback callback) {
-        return workerCommandProcessor &&
-            workerCommandProcessor->readGemmOutputGroupClassAsync(
+        return tileEngine &&
+            tileEngine->readGemmOutputGroupClassAsync(
                 arrayIds, sizeof(float),
                 AttentionClusterTrafficClass::QkScoreOut, tag,
                 LastTickCycle, std::move(callback));
@@ -2720,8 +2906,8 @@ public:
     bool readAttentionClusterPvGroupAsync(
         const std::vector<uint32_t>& arrayIds, uint64_t tag,
         Golem::ComputeArray::BufferReadCallback callback) {
-        return workerCommandProcessor &&
-            workerCommandProcessor->readGemmOutputGroupClassAsync(
+        return tileEngine &&
+            tileEngine->readGemmOutputGroupClassAsync(
                 arrayIds, sizeof(float),
                 AttentionClusterTrafficClass::PvOFinalDrain, tag,
                 LastTickCycle, std::move(callback));
@@ -2730,8 +2916,8 @@ public:
     bool readAttentionSequentialQkGroupAsync(
         const std::vector<uint32_t>& arrayIds, uint64_t tag,
         Golem::ComputeArray::BufferReadCallback callback) {
-        return workerCommandProcessor &&
-            workerCommandProcessor->readGemmOutputGroupClassAsync(
+        return tileEngine &&
+            tileEngine->readGemmOutputGroupClassAsync(
                 arrayIds, sizeof(float),
                 AttentionClusterTrafficClass::SequentialQkScoreOut, tag,
                 LastTickCycle, std::move(callback));
@@ -2741,8 +2927,8 @@ public:
         const std::vector<uint32_t>& arrayIds,
         const std::vector<double>& outputs, uint64_t tag,
         Golem::ComputeArray::BufferCallback callback) {
-        return workerCommandProcessor &&
-            workerCommandProcessor->writeGemmOutputGroupClassAsync(
+        return tileEngine &&
+            tileEngine->writeGemmOutputGroupClassAsync(
                 arrayIds, outputs, sizeof(float),
                 AttentionClusterTrafficClass::SequentialPvORestore, tag,
                 LastTickCycle, std::move(callback));
@@ -2751,8 +2937,8 @@ public:
     bool readAttentionSequentialPvOutputGroupAsync(
         const std::vector<uint32_t>& arrayIds, uint64_t tag,
         Golem::ComputeArray::BufferReadCallback callback) {
-        return workerCommandProcessor &&
-            workerCommandProcessor->readGemmOutputGroupClassAsync(
+        return tileEngine &&
+            tileEngine->readGemmOutputGroupClassAsync(
                 arrayIds, sizeof(float),
                 AttentionClusterTrafficClass::SequentialPvOOutput, tag,
                 LastTickCycle, std::move(callback));
@@ -2859,10 +3045,10 @@ public:
             handleAttentionArrayDone(completedArrayId);
         };
         const bool accepted = activeColumns != 0 ?
-            workerCommandProcessor->launchGemmArrayActiveBank(
+            tileEngine->launchGemmArrayActiveBank(
                 arrayId, bank, outputMode, activeColumns, LastTickCycle,
                 std::move(completion)) :
-            workerCommandProcessor->launchGemmArrayBank(
+            tileEngine->launchGemmArrayBank(
                 arrayId, bank, outputMode, LastTickCycle,
                 std::move(completion));
         if (accepted) {
@@ -3606,7 +3792,7 @@ public:
             std::vector<uint32_t> arrayIds(attentionKvSubtileRows(state));
             std::iota(arrayIds.begin(), arrayIds.end(), 0);
             const uint64_t tag = attentionTransferTag();
-            const bool accepted = workerCommandProcessor->programGemmMatrixGroupBankAsync(
+            const bool accepted = tileEngine->programGemmMatrixGroupBankAsync(
                 arrayIds, bank, matrix, sizeof(float), tag, LastTickCycle,
                 [this, generation, queryTileIndex, kvTileIndex, physicalKvTileIndex, bank, tag]
                 (bool ok, uint64_t callbackTag) {
@@ -3682,7 +3868,7 @@ public:
             const std::vector<double> input =
                 attentionBytesToDoubles(ahead.inputBytes);
             const uint64_t tag = attentionTransferTag();
-            const bool accepted = workerCommandProcessor->programGemmInputBankAsync(
+            const bool accepted = tileEngine->programGemmInputBankAsync(
                 arrayId, bank, input, sizeof(float), tag, LastTickCycle,
                 [this, generation, queryTileIndex, kvTileIndex, physicalKvTileIndex, bank,
                  arrayId, tag](bool ok, uint64_t callbackTag) {
@@ -3857,7 +4043,7 @@ public:
 
     void pumpAttentionClusterQkMatrixLookahead() {
         if (!attentionWorker_ || !attentionClusterQkMatrixLookahead_ ||
-            !attentionCluster_ || !workerCommandProcessor) return;
+            !attentionCluster_ || !tileEngine) return;
         AttentionWorkerState& state = *attentionWorker_;
         AttentionClusterQkMatrixAheadContext& ahead =
             state.clusterQkMatrixAhead;
@@ -3937,7 +4123,7 @@ public:
         for (uint32_t row = 0; row < attentionClusterQkLanes(state); ++row)
             arrayIds.push_back(attentionClusterQkArray(row, half));
         const uint64_t transferTag = attentionTransferTag();
-        if (workerCommandProcessor->programGemmMatrixGroupClassBankAsync(
+        if (tileEngine->programGemmMatrixGroupClassBankAsync(
                 arrayIds, bank, matrix, sizeof(float),
                 AttentionClusterTrafficClass::QkKMatrix, transferTag,
                 LastTickCycle,
@@ -4061,7 +4247,7 @@ public:
 
     void pumpAttentionClusterPvMatrixLookahead() {
         if (!attentionWorker_ || !attentionClusterPvMatrixLookahead_ ||
-            !attentionCluster_ || !workerCommandProcessor) return;
+            !attentionCluster_ || !tileEngine) return;
         AttentionWorkerState& state = *attentionWorker_;
         AttentionClusterPvMatrixAheadContext& ahead = state.clusterPvMatrixAhead;
         if (ahead.phase == AttentionClusterQkMatrixAheadPhase::Idle ||
@@ -4137,7 +4323,7 @@ public:
         for (uint32_t row = 0; row < attentionClusterPvLanes(state); ++row)
             arrayIds.push_back(attentionClusterPvArray(row, half));
         const uint64_t transferTag = attentionTransferTag();
-        if (workerCommandProcessor->programGemmMatrixGroupActiveBankAsync(
+        if (tileEngine->programGemmMatrixGroupActiveBankAsync(
                 arrayIds, bank, matrix, keyCols, sizeof(float), transferTag,
                 LastTickCycle,
                 [this, generation, ordinal, physicalTile, bank, half,
@@ -4411,7 +4597,7 @@ public:
             std::vector<uint32_t> arrays = {
                 attentionClusterQkArray(query, half)};
             const uint64_t tag = attentionTransferTag();
-            if (workerCommandProcessor->programGemmInputGroupBankAsync(
+            if (tileEngine->programGemmInputGroupBankAsync(
                     arrays, ahead.operandBank, input, sizeof(float),
                     AttentionClusterTrafficClass::QkQPair, tag, LastTickCycle,
                     [this, generation, queryTileIndex, kvTileIndex, physical, wave,
@@ -4448,7 +4634,7 @@ public:
             std::vector<uint32_t> arrayIds(activeArrays);
             std::iota(arrayIds.begin(), arrayIds.end(), 0);
             const uint64_t acceptedCycle = LastTickCycle;
-            const bool accepted = workerCommandProcessor->launchGemmArrayGroupActiveBank(
+            const bool accepted = tileEngine->launchGemmArrayGroupActiveBank(
                 arrayIds, ahead.operandBank, 0, 0, LastTickCycle,
                 [this, generation, queryTileIndex, kvTileIndex, activeArrays](
                     uint32_t completedArrayId, uint64_t) {
@@ -4554,7 +4740,7 @@ public:
             for (uint32_t half = 0; half < halves; ++half)
                 arrays[half] = attentionClusterQkArray(logicalQuery, half);
             const uint64_t tag = attentionTransferTag();
-            if (workerCommandProcessor->readGemmOutputGroupClassAsync(
+            if (tileEngine->readGemmOutputGroupClassAsync(
                     arrays, sizeof(float),
                     AttentionClusterTrafficClass::QkScoreOut, tag,
                     LastTickCycle,
@@ -5170,8 +5356,8 @@ public:
         }
         if ((attentionWorker_->qkRowBurstStorageActive ||
              attentionWorker_->attentionOAccumulatorStorageActive) &&
-            workerCommandProcessor != nullptr &&
-            !workerCommandProcessor->cancelAttentionTileStorage(
+            tileEngine != nullptr &&
+            !tileEngine->cancelAttentionTileStorage(
                 attentionWorker_->generation)) {
             output->output(
                 "Attention QK tile storage failed to drain on worker failure "
@@ -5406,7 +5592,7 @@ public:
                 static_cast<uint64_t>(attentionQueryRows(state)) * 16 * sizeof(float);
             const uint32_t accumulatorRows = attentionQueryRows(state) *
                 attentionOutputSliceCount(state);
-            if (!workerCommandProcessor->beginAttentionStorageSession(
+            if (!tileEngine->beginAttentionStorageSession(
                     qkScratchBytes, accumulatorRows, 16 * sizeof(float),
                     state.generation)) {
                 finishAttentionWorker(false);
@@ -6320,8 +6506,8 @@ public:
                 std::vector<uint32_t> arrayIds(activeArrays);
                 std::iota(arrayIds.begin(), arrayIds.end(), 0);
                 const uint64_t generation = state.generation;
-                if (!workerCommandProcessor ||
-                    !workerCommandProcessor->launchGemmArrayGroupActiveBank(
+                if (!tileEngine ||
+                    !tileEngine->launchGemmArrayGroupActiveBank(
                     arrayIds, state.activeOperandBank,
                     (state.qkReductionSlice == 0 ? 0 : 1), 0, LastTickCycle,
                         [this, generation](uint32_t arrayId, uint64_t) {
@@ -6383,8 +6569,8 @@ public:
             ? state.activeOperandBank : state.clusterPvOperandBank;
         const uint32_t activeColumns = qkOperation
             ? 0 : attentionPvActiveColumns(state);
-        const bool accepted = workerCommandProcessor &&
-            workerCommandProcessor->launchGemmArrayGroupActiveBank(
+        const bool accepted = tileEngine &&
+            tileEngine->launchGemmArrayGroupActiveBank(
                 arrayIds, bank, 0, activeColumns, LastTickCycle,
                 [this, generation, qkOperation](uint32_t arrayId, uint64_t) {
                     if (!attentionCallbackGenerationMatches(generation)) {
@@ -6758,7 +6944,7 @@ public:
         if (!attentionWorker_) return;
         AttentionWorkerState& state = *attentionWorker_;
         if (state.lane == attentionQueryRows(state)) {
-            if (!workerCommandProcessor->endAttentionTileStorage(state.generation)) {
+            if (!tileEngine->endAttentionTileStorage(state.generation)) {
                 finishAttentionWorker(false);
                 return;
             }
@@ -6772,7 +6958,7 @@ public:
         const uint32_t kvSubtileRows = attentionKvSubtileRows(state);
         const uint64_t generation = state.generation;
         const uint64_t tag = attentionTransferTag();
-        if (!workerCommandProcessor->readAttentionTileRowAsync(
+        if (!tileEngine->readAttentionTileRowAsync(
                 query, generation, tag, LastTickCycle,
                 [this, query, phaseSliceIndex, kvSubtileRows, generation, tag](
                     bool ok, uint64_t callbackTag,
@@ -6807,7 +6993,7 @@ public:
         AttentionWorkerState& state = *attentionWorker_;
         const uint32_t kvSubtileRows = attentionKvSubtileRows(state);
         if (state.qkRowBurstKvSubtile != state.phaseSliceIndex) {
-            if (!workerCommandProcessor->beginAttentionTileStorage(
+            if (!tileEngine->beginAttentionTileStorage(
                     attentionQueryRows(state), kvSubtileRows, sizeof(float),
                     state.generation)) {
                 finishAttentionWorker(false);
@@ -6842,7 +7028,7 @@ public:
                     const std::vector<uint8_t> bytes =
                         attentionDoublesToBytes(values);
                     const uint64_t writeTag = attentionTransferTag();
-                    if (!workerCommandProcessor->writeAttentionTileColumnAsync(
+                    if (!tileEngine->writeAttentionTileColumnAsync(
                             arrayId, bytes, generation, writeTag, LastTickCycle,
                             [this, arrayId, phaseSliceIndex, generation, writeTag](
                                 bool writeOk, uint64_t callbackWriteTag) {
@@ -7373,10 +7559,19 @@ public:
                 return;
             }
         }
-        if (!sfu->issueAttentionTile(request, [this, generation](
+        const uint64_t softmaxStartCycle = getCurrentSimCycle();
+        if (!sfu->issueAttentionTile(request, [this, generation, softmaxStartCycle, request](
                 bool ok, const AttentionTileResult& result) {
                 if (!attentionCallbackGenerationMatches(generation)) return;
                 if (!ok) { finishAttentionWorker(false); return; }
+                const uint64_t softmaxEndCycle = getCurrentSimCycle();
+                output->output("[ATTENTION_SOFTMAX_TILE] core=%" PRIu64
+                    " job=%" PRIu64 " tile=%" PRIu32 " rows=%" PRIu32
+                    " cols=%" PRIu32 " start=%" PRIu64 " end=%" PRIu64
+                    " cycles=%" PRIu64 "\n", coreID, request.jobId,
+                    request.kvTileIndex, request.rows, request.cols,
+                    softmaxStartCycle, softmaxEndCycle,
+                    softmaxEndCycle - softmaxStartCycle + 1);
                 statAttentionWorkerSoftmaxTileCompleteTick_->addData(getCurrentSimCycle());
                 traceAttentionTileCompletion(
                     "softmax_tile_complete", "final_softmax_tile_complete",
@@ -7853,8 +8048,8 @@ public:
         std::iota(arrayIds.begin(), arrayIds.end(), 0);
         const uint64_t generation = state.generation;
         const uint32_t activeColumns = attentionPvActiveColumns(state);
-        const bool accepted = workerCommandProcessor &&
-            workerCommandProcessor->launchGemmArrayGroupActiveBank(
+        const bool accepted = tileEngine &&
+            tileEngine->launchGemmArrayGroupActiveBank(
                 arrayIds, state.activeOperandBank,
                 state.kvTileIndex == 0 ? 0 : 1, activeColumns,
                 LastTickCycle,
@@ -7994,7 +8189,7 @@ public:
         const int32_t contextSlot = state.clusterPvContext;
         const uint64_t transferTag = attentionTransferTag();
         const bool accepted = activeColumns != 0
-            ? workerCommandProcessor->programGemmMatrixGroupActiveBankAsync(
+            ? tileEngine->programGemmMatrixGroupActiveBankAsync(
                 arrayIds, state.clusterPvOperandBank, matrix, activeColumns,
                 sizeof(float), transferTag, LastTickCycle,
                 [this, generation, half, transferTag](
@@ -8008,7 +8203,7 @@ public:
                     ++attentionWorker_->phaseSliceIndex;
                     programAttentionClusterPvMatrices();
                 })
-            : workerCommandProcessor->programGemmMatrixGroupBankAsync(
+            : tileEngine->programGemmMatrixGroupBankAsync(
                 arrayIds, state.clusterPvOperandBank, matrix, sizeof(float),
                 transferTag, LastTickCycle,
                 [this, generation, half, transferTag](
@@ -8144,8 +8339,8 @@ public:
         const AttentionClusterTag clusterTag = state.clusterTileTag;
         const int32_t contextSlot = state.clusterPvContext;
         const uint32_t activeColumns = attentionPvActiveColumns(state);
-        const bool accepted = workerCommandProcessor &&
-            workerCommandProcessor->launchGemmArrayGroupActiveBank(
+        const bool accepted = tileEngine &&
+            tileEngine->launchGemmArrayGroupActiveBank(
                 arrayIds, state.clusterPvOperandBank, 0, activeColumns,
                 LastTickCycle,
                 [this, generation](uint32_t arrayId, uint64_t) {
@@ -8828,7 +9023,7 @@ public:
                 attentionOAccumulatorRow(state, arrayId);
             const uint64_t tag = attentionTransferTag();
             state.attentionPvRestoreReadRetry = false;
-            if (!workerCommandProcessor->readAttentionAccumulatorRowAsync(
+            if (!tileEngine->readAttentionAccumulatorRowAsync(
                     accumulatorRow, state.generation, tag, LastTickCycle,
                     [this, arrayId, tag](
                         bool ok, uint64_t callbackTag,
@@ -9151,7 +9346,7 @@ public:
                 const uint32_t numKvTiles = attentionKvTileCountForQueryTile(state);
                 const bool hasNextKvTile = state.kvTileIndex + 1 < numKvTiles;
                 if (attentionOAccumulatorCBuffer_ && !hasNextKvTile) {
-                    if (!workerCommandProcessor->endAttentionStorageSession(
+                    if (!tileEngine->endAttentionStorageSession(
                             state.generation)) {
                         finishAttentionWorker(false);
                         return;
@@ -9232,7 +9427,7 @@ public:
                 }
             };
         const bool accepted = toCBuffer ?
-            workerCommandProcessor->writeAttentionAccumulatorRowAsync(
+            tileEngine->writeAttentionAccumulatorRowAsync(
                 accumulatorRow, bytes, state.generation, tag, LastTickCycle,
                 completion) :
             globalMem->localWriteAsync(
@@ -9313,7 +9508,7 @@ public:
                         const uint32_t accumulatorRow =
                             attentionOAccumulatorRow(*attentionWorker_, arrayId);
                         const uint64_t writeTag = attentionTransferTag();
-                        if (!workerCommandProcessor->writeAttentionAccumulatorRowAsync(
+                        if (!tileEngine->writeAttentionAccumulatorRowAsync(
                                 accumulatorRow, bytes,
                                 attentionWorker_->generation, writeTag,
                                 LastTickCycle,
@@ -9505,7 +9700,7 @@ public:
         }
     }
 
-    void dispatchAttentionReuseWindowPvAggregates(AttentionWorkerState& state) {
+    void dispatchAttentionReuseWindowPvAggregatesWhole(AttentionWorkerState& state) {
         if (!attentionWorkerClusterBridge_) return;
         const uint32_t windowsPerRowBlock = state.dispatch.expectedCols / 256;
         const uint64_t pWindowBytes =
@@ -9630,6 +9825,89 @@ public:
         }
     }
 
+    void dispatchAttentionReuseWindowPvAggregates(AttentionWorkerState& state) {
+        if (!attentionWorkerClusterPStream_) {
+            dispatchAttentionReuseWindowPvAggregatesWhole(state);
+            return;
+        }
+        if (!attentionWorkerClusterBridge_ ||
+            LastTickCycle < state.reuseWindowPvNextDispatchCycle) return;
+        const uint32_t windowsPerRowBlock = state.dispatch.expectedCols / 256;
+        const uint32_t rowBlocks = state.dispatch.expectedRows / 64;
+        const uint32_t pvLaneCount = 4u - attentionWorkerClusterQkWorkersPerManager_;
+        for (uint32_t attempt = 0; attempt < rowBlocks; ++attempt) {
+            const uint32_t rowBlock = (state.reuseWindowPvDispatchLane + attempt) % rowBlocks;
+            const uint32_t window = state.reuseWindowPvRowNextWindow[rowBlock];
+            if (window >= windowsPerRowBlock) continue;
+            auto& aggregate = state.reuseWindowPvAggregates[
+                static_cast<size_t>(rowBlock) * windowsPerRowBlock + window];
+            const uint16_t pending = aggregate.rowSliceMask & ~aggregate.sentSliceMask;
+            if (aggregate.dispatched || (attentionWorkerClusterPStream_
+                    ? pending == 0 : aggregate.rowSliceMask != 0xffff)) continue;
+            uint32_t pvCore = 0;
+            if (attentionWorkerClusterDynamicPv_) {
+                if (state.reuseWindowPvRowCore[rowBlock] < 0) {
+                    requestAttentionWorkerClusterPvAllocation(state, rowBlock);
+                    continue;
+                }
+                pvCore = static_cast<uint32_t>(state.reuseWindowPvRowCore[rowBlock]);
+            } else {
+                const uint32_t lane = rowBlock % pvLaneCount;
+                pvCore = 4 + (attentionWorkerClusterQkWorkersPerManager_ + lane) * 4 +
+                    (static_cast<uint32_t>(coreID) - 4u) % 4u;
+            }
+            uint32_t slice = 0;
+            if (attentionWorkerClusterPStream_)
+                while (!(pending & (1u << slice))) ++slice;
+            ControlTransportMessage pv = state.dispatch;
+            pv.kind = ControlTransportMessageKind::AttentionClusterPvDispatch;
+            pv.ownerCore = static_cast<uint32_t>(coreID);
+            pv.workerCore = pvCore;
+            pv.groupQueryRowBegin = rowBlock * 64;
+            pv.expectedRows = attentionWorkerClusterPStream_ ? 4 : 64;
+            pv.expectedCols = state.dispatch.headDim;
+            pv.kvLength = state.dispatch.expectedCols;
+            pv.kvTileRows = window;
+            pv.pRowOffset = attentionWorkerClusterPStream_ ? slice * 4 : 0;
+            pv.pRowSliceMask = attentionWorkerClusterPStream_ ? uint16_t(1u << slice) : 0xffff;
+            if (attentionWorkerClusterPStream_) {
+                pv.payload.resize(4u * 4u * 64u);
+                for (uint32_t panel = 0; panel < 4; ++panel)
+                    std::copy_n(aggregate.p.begin() + (panel * 64u + slice * 4u) * 64u,
+                        4u * 64u, pv.payload.begin() + panel * 4u * 64u);
+                pv.scales.assign(aggregate.scales.begin() + slice * 4,
+                    aggregate.scales.begin() + slice * 4 + 4);
+                pv.pReadyCycle = aggregate.sliceReadyCycle[slice];
+            } else {
+                pv.payload = aggregate.p;
+                pv.scales = aggregate.scales;
+                pv.pReadyCycle = aggregate.readyCycle;
+            }
+            if (inputOperandSize == 2) {
+                pv.tensorPayload = attentionTensorToBytes(pv.payload);
+                pv.payload.clear();
+            }
+            pv.pvDispatchCycle = LastTickCycle;
+            pv.sendCycle = getCurrentSimCycle();
+            if (!globalMem->sendControlMessage(pv.workerCore, pv)) return;
+            if (attentionWorkerClusterPStream_) {
+                aggregate.sentSliceMask |= uint16_t(1u << slice);
+                output->output("[ATTENTION_P_SLICE_SEND] core=%" PRIu64
+                    " job=%" PRIu64 " tag=%" PRIu64 " row=%u window=%u slice=%u"
+                    " ready=%" PRIu64 " send=%" PRIu64 " full_ready=%u\n",
+                    coreID, pv.jobId, pv.tag, rowBlock * 64, window, slice,
+                    pv.pReadyCycle, LastTickCycle, unsigned(aggregate.rowSliceMask == 0xffff));
+            } else aggregate.sentSliceMask = 0xffff;
+            aggregate.dispatched = aggregate.sentSliceMask == 0xffff;
+            if (aggregate.dispatched) ++state.reuseWindowPvRowNextWindow[rowBlock];
+            state.reuseWindowPvDispatchLane = (rowBlock + 1) % rowBlocks;
+            const uint64_t bytes = uint64_t(pv.expectedRows) * 256u * inputOperandSize +
+                pv.expectedRows * sizeof(float) + sizeof(ControlTransportMessage);
+            state.reuseWindowPvNextDispatchCycle = LastTickCycle + (bytes + 255) / 256;
+            return;
+        }
+    }
+
     void dispatchAttentionReuseWindowPvAggregates() {
         if (attentionWorker_) {
             dispatchAttentionReuseWindowPvAggregates(*attentionWorker_);
@@ -9726,6 +10004,7 @@ public:
             }
             std::copy(context.groupScale.begin(), context.groupScale.end(),
                       aggregate.scales.begin() + context.rowOffset);
+            aggregate.sliceReadyCycle[slice] = LastTickCycle;
             aggregate.rowSliceMask |= static_cast<uint16_t>(1u << slice);
             if (aggregate.rowSliceMask == 0xffff) {
                 aggregate.readyCycle = LastTickCycle;
@@ -10076,8 +10355,9 @@ public:
             }
             if (admission == AttentionClusterAdmission::Retry) continue;
             context.requestInFlight = true;
+            const uint64_t softmaxStartCycle = getCurrentSimCycle();
             if (!sfu->issueAttentionTile(request,
-                    [this, generation, contextIndex, scoreSlot](
+                    [this, generation, contextIndex, scoreSlot, softmaxStartCycle, request](
                         bool softmaxOk, const AttentionTileResult& result) {
                         if (!attentionCallbackGenerationMatches(generation) ||
                             !softmaxOk || result.rows != sliceRows ||
@@ -10086,6 +10366,14 @@ public:
                             finishAttentionWorker(false);
                             return;
                         }
+                        const uint64_t softmaxEndCycle = getCurrentSimCycle();
+                        output->output("[ATTENTION_SOFTMAX_TILE] core=%" PRIu64
+                            " job=%" PRIu64 " tile=%" PRIu32 " rows=%" PRIu32
+                            " cols=%" PRIu32 " start=%" PRIu64 " end=%" PRIu64
+                            " cycles=%" PRIu64 "\n", coreID, request.jobId,
+                            request.kvTileIndex, request.rows, request.cols,
+                            softmaxStartCycle, softmaxEndCycle,
+                            softmaxEndCycle - softmaxStartCycle + 1);
                         AttentionReuseWindowRowContext& completed =
                             attentionWorker_->reuseWindowRowContexts[contextIndex];
                         completed.requestInFlight = false;
@@ -10448,11 +10736,11 @@ public:
     }
 
     bool prepareAttentionScratchReuse() {
-        if (!workerCommandProcessor || attentionWorkerClusterPv_.busy ||
+        if (!tileEngine || attentionWorkerClusterPv_.busy ||
             !attentionWorkerClusterPvQueue_.empty() || !attentionWorkerClusterPvDraining_.empty() ||
             !attentionWorkerClusterPvOutputs_.empty() || attentionWorkerClusterVLoad_.active ||
             !attentionWorkerClusterVLoadQueue_.empty() || attentionWorkerClusterPv_.nextPrefetchPending ||
-            !workerCommandProcessor->invalidateAttentionOperandCaches()) return false;
+            !tileEngine->invalidateAttentionOperandCaches()) return false;
         // V broadcast history is keyed by HBM address; that address will hold
         // another layer's tensor. It must expire along with the GM cache tags.
         attentionWorkerClusterVEntries_.clear(); attentionWorkerClusterVResident_.clear();
@@ -10476,7 +10764,7 @@ public:
     }
 
     void startAttentionReuseWindowPv() {
-        if (!attentionWorker_ || workerCommandProcessor == nullptr) {
+        if (!attentionWorker_ || tileEngine == nullptr) {
             finishAttentionWorker(false);
             return;
         }
@@ -10535,7 +10823,7 @@ public:
 
         state.reuseWindowPvFusionTiles = 0;
         const uint64_t generation = state.generation;
-        if (!workerCommandProcessor->setWindowCallbacks(
+        if (!tileEngine->setWindowCallbacks(
                 [this, generation](uint64_t taskId, uint64_t,
                                    const std::vector<uint8_t>& tile) {
                     if (!attentionCallbackGenerationMatches(generation) ||
@@ -10570,7 +10858,7 @@ public:
                     attentionWorker_->reuseWindowPvCycles += cycles;
                     ++attentionWorker_->reuseWindowAttentionTile;
                     startAttentionReuseWindowSoftmax();
-                }) || !workerCommandProcessor->startWindow(header)) {
+                }) || !tileEngine->startWindow(header)) {
             finishAttentionWorker(false);
         }
     }
@@ -10603,13 +10891,13 @@ public:
     }
 
     bool startAttentionReuseWindowQkBridge(AttentionWorkerState& state) {
-        if (!attentionReuseWindowQkBridge_ || workerCommandProcessor == nullptr ||
+        if (!attentionReuseWindowQkBridge_ || tileEngine == nullptr ||
             state.dispatch.nodeStrideBytes == 0 || coreID < 4 ||
             state.dispatch.queryLength == 0 || state.dispatch.headDim == 0) {
             output->output("Attention QK window prerequisites rejected core=%" PRIu64
                 " enabled=%u wcp=%u stride=%" PRIu64 " query_length=%u d=%u\n",
                 coreID, attentionReuseWindowQkBridge_ ? 1u : 0u,
-                workerCommandProcessor == nullptr ? 0u : 1u,
+                tileEngine == nullptr ? 0u : 1u,
                 state.dispatch.nodeStrideBytes, state.dispatch.queryLength,
                 state.dispatch.headDim);
             return false;
@@ -10741,7 +11029,7 @@ public:
         const uint64_t panelKOffset = stackLayout.valid ? stackLayout.k_panel : 0x05000000;
         header.off_gemm_mat_base = panelQOffset +
             static_cast<uint64_t>(state.dispatch.kvHeadIndex) * groupSize *
-                (state.dispatch.queryLength / blockM) *
+                (state.dispatch.rowsPerBand / blockM) *
                 (state.dispatch.headDim / blockK) * blockM * blockK * inputOperandSize +
             static_cast<uint64_t>(state.dispatch.groupQueryRowBegin) *
                 state.dispatch.headDim * inputOperandSize;
@@ -10894,7 +11182,7 @@ public:
         state.reuseWindowQkStartCycle = LastTickCycle;
         AttentionWorkerState* const target = &state;
         const uint64_t generation = state.generation;
-        const bool callbacksSet = workerCommandProcessor->setWindowCallbacks(
+        const bool callbacksSet = tileEngine->setWindowCallbacks(
                 [this, target, generation](uint64_t taskId, uint64_t,
                                    const std::vector<uint8_t>& tile) {
                     if (!attentionReuseWindowStateValid(target, generation) ||
@@ -10960,12 +11248,12 @@ public:
                         startAttentionReuseWindowSoftmax();
                     }
                 });
-        const bool windowStarted = callbacksSet && workerCommandProcessor->startWindow(header);
+        const bool windowStarted = callbacksSet && tileEngine->startWindow(header);
         if (!windowStarted) {
             output->output("Attention QK window start rejected core=%" PRIu64
                 " callbacks=%u busy=%u m=%u n=%u d=%u elem_bytes=%u\n",
                 coreID, callbacksSet ? 1u : 0u,
-                workerCommandProcessor->isBusy() ? 1u : 0u,
+                tileEngine->isBusy() ? 1u : 0u,
                 m, n, state.dispatch.headDim, header.elem_bytes);
             return false;
         }
@@ -10984,7 +11272,7 @@ public:
         if (!attentionWorkerClusterBridge_ || !attentionWorker_ ||
             !attentionWorker_->reuseWindowQkComplete ||
             attentionWorkerClusterQkAhead_ || attentionPendingDispatches_.empty() ||
-            workerCommandProcessor == nullptr || workerCommandProcessor->isBusy()) return;
+            tileEngine == nullptr || tileEngine->isBusy()) return;
         ControlTransportMessage message = attentionPendingDispatches_.front();
         auto ahead = std::make_unique<AttentionWorkerState>();
         ahead->generation = nextAttentionWorkerGeneration_++;
@@ -11025,11 +11313,12 @@ public:
              (d1Shape ? ATTENTION_D1_WINDOW_BYTES :
               ATTENTION_C1_WINDOW_BYTES));
         const uint64_t requiredWindowWithVTileBuffer = requiredWindow +
+            (attentionClusterEnable_ ? AttentionTileResidency::kBytes : 0) +
             (!attentionClusterEnable_ && attentionPvVTileReuse_ &&
              attentionPvVTileBufferOffset_ == 0 ?
                 attentionPvVTileBufferBytes_ : 0);
         if (attentionWorker_ || globalMem == nullptr || array == nullptr || sfu == nullptr ||
-            (attentionGenericGemmEnable_ && workerCommandProcessor->isBusy()) ||
+            (attentionGenericGemmEnable_ && tileEngine->isBusy()) ||
             message.workerCore != coreID ||
             (!c1Shape && !d1Shape && !d3Shape && !streamingShape) ||
             ((!streamingShape && message.headDim != 64)) ||
@@ -11499,7 +11788,7 @@ public:
             (desc.flags & ~(GOLEM_ATTENTION_FLAG_CAUSAL | GOLEM_ATTENTION_FLAG_ROPE)) == 0 &&
             desc.q_addr != 0 && desc.k_addr != 0 && desc.v_addr != 0 &&
             desc.output_addr != 0 && desc.topology_gm_addr != 0 &&
-            attentionWindowBytes_ >= requiredWindow;
+            attentionWindowBytes_ >= requiredWindow + (attentionClusterEnable_ ? AttentionTileResidency::kBytes : 0);
     }
 
     void progressManagerAttentionJobs() {
@@ -12341,7 +12630,7 @@ public:
         state.nextPrefetchHeader = header;
         state.nextPrefetchPayload.clear();
         state.nextPrefetchChunkSeen.clear();
-        if (workerCommandProcessor->attentionPvVectorResident(header)) {
+        if (tileEngine->attentionPvVectorResident(header)) {
             state.nextPrefetchPending = false;
             state.nextPrefetchReady = true;
             return;
@@ -12351,7 +12640,7 @@ public:
         // Broadcast delivery history outlives the four physical cache slots.
         // Refill evicted entries through the existing overlapping DMA path.
         if (attentionWorkerClusterVResident_.count(source) != 0) {
-            const bool accepted = workerCommandProcessor->prefetchAttentionPvVector(
+            const bool accepted = tileEngine->prefetchAttentionPvVector(
                 header, [this, generation](bool ok) {
                     auto& current = attentionWorkerClusterPv_;
                     if (generation != current.nextPrefetchGeneration) return;
@@ -12388,7 +12677,7 @@ public:
         auto& state = attentionWorkerClusterPv_;
         if (!attentionWorkerClusterVBroadcast_ || !state.nextPrefetchPending ||
             state.nextPrefetchSource != message.inputAddr ||
-            workerCommandProcessor == nullptr ||
+            tileEngine == nullptr ||
             message.expectedRows == 0 || message.expectedCols == 0 ||
             message.payload.size() * sizeof(float) != message.expectedCols ||
             message.outputAddr + message.expectedCols > message.expectedRows) {
@@ -12426,7 +12715,7 @@ public:
         const WorkerTaskListHeader header = state.nextPrefetchHeader;
         const uint64_t generation = state.nextPrefetchGeneration;
         const uint64_t source = message.inputAddr;
-        const bool accepted = workerCommandProcessor->installAttentionPvVector(
+        const bool accepted = tileEngine->installAttentionPvVector(
             header, state.nextPrefetchPayload,
             [this, generation, source](bool ok) {
                 auto& callbackState = attentionWorkerClusterPv_;
@@ -12455,7 +12744,7 @@ public:
         auto& state = attentionWorkerClusterPv_;
         if (attentionWorkerClusterQkWorkersPerManager_ != 2 ||
             !state.busy || attentionWorkerClusterPvQueue_.empty() ||
-            workerCommandProcessor == nullptr || state.nextPrefetchAttempted) {
+            tileEngine == nullptr || state.nextPrefetchAttempted) {
             return;
         }
         const auto& next = attentionWorkerClusterPvQueue_.front();
@@ -12468,7 +12757,7 @@ public:
         const uint64_t generation = ++state.nextPrefetchGeneration;
         state.nextPrefetchAttempted = true;
         state.nextPrefetchPending = true;
-        const bool accepted = workerCommandProcessor->prefetchAttentionPvVector(
+        const bool accepted = tileEngine->prefetchAttentionPvVector(
             header, [this, generation](bool ok) {
                 auto& callbackState = attentionWorkerClusterPv_;
                 if (generation != callbackState.nextPrefetchGeneration) return;
@@ -12488,7 +12777,7 @@ public:
         auto& state = attentionWorkerClusterPv_;
         if (!attentionWorkerClusterVBroadcast_ ||
             attentionWorkerClusterQkWorkersPerManager_ != 2 ||
-            workerCommandProcessor == nullptr ||
+            tileEngine == nullptr ||
             state.nextPrefetchAttempted) {
             return;
         }
@@ -12504,22 +12793,42 @@ public:
             return;
         }
         if (attentionWorkerClusterPvQueue_.empty() ||
-            workerCommandProcessor == nullptr) return;
+            tileEngine == nullptr) return;
         if (pvState.nextPrefetchPending) return;
+        auto executable = attentionWorkerClusterPvQueue_.end();
+        for (auto candidate = attentionWorkerClusterPvQueue_.begin();
+                candidate != attentionWorkerClusterPvQueue_.end(); ++candidate) {
+            if (candidate->pRowSliceMask != 0xffff) continue;
+            bool earlierSameRow = false;
+            for (auto prior = attentionWorkerClusterPvQueue_.begin(); prior != candidate; ++prior)
+                if (prior->jobId == candidate->jobId && prior->tag == candidate->tag &&
+                    prior->ownerCore == candidate->ownerCore &&
+                    prior->groupQueryRowBegin == candidate->groupQueryRowBegin) earlierSameRow = true;
+            if (!earlierSameRow) { executable = candidate; break; }
+        }
+        if (executable == attentionWorkerClusterPvQueue_.end()) return;
+        if (executable != attentionWorkerClusterPvQueue_.begin()) {
+            auto ready = std::move(*executable);
+            attentionWorkerClusterPvQueue_.erase(executable);
+            attentionWorkerClusterPvQueue_.push_front(std::move(ready));
+            pvState.nextPrefetchAttempted = false;
+            pvState.nextPrefetchReady = false;
+            pvState.nextPrefetchSource = 0;
+        }
         if (attentionWorkerClusterVBroadcast_) {
             // A V-miss at the queue head must not block an independent row
             // whose V entry is already resident. Preserve window order for
             // each row so online accumulation remains numerically ordered.
             auto selected = attentionWorkerClusterPvQueue_.begin();
             const auto resident = [this](const ControlTransportMessage& msg) {
-                return workerCommandProcessor->attentionPvVectorResident(
+                return tileEngine->attentionPvVectorResident(
                     makeAttentionWorkerClusterPvHeader(msg));
             };
             if (!resident(*selected)) {
                 for (auto candidate = std::next(selected);
                         candidate != attentionWorkerClusterPvQueue_.end();
                         ++candidate) {
-                    if (!resident(*candidate)) continue;
+                    if (candidate->pRowSliceMask != 0xffff || !resident(*candidate)) continue;
                     bool earlierSameRow = false;
                     for (auto prior = selected; prior != candidate; ++prior) {
                         if (prior->jobId == candidate->jobId &&
@@ -12595,7 +12904,7 @@ public:
             ? msg.tensorPayload : attentionTensorToBytes(msg.payload);
         std::memcpy(packed.data(), tensorPayload.data(), packed.size());
         WorkerTaskListHeader header = makeAttentionWorkerClusterPvHeader(msg);
-        const bool started = workerCommandProcessor->setWindowCallbacks(
+        const bool started = tileEngine->setWindowCallbacks(
                 [this](uint64_t taskId, uint64_t, const std::vector<uint8_t>& tile) {
                     auto& state = attentionWorkerClusterPv_;
                     if (!state.busy || taskId >= state.active.headDim / 64 ||
@@ -12714,9 +13023,9 @@ public:
                     state.busy = false;
                     startAttentionWorkerClusterPv();
                 }) &&
-            workerCommandProcessor->setWindowResidentMatrixPayload(
+            tileEngine->setWindowResidentMatrixPayload(
                 std::move(packed)) &&
-            workerCommandProcessor->startWindow(header);
+            tileEngine->startWindow(header);
         if (!started) {
             pvState.busy = false;
             attentionWorkerClusterPvQueue_.push_front(std::move(pvState.active));
@@ -12878,7 +13187,16 @@ public:
         if (message.kind == ControlTransportMessageKind::AttentionClusterPvDispatch) {
             ControlTransportMessage received = message;
             received.pvReceiveCycle = LastTickCycle;
-            attentionWorkerClusterPvQueue_.push_back(std::move(received));
+            if (received.expectedRows == 4) {
+                if (!attentionWorkerClusterPStream_ ||
+                    !assemblePvRowSlice(received, attentionWorkerClusterPvQueue_, inputOperandSize))
+                    output->fatal(CALL_INFO, -1, "Invalid or duplicate PV row slice\n");
+                output->output("[ATTENTION_P_SLICE_RECEIVE] core=%" PRIu64
+                    " owner=%u job=%" PRIu64 " tag=%" PRIu64 " row=%u window=%u slice=%u receive=%" PRIu64 "\n",
+                    coreID, received.ownerCore, received.jobId, received.tag,
+                    received.groupQueryRowBegin, received.kvTileRows,
+                    received.pRowOffset / 4, LastTickCycle);
+            } else attentionWorkerClusterPvQueue_.push_back(std::move(received));
             startAttentionWorkerClusterPv();
             return;
         }
@@ -13489,7 +13807,7 @@ public:
     void handleArrayEvent(Event *ev) {
         Golem::ArrayEvent *aev = static_cast<Golem::ArrayEvent *>(ev);
         uint32_t arrayID = aev->getArrayID();
-        if (workerCommandProcessor != nullptr && workerCommandProcessor->handleArrayDone(arrayID, LastTickCycle)) {
+        if (tileEngine != nullptr && tileEngine->handleArrayDone(arrayID, LastTickCycle)) {
             recordWcpArrayCompletion(arrayID);
             delete ev;
             return;
@@ -14159,8 +14477,9 @@ private:
     SST::Golem::GlobalMemoryAPI *globalMem; //GlobalMemory子组件指针
     SST::Golem::GroupCtrlAPI *groupCtrl;
     SST::Golem::RequestSchedulerAPI *requestScheduler;
-    SST::Golem::WorkerCommandProcessorAPI *workerCommandProcessor;
+    SST::Golem::TileEngineAPI *tileEngine;
     SST::Golem::SFUAPI *sfu;
+    std::unique_ptr<WorkerAlu> workerAlu_;
     std::unordered_map<uint64_t, ManagerTensorJobState> managerTensorJobs_;
     std::unordered_map<uint64_t, ManagerAttentionJobState> managerAttentionJobs_;
     bool traceProjectionReleaseObserved_ = false;
@@ -14235,6 +14554,7 @@ private:
     bool attentionReuseWindowQkBridge_ = false;
     bool attentionWorkerClusterBridge_ = false;
     uint32_t attentionWorkerClusterQkWorkersPerManager_ = 1;
+    bool attentionWorkerClusterPStream_ = false;
     bool attentionWorkerClusterRowPriority_ = false;
     bool attentionWorkerClusterWindowMajor_ = true;
     bool attentionWorkerClusterVBroadcast_ = false;

@@ -1,0 +1,3942 @@
+{
+  "control_neutral": true,
+  "planned_groups": 16,
+  "admitted_groups": 0,
+  "fallback": {
+    "pages": 16
+  },
+  "peer_payload_bytes": 0,
+  "group_grant_to_landing_cycles": {},
+  "baseline": {
+    "run": "/data/jjgong/LLM/prefill-decode-hybrid/experiment/results/ltcm_peer_activations_20261128/s512-control",
+    "prompt": 512,
+    "decode_steps": 0,
+    "policy": "segmented",
+    "ffn_admission": "joint",
+    "attention_admission": "headroom",
+    "te_partial_c_sram": {
+      "bytes": 65536,
+      "read_bytes_per_cycle": 256,
+      "write_bytes_per_cycle": 256,
+      "owner": "tile_engine",
+      "address_space": "te_private",
+      "role": "Existing TE partial-C storage"
+    },
+    "worker_release": false,
+    "deadline_prefetch": false,
+    "balance": false,
+    "ttft_cycles": 5109650,
+    "total_cycles": 5109685,
+    "prefill_hbm_read_bytes": 1715712512,
+    "prefill_hbm_write_bytes": 62106116,
+    "prefill_tu_utilization": 19.036763770512657,
+    "prefill_tu_busy_cycles": 996057088.0,
+    "bitwise_tensors": 14489,
+    "resident_publication_bytes": {
+      "score": 37748736,
+      "p": 18874368,
+      "scale": 18874368,
+      "gate": 16777216,
+      "up": 16777216
+    },
+    "prefill_resident_publication_bytes": {
+      "score": 37748736,
+      "p": 18874368,
+      "scale": 18874368,
+      "gate": 16777216,
+      "up": 16777216
+    },
+    "prefill_active_workers": 16,
+    "prefill_last_worker_minus_median_cycles": 19004,
+    "libraries": {
+      "libgolem.so": "4414e1c23cd64f8e2a7a6c1d5179d8b0e68f693ad65ee6ccb6d52057f199e7d2",
+      "libhybrid.so": "63a651cb34f1ece9b25738fe918300a763104f9449cb5b4642bc6c14b25add60",
+      "libmerlin.so": "86b7cb8c6023b4b865145172172b74ccd514354bb08546885daf8735c49aeea3",
+      "libmemHierarchy.so": "4a8d64a96789c6561fbf791d03e93e3e1e23b8de2814512f782903ec4bcdf78d",
+      "libramulator.so": "fef846559f3e83166d419aea912eb1fd3ed200fec79838ef0754cff0f6f15fc1"
+    },
+    "program_sha256": "c824241710e55209dcf349f4d2b50530aa767a01502587359eebeffbd5a6cf6a",
+    "peak_frames": 343,
+    "mean_claimed_percent": 26.24810507185902,
+    "mean_requested_percent": 26.225231521477205,
+    "by_role_byte_cycles": {
+      "activation": 18425238859776,
+      "weight": 2092126203904,
+      "accumulator": 3362400731136,
+      "score": 0,
+      "kv": 9887887147008,
+      "dma": 1233710526464,
+      "output": 9175744593920,
+      "cohort": 825953533952
+    },
+    "allocations": 762643,
+    "contiguous_misses": 0,
+    "capacity_misses": 0,
+    "directory_misses": 0,
+    "segment_misses": 0,
+    "allocator_busy_cycles": 3817966,
+    "translations": 6482582,
+    "allocation_backpressure": 2211494,
+    "cache_hits": 3268873,
+    "multirun_objects": 0,
+    "peak_directory_entries": 53,
+    "attention_continuations": {
+      "outputs": 1792,
+      "local": 1792,
+      "directory_rejects": 0,
+      "page_rejects": 0,
+      "segment_rejects": 0,
+      "busy_deferrals": 27318,
+      "retries": 0,
+      "consumer_hbm_bytes": 0,
+      "consumer_read_cycles": {
+        "sum": 131319,
+        "p50": 70,
+        "p95": 108
+      },
+      "denial_to_admission_cycles": {
+        "sum": 0,
+        "p50": 0,
+        "p95": 0
+      }
+    },
+    "hbm_output_fallbacks": 0,
+    "kv_prefetch_timely_bytes": 2285568,
+    "kv_prefetch_late_bytes": 1908736,
+    "kv_prefetch_unused_bytes": 0,
+    "kv_prefetch_throttled": 0,
+    "moved_vectors": 0,
+    "groups": 256,
+    "joint_grants": 256,
+    "joint_fallbacks": 0,
+    "retry_attempts": 0,
+    "joint_directory_rejects": 0,
+    "joint_page_rejects": 0,
+    "joint_segment_rejects": 0,
+    "directory_headroom": 20,
+    "retry_cycles": 0,
+    "ltcm_admission": "all",
+    "ltcm_logits_prefetch": 0,
+    "attention_layers": {
+      "0": {
+        "first": {
+          "task": 1784,
+          "worker": 8,
+          "mode": 0,
+          "kind": 1,
+          "operation": 1,
+          "output_address": 1345005568,
+          "ready_cycle": 369055,
+          "last_dependency": 1052,
+          "grant_cycle": 369149,
+          "dispatch_cycle": 369149,
+          "worker_start_cycle": 369157,
+          "first_matrix_read_cycle": 369157,
+          "first_matrix_ack_cycle": 369298,
+          "worker_end_cycle": 370067,
+          "retire_cycle": 370075,
+          "lane_denials": 0,
+          "cohort_denials": 0,
+          "allocator_busy_denials": 0,
+          "name": "prefill.l0.head16.q448.k0.score"
+        },
+        "last": {
+          "task": 6823,
+          "worker": 7,
+          "mode": 0,
+          "kind": 2,
+          "operation": 3,
+          "output_address": 1341196288,
+          "ready_cycle": 555092,
+          "last_dependency": 6821,
+          "grant_cycle": 555092,
+          "dispatch_cycle": 555092,
+          "worker_start_cycle": 555110,
+          "first_matrix_read_cycle": 555110,
+          "first_matrix_ack_cycle": 555149,
+          "worker_end_cycle": 555767,
+          "retire_cycle": 555785,
+          "lane_denials": 0,
+          "cohort_denials": 0,
+          "allocator_busy_denials": 0
+        },
+        "predecessor_chain": [
+          {
+            "task": 1052,
+            "name": "l0.h4.K",
+            "retire_cycle": 369055
+          },
+          {
+            "task": 1044,
+            "name": "prefill.l0.kr",
+            "retire_cycle": 368845
+          },
+          {
+            "task": 1035,
+            "name": "l0.h3.V",
+            "retire_cycle": 366567
+          },
+          {
+            "task": 1027,
+            "name": "l0.h3.K",
+            "retire_cycle": 365998
+          },
+          {
+            "task": 1010,
+            "name": "l0.h2.V",
+            "retire_cycle": 365414
+          },
+          {
+            "task": 1002,
+            "name": "l0.h2.K",
+            "retire_cycle": 364759
+          },
+          {
+            "task": 994,
+            "name": "prefill.l0.kr",
+            "retire_cycle": 364236
+          },
+          {
+            "task": 985,
+            "name": "l0.h1.V",
+            "retire_cycle": 361703
+          },
+          {
+            "task": 977,
+            "name": "l0.h1.K",
+            "retire_cycle": 361011
+          },
+          {
+            "task": 968,
+            "name": "",
+            "retire_cycle": 360179
+          },
+          {
+            "task": 960,
+            "name": "l0.h0.V",
+            "retire_cycle": 360163
+          },
+          {
+            "task": 952,
+            "name": "l0.h0.K",
+            "retire_cycle": 359508
+          }
+        ],
+        "ready_to_dispatch_cycles": {
+          "p50": 101,
+          "p95": 174,
+          "p100": 218
+        }
+      },
+      "1": {
+        "first": {
+          "task": 9873,
+          "worker": 9,
+          "mode": 0,
+          "kind": 1,
+          "operation": 1,
+          "output_address": 1463068672,
+          "ready_cycle": 2555355,
+          "last_dependency": 9140,
+          "grant_cycle": 2555461,
+          "dispatch_cycle": 2555461,
+          "worker_start_cycle": 2555472,
+          "first_matrix_read_cycle": 2555472,
+          "first_matrix_ack_cycle": 2555652,
+          "worker_end_cycle": 2556263,
+          "retire_cycle": 2556274,
+          "lane_denials": 0,
+          "cohort_denials": 0,
+          "allocator_busy_denials": 0,
+          "name": "prefill.l1.head17.q448.k0.score"
+        },
+        "last": {
+          "task": 14910,
+          "worker": 6,
+          "mode": 0,
+          "kind": 2,
+          "operation": 3,
+          "output_address": 1454868480,
+          "ready_cycle": 2740121,
+          "last_dependency": 14908,
+          "grant_cycle": 2740121,
+          "dispatch_cycle": 2740121,
+          "worker_start_cycle": 2740136,
+          "first_matrix_read_cycle": 2740136,
+          "first_matrix_ack_cycle": 2740175,
+          "worker_end_cycle": 2740519,
+          "retire_cycle": 2740534,
+          "lane_denials": 0,
+          "cohort_denials": 0,
+          "allocator_busy_denials": 0
+        },
+        "predecessor_chain": [
+          {
+            "task": 9140,
+            "name": "l1.h4.K",
+            "retire_cycle": 2555355
+          },
+          {
+            "task": 9132,
+            "name": "prefill.l1.kr",
+            "retire_cycle": 2555113
+          },
+          {
+            "task": 9123,
+            "name": "l1.h3.V",
+            "retire_cycle": 2552892
+          },
+          {
+            "task": 9115,
+            "name": "l1.h3.K",
+            "retire_cycle": 2552347
+          },
+          {
+            "task": 9098,
+            "name": "l1.h2.V",
+            "retire_cycle": 2551415
+          },
+          {
+            "task": 9090,
+            "name": "l1.h2.K",
+            "retire_cycle": 2550931
+          },
+          {
+            "task": 9082,
+            "name": "prefill.l1.kr",
+            "retire_cycle": 2550742
+          },
+          {
+            "task": 9073,
+            "name": "l1.h1.V",
+            "retire_cycle": 2548515
+          },
+          {
+            "task": 9065,
+            "name": "l1.h1.K",
+            "retire_cycle": 2547962
+          },
+          {
+            "task": 9056,
+            "name": "",
+            "retire_cycle": 2547307
+          },
+          {
+            "task": 9052,
+            "name": "l1.h0.V",
+            "retire_cycle": 2547291
+          },
+          {
+            "task": 9044,
+            "name": "l1.h0.K",
+            "retire_cycle": 2546790
+          }
+        ],
+        "ready_to_dispatch_cycles": {
+          "p50": 103,
+          "p95": 173,
+          "p100": 234
+        }
+      }
+    },
+    "admission": [
+      {
+        "layer": -1,
+        "route": "outputs",
+        "role": "logits",
+        "counts": {
+          "granted": 2
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": -1,
+        "route": "workspace",
+        "role": "logits",
+        "counts": {
+          "granted": 30
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "attention_pair",
+        "role": "pv",
+        "counts": {
+          "granted": 1152
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "ffn_joint",
+        "role": "gate",
+        "counts": {
+          "granted": 128
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "kv",
+        "role": "pv",
+        "counts": {
+          "busy": 105,
+          "granted": 128
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "kv",
+        "role": "score",
+        "counts": {
+          "busy": 3,
+          "granted": 128
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "down",
+        "counts": {
+          "granted": 8
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head0",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head1",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head10",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head11",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head12",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head13",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head14",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head15",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head16",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head17",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head18",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head19",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head2",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head20",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head21",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head22",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head23",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head24",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head25",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head26",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head27",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head28",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head29",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head3",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head30",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head31",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head4",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head5",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head6",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head7",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head8",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head9",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "kr",
+        "counts": {
+          "granted": 32
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "out",
+        "counts": {
+          "granted": 912
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "p",
+        "counts": {
+          "granted": 1152
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "qr",
+        "counts": {
+          "granted": 16
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "residual1",
+        "counts": {
+          "granted": 64
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "residual2",
+        "counts": {
+          "granted": 64
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "score",
+        "counts": {
+          "granted": 1152
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "v",
+        "counts": {
+          "granted": 8
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "wo",
+        "counts": {
+          "granted": 8
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "workspace",
+        "role": "down",
+        "counts": {
+          "granted": 8
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "workspace",
+        "role": "k",
+        "counts": {
+          "granted": 16
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "workspace",
+        "role": "q",
+        "counts": {
+          "granted": 16
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "workspace",
+        "role": "up",
+        "counts": {
+          "granted": 128
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "workspace",
+        "role": "v",
+        "counts": {
+          "granted": 8
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "workspace",
+        "role": "wo",
+        "counts": {
+          "granted": 8
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "attention_pair",
+        "role": "pv",
+        "counts": {
+          "granted": 1152
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "ffn_joint",
+        "role": "gate",
+        "counts": {
+          "granted": 128
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "kv",
+        "role": "pv",
+        "counts": {
+          "granted": 128,
+          "busy": 99
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "kv",
+        "role": "score",
+        "counts": {
+          "granted": 128
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "down",
+        "counts": {
+          "granted": 8
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head0",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head1",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head10",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head11",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head12",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head13",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head14",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head15",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head16",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head17",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head18",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head19",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head2",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head20",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head21",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head22",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head23",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head24",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head25",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head26",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head27",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head28",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head29",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head3",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head30",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head31",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head4",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head5",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head6",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head7",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head8",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head9",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "kr",
+        "counts": {
+          "granted": 32
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "out",
+        "counts": {
+          "granted": 912
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "p",
+        "counts": {
+          "granted": 1152
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "qr",
+        "counts": {
+          "granted": 16
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "residual1",
+        "counts": {
+          "granted": 64
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "residual2",
+        "counts": {
+          "granted": 64
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "score",
+        "counts": {
+          "granted": 1152
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "v",
+        "counts": {
+          "granted": 8
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "wo",
+        "counts": {
+          "granted": 8
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "workspace",
+        "role": "down",
+        "counts": {
+          "granted": 8
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "workspace",
+        "role": "k",
+        "counts": {
+          "granted": 16
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "workspace",
+        "role": "q",
+        "counts": {
+          "granted": 16
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "workspace",
+        "role": "up",
+        "counts": {
+          "granted": 128
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "workspace",
+        "role": "v",
+        "counts": {
+          "granted": 8
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "workspace",
+        "role": "wo",
+        "counts": {
+          "granted": 8
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      }
+    ],
+    "profiled_reader_closes": 14322,
+    "resident_output_lifetime": {
+      "closed_objects": 14322,
+      "post_producer_completion_byte_cycles": 5428995153920,
+      "post_producer_completion_percent": 3.1664704148760516,
+      "output_claimed_percent": 5.351768231019256
+    },
+    "directory_limits": {},
+    "attention_pair_admission": {
+      "granted": 2304
+    },
+    "projection_group_admission": {
+      "groups": {},
+      "members": {}
+    },
+    "attention_effective_headroom_histogram": {
+      "0": 1046,
+      "1": 741,
+      "16": 5
+    },
+    "prefill_workspace_denials": {},
+    "prefill_workspace_denied_tasks": 0,
+    "prefill_workspace_first_denial_to_grant_cycles": {},
+    "dma_landing_wait_by_worker": [
+      {
+        "worker": 0,
+        "mode": 0,
+        "busy_cycles": 180612,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 0,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 1,
+        "mode": 0,
+        "busy_cycles": 109676,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 1,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 2,
+        "mode": 0,
+        "busy_cycles": 163334,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 2,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 3,
+        "mode": 0,
+        "busy_cycles": 109709,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 3,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 4,
+        "mode": 0,
+        "busy_cycles": 161985,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 4,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 5,
+        "mode": 0,
+        "busy_cycles": 110463,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 5,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 6,
+        "mode": 0,
+        "busy_cycles": 162817,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 6,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 7,
+        "mode": 0,
+        "busy_cycles": 109371,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 7,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 8,
+        "mode": 0,
+        "busy_cycles": 179488,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 8,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 9,
+        "mode": 0,
+        "busy_cycles": 112086,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 9,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 10,
+        "mode": 0,
+        "busy_cycles": 162205,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 10,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 11,
+        "mode": 0,
+        "busy_cycles": 110546,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 11,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 12,
+        "mode": 0,
+        "busy_cycles": 162703,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 12,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 13,
+        "mode": 0,
+        "busy_cycles": 109656,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 13,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 14,
+        "mode": 0,
+        "busy_cycles": 162856,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 14,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 15,
+        "mode": 0,
+        "busy_cycles": 103780,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 15,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      }
+    ],
+    "prefill_dma_landing_wait_core_cycles": {
+      "busy_cycles": 2211287,
+      "directory_cycles": 0,
+      "page_cycles": 0,
+      "segment_cycles": 0
+    },
+    "demand_landing_stall_p95_cycles": 4,
+    "demand_landing_stalled_spans": 542849,
+    "dma_landing": {
+      "allocations": 732049,
+      "reuses": 1187838,
+      "releases": 732049,
+      "idle_page_cycles": 1188217
+    },
+    "kv_prefetch_bytes": {
+      "timely": 2285568,
+      "late": 1908736,
+      "unused": 0
+    },
+    "kv_prefetch_timely_percent": 54.4921875
+  },
+  "candidate": {
+    "run": "/data/jjgong/LLM/prefill-decode-hybrid/experiment/results/ltcm_peer_activations_20261128/s512-peer",
+    "prompt": 512,
+    "decode_steps": 0,
+    "policy": "segmented",
+    "ffn_admission": "joint",
+    "attention_admission": "headroom",
+    "te_partial_c_sram": {
+      "bytes": 65536,
+      "read_bytes_per_cycle": 256,
+      "write_bytes_per_cycle": 256,
+      "owner": "tile_engine",
+      "address_space": "te_private",
+      "role": "Existing TE partial-C storage"
+    },
+    "worker_release": false,
+    "deadline_prefetch": false,
+    "balance": false,
+    "ttft_cycles": 5125287,
+    "total_cycles": 5125322,
+    "prefill_hbm_read_bytes": 1715712512,
+    "prefill_hbm_write_bytes": 62106116,
+    "prefill_tu_utilization": 18.978683535185443,
+    "prefill_tu_busy_cycles": 996057088.0,
+    "bitwise_tensors": 14489,
+    "resident_publication_bytes": {
+      "score": 37748736,
+      "p": 18874368,
+      "scale": 18874368,
+      "gate": 16777216,
+      "up": 16777216
+    },
+    "prefill_resident_publication_bytes": {
+      "score": 37748736,
+      "p": 18874368,
+      "scale": 18874368,
+      "gate": 16777216,
+      "up": 16777216
+    },
+    "prefill_active_workers": 16,
+    "prefill_last_worker_minus_median_cycles": 11757,
+    "libraries": {
+      "libgolem.so": "4414e1c23cd64f8e2a7a6c1d5179d8b0e68f693ad65ee6ccb6d52057f199e7d2",
+      "libhybrid.so": "63a651cb34f1ece9b25738fe918300a763104f9449cb5b4642bc6c14b25add60",
+      "libmerlin.so": "86b7cb8c6023b4b865145172172b74ccd514354bb08546885daf8735c49aeea3",
+      "libmemHierarchy.so": "4a8d64a96789c6561fbf791d03e93e3e1e23b8de2814512f782903ec4bcdf78d",
+      "libramulator.so": "fef846559f3e83166d419aea912eb1fd3ed200fec79838ef0754cff0f6f15fc1"
+    },
+    "program_sha256": "c824241710e55209dcf349f4d2b50530aa767a01502587359eebeffbd5a6cf6a",
+    "peak_frames": 351,
+    "mean_claimed_percent": 26.28597986082109,
+    "mean_requested_percent": 26.262529300501868,
+    "by_role_byte_cycles": {
+      "activation": 18529218453504,
+      "weight": 2108036800512,
+      "accumulator": 3375688835072,
+      "score": 0,
+      "kv": 9920664518656,
+      "dma": 1246328877056,
+      "output": 9196720680960,
+      "cohort": 829260824576
+    },
+    "allocations": 762568,
+    "contiguous_misses": 0,
+    "capacity_misses": 16,
+    "directory_misses": 0,
+    "segment_misses": 0,
+    "allocator_busy_cycles": 3826132,
+    "translations": 6482774,
+    "allocation_backpressure": 2212766,
+    "cache_hits": 3270389,
+    "multirun_objects": 0,
+    "peak_directory_entries": 53,
+    "attention_continuations": {
+      "outputs": 1792,
+      "local": 1792,
+      "directory_rejects": 0,
+      "page_rejects": 0,
+      "segment_rejects": 0,
+      "busy_deferrals": 27598,
+      "retries": 0,
+      "consumer_hbm_bytes": 0,
+      "consumer_read_cycles": {
+        "sum": 131325,
+        "p50": 70,
+        "p95": 108
+      },
+      "denial_to_admission_cycles": {
+        "sum": 0,
+        "p50": 0,
+        "p95": 0
+      }
+    },
+    "hbm_output_fallbacks": 0,
+    "kv_prefetch_timely_bytes": 2277376,
+    "kv_prefetch_late_bytes": 1916928,
+    "kv_prefetch_unused_bytes": 0,
+    "kv_prefetch_throttled": 0,
+    "moved_vectors": 0,
+    "groups": 256,
+    "joint_grants": 256,
+    "joint_fallbacks": 0,
+    "retry_attempts": 0,
+    "joint_directory_rejects": 0,
+    "joint_page_rejects": 0,
+    "joint_segment_rejects": 0,
+    "directory_headroom": 20,
+    "retry_cycles": 0,
+    "ltcm_admission": "all",
+    "ltcm_logits_prefetch": 0,
+    "attention_layers": {
+      "0": {
+        "first": {
+          "task": 1784,
+          "worker": 8,
+          "mode": 0,
+          "kind": 1,
+          "operation": 1,
+          "output_address": 1345005568,
+          "ready_cycle": 369055,
+          "last_dependency": 1052,
+          "grant_cycle": 369149,
+          "dispatch_cycle": 369149,
+          "worker_start_cycle": 369157,
+          "first_matrix_read_cycle": 369157,
+          "first_matrix_ack_cycle": 369298,
+          "worker_end_cycle": 370067,
+          "retire_cycle": 370075,
+          "lane_denials": 0,
+          "cohort_denials": 0,
+          "allocator_busy_denials": 0,
+          "name": "prefill.l0.head16.q448.k0.score"
+        },
+        "last": {
+          "task": 6823,
+          "worker": 7,
+          "mode": 0,
+          "kind": 2,
+          "operation": 3,
+          "output_address": 1341196288,
+          "ready_cycle": 555092,
+          "last_dependency": 6821,
+          "grant_cycle": 555092,
+          "dispatch_cycle": 555092,
+          "worker_start_cycle": 555110,
+          "first_matrix_read_cycle": 555110,
+          "first_matrix_ack_cycle": 555149,
+          "worker_end_cycle": 555767,
+          "retire_cycle": 555785,
+          "lane_denials": 0,
+          "cohort_denials": 0,
+          "allocator_busy_denials": 0
+        },
+        "predecessor_chain": [
+          {
+            "task": 1052,
+            "name": "l0.h4.K",
+            "retire_cycle": 369055
+          },
+          {
+            "task": 1044,
+            "name": "prefill.l0.kr",
+            "retire_cycle": 368845
+          },
+          {
+            "task": 1035,
+            "name": "l0.h3.V",
+            "retire_cycle": 366567
+          },
+          {
+            "task": 1027,
+            "name": "l0.h3.K",
+            "retire_cycle": 365998
+          },
+          {
+            "task": 1010,
+            "name": "l0.h2.V",
+            "retire_cycle": 365414
+          },
+          {
+            "task": 1002,
+            "name": "l0.h2.K",
+            "retire_cycle": 364759
+          },
+          {
+            "task": 994,
+            "name": "prefill.l0.kr",
+            "retire_cycle": 364236
+          },
+          {
+            "task": 985,
+            "name": "l0.h1.V",
+            "retire_cycle": 361703
+          },
+          {
+            "task": 977,
+            "name": "l0.h1.K",
+            "retire_cycle": 361011
+          },
+          {
+            "task": 968,
+            "name": "",
+            "retire_cycle": 360179
+          },
+          {
+            "task": 960,
+            "name": "l0.h0.V",
+            "retire_cycle": 360163
+          },
+          {
+            "task": 952,
+            "name": "l0.h0.K",
+            "retire_cycle": 359508
+          }
+        ],
+        "ready_to_dispatch_cycles": {
+          "p50": 101,
+          "p95": 174,
+          "p100": 218
+        }
+      },
+      "1": {
+        "first": {
+          "task": 9872,
+          "worker": 8,
+          "mode": 0,
+          "kind": 1,
+          "operation": 1,
+          "output_address": 1460873216,
+          "ready_cycle": 2556815,
+          "last_dependency": 9140,
+          "grant_cycle": 2556926,
+          "dispatch_cycle": 2556926,
+          "worker_start_cycle": 2556934,
+          "first_matrix_read_cycle": 2556934,
+          "first_matrix_ack_cycle": 2557075,
+          "worker_end_cycle": 2557841,
+          "retire_cycle": 2557849,
+          "lane_denials": 0,
+          "cohort_denials": 0,
+          "allocator_busy_denials": 0,
+          "name": "prefill.l1.head16.q448.k0.score"
+        },
+        "last": {
+          "task": 14903,
+          "worker": 3,
+          "mode": 0,
+          "kind": 2,
+          "operation": 3,
+          "output_address": 1439500288,
+          "ready_cycle": 2743335,
+          "last_dependency": 14901,
+          "grant_cycle": 2743335,
+          "dispatch_cycle": 2743335,
+          "worker_start_cycle": 2743353,
+          "first_matrix_read_cycle": 2743353,
+          "first_matrix_ack_cycle": 2743392,
+          "worker_end_cycle": 2744050,
+          "retire_cycle": 2744068,
+          "lane_denials": 0,
+          "cohort_denials": 0,
+          "allocator_busy_denials": 0
+        },
+        "predecessor_chain": [
+          {
+            "task": 9140,
+            "name": "l1.h4.K",
+            "retire_cycle": 2556815
+          },
+          {
+            "task": 9132,
+            "name": "prefill.l1.kr",
+            "retire_cycle": 2556598
+          },
+          {
+            "task": 9123,
+            "name": "l1.h3.V",
+            "retire_cycle": 2554337
+          },
+          {
+            "task": 9115,
+            "name": "l1.h3.K",
+            "retire_cycle": 2553852
+          },
+          {
+            "task": 9098,
+            "name": "l1.h2.V",
+            "retire_cycle": 2553086
+          },
+          {
+            "task": 9090,
+            "name": "l1.h2.K",
+            "retire_cycle": 2552620
+          },
+          {
+            "task": 9082,
+            "name": "prefill.l1.kr",
+            "retire_cycle": 2552431
+          },
+          {
+            "task": 9073,
+            "name": "l1.h1.V",
+            "retire_cycle": 2550091
+          },
+          {
+            "task": 9065,
+            "name": "l1.h1.K",
+            "retire_cycle": 2549606
+          },
+          {
+            "task": 9056,
+            "name": "",
+            "retire_cycle": 2549004
+          },
+          {
+            "task": 9053,
+            "name": "l1.h0.V",
+            "retire_cycle": 2548988
+          },
+          {
+            "task": 9045,
+            "name": "l1.h0.K",
+            "retire_cycle": 2548499
+          }
+        ],
+        "ready_to_dispatch_cycles": {
+          "p50": 103,
+          "p95": 173,
+          "p100": 230
+        }
+      }
+    },
+    "admission": [
+      {
+        "layer": -1,
+        "route": "outputs",
+        "role": "logits",
+        "counts": {
+          "granted": 2
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": -1,
+        "route": "workspace",
+        "role": "logits",
+        "counts": {
+          "granted": 30
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "attention_pair",
+        "role": "pv",
+        "counts": {
+          "granted": 1152
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "ffn_joint",
+        "role": "gate",
+        "counts": {
+          "granted": 128
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "kv",
+        "role": "pv",
+        "counts": {
+          "busy": 105,
+          "granted": 128
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "kv",
+        "role": "score",
+        "counts": {
+          "busy": 3,
+          "granted": 128
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "down",
+        "counts": {
+          "granted": 8
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head0",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head1",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head10",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head11",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head12",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head13",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head14",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head15",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head16",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head17",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head18",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head19",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head2",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head20",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head21",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head22",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head23",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head24",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head25",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head26",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head27",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head28",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head29",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head3",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head30",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head31",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head4",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head5",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head6",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head7",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head8",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "head9",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "kr",
+        "counts": {
+          "granted": 32
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "out",
+        "counts": {
+          "granted": 912
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "p",
+        "counts": {
+          "granted": 1152
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "qr",
+        "counts": {
+          "granted": 16
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "residual1",
+        "counts": {
+          "granted": 64
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "residual2",
+        "counts": {
+          "granted": 64
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "score",
+        "counts": {
+          "granted": 1152
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "v",
+        "counts": {
+          "granted": 8
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "outputs",
+        "role": "wo",
+        "counts": {
+          "granted": 8
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "peer_activation",
+        "role": "swiglu",
+        "counts": {
+          "pages": 8
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "workspace",
+        "role": "down",
+        "counts": {
+          "granted": 8
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "workspace",
+        "role": "k",
+        "counts": {
+          "granted": 16
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "workspace",
+        "role": "q",
+        "counts": {
+          "granted": 16
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "workspace",
+        "role": "up",
+        "counts": {
+          "granted": 128
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "workspace",
+        "role": "v",
+        "counts": {
+          "granted": 8
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 0,
+        "route": "workspace",
+        "role": "wo",
+        "counts": {
+          "granted": 8
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "attention_pair",
+        "role": "pv",
+        "counts": {
+          "granted": 1152
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "ffn_joint",
+        "role": "gate",
+        "counts": {
+          "granted": 128
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "kv",
+        "role": "pv",
+        "counts": {
+          "granted": 128,
+          "busy": 100
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "kv",
+        "role": "score",
+        "counts": {
+          "granted": 128
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "down",
+        "counts": {
+          "granted": 8
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head0",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head1",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head10",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head11",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head12",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head13",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head14",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head15",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head16",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head17",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head18",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head19",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head2",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head20",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head21",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head22",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head23",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head24",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head25",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head26",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head27",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head28",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head29",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head3",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head30",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head31",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head4",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head5",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head6",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head7",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head8",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "head9",
+        "counts": {
+          "granted": 1
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "kr",
+        "counts": {
+          "granted": 32
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "out",
+        "counts": {
+          "granted": 912
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "p",
+        "counts": {
+          "granted": 1152
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "qr",
+        "counts": {
+          "granted": 16
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "residual1",
+        "counts": {
+          "granted": 64
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "residual2",
+        "counts": {
+          "granted": 64
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "score",
+        "counts": {
+          "granted": 1152
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "v",
+        "counts": {
+          "granted": 8
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "outputs",
+        "role": "wo",
+        "counts": {
+          "granted": 8
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "peer_activation",
+        "role": "swiglu",
+        "counts": {
+          "pages": 8
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "workspace",
+        "role": "down",
+        "counts": {
+          "granted": 8
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "workspace",
+        "role": "k",
+        "counts": {
+          "granted": 16
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "workspace",
+        "role": "q",
+        "counts": {
+          "granted": 16
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "workspace",
+        "role": "up",
+        "counts": {
+          "granted": 128
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "workspace",
+        "role": "v",
+        "counts": {
+          "granted": 8
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      },
+      {
+        "layer": 1,
+        "route": "workspace",
+        "role": "wo",
+        "counts": {
+          "granted": 8
+        },
+        "directory_rejected_tasks": 0,
+        "max_occupied_frames": 0,
+        "reclaimable_at_directory_reject": 0,
+        "entries_at_directory_reject": {}
+      }
+    ],
+    "profiled_reader_closes": 14322,
+    "resident_output_lifetime": {
+      "closed_objects": 14322,
+      "post_producer_completion_byte_cycles": 5430402514944,
+      "post_producer_completion_percent": 3.157628075764069,
+      "output_claimed_percent": 5.347637370755529
+    },
+    "directory_limits": {},
+    "attention_pair_admission": {
+      "granted": 2304
+    },
+    "projection_group_admission": {
+      "groups": {},
+      "members": {}
+    },
+    "attention_effective_headroom_histogram": {
+      "0": 1030,
+      "1": 757,
+      "16": 5
+    },
+    "prefill_workspace_denials": {},
+    "prefill_workspace_denied_tasks": 0,
+    "prefill_workspace_first_denial_to_grant_cycles": {},
+    "dma_landing_wait_by_worker": [
+      {
+        "worker": 0,
+        "mode": 0,
+        "busy_cycles": 180403,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 0,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 1,
+        "mode": 0,
+        "busy_cycles": 109454,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 1,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 2,
+        "mode": 0,
+        "busy_cycles": 163043,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 2,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 3,
+        "mode": 0,
+        "busy_cycles": 110159,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 3,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 4,
+        "mode": 0,
+        "busy_cycles": 162373,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 4,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 5,
+        "mode": 0,
+        "busy_cycles": 110545,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 5,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 6,
+        "mode": 0,
+        "busy_cycles": 163478,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 6,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 7,
+        "mode": 0,
+        "busy_cycles": 109755,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 7,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 8,
+        "mode": 0,
+        "busy_cycles": 179548,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 8,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 9,
+        "mode": 0,
+        "busy_cycles": 111714,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 9,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 10,
+        "mode": 0,
+        "busy_cycles": 162000,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 10,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 11,
+        "mode": 0,
+        "busy_cycles": 110711,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 11,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 12,
+        "mode": 0,
+        "busy_cycles": 162953,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 12,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 13,
+        "mode": 0,
+        "busy_cycles": 110116,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 13,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 14,
+        "mode": 0,
+        "busy_cycles": 162905,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 14,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 15,
+        "mode": 0,
+        "busy_cycles": 103401,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      },
+      {
+        "worker": 15,
+        "mode": 1,
+        "busy_cycles": 0,
+        "directory_cycles": 0,
+        "page_cycles": 0,
+        "segment_cycles": 0
+      }
+    ],
+    "prefill_dma_landing_wait_core_cycles": {
+      "busy_cycles": 2212558,
+      "directory_cycles": 0,
+      "page_cycles": 0,
+      "segment_cycles": 0
+    },
+    "demand_landing_stall_p95_cycles": 4,
+    "demand_landing_stalled_spans": 542953,
+    "dma_landing": {
+      "allocations": 731974,
+      "reuses": 1187913,
+      "releases": 731974,
+      "idle_page_cycles": 1188259
+    },
+    "kv_prefetch_bytes": {
+      "timely": 2277376,
+      "late": 1916928,
+      "unused": 0
+    },
+    "kv_prefetch_timely_percent": 54.296875
+  },
+  "baseline_traffic": {
+    "ffn": {
+      "gate": {
+        "read_bytes": 276824064,
+        "write_bytes": 0,
+        "worker_cycles": 11050068,
+        "phase_load": 490489,
+        "wait_b_dma": 696389,
+        "wait_b_gm": 977039,
+        "wait_a": 517
+      },
+      "up": {
+        "read_bytes": 268435456,
+        "write_bytes": 0,
+        "worker_cycles": 10304847,
+        "phase_load": 768,
+        "wait_b_dma": 459947,
+        "wait_b_gm": 825170,
+        "wait_a": 0
+      },
+      "swiglu": {
+        "read_bytes": 0,
+        "write_bytes": 16777216,
+        "worker_cycles": 3613868
+      },
+      "down": {
+        "read_bytes": 377487360,
+        "write_bytes": 2097152,
+        "worker_cycles": 19128095,
+        "phase_load": 8035402,
+        "wait_b_dma": 846474,
+        "wait_b_gm": 877360,
+        "wait_a": 6779
+      }
+    },
+    "critical_path": {
+      "other": 2518594,
+      "down": 1217129,
+      "swiglu": 28506,
+      "up": 650122,
+      "gate": 695299
+    }
+  },
+  "candidate_traffic": {
+    "ffn": {
+      "gate": {
+        "read_bytes": 276824064,
+        "write_bytes": 0,
+        "worker_cycles": 11116899,
+        "phase_load": 496782,
+        "wait_b_dma": 764901,
+        "wait_b_gm": 957886,
+        "wait_a": 552
+      },
+      "up": {
+        "read_bytes": 268435456,
+        "write_bytes": 0,
+        "worker_cycles": 10276983,
+        "phase_load": 768,
+        "wait_b_dma": 429260,
+        "wait_b_gm": 831580,
+        "wait_a": 0
+      },
+      "swiglu": {
+        "read_bytes": 0,
+        "write_bytes": 16777216,
+        "worker_cycles": 3598242
+      },
+      "down": {
+        "read_bytes": 377487360,
+        "write_bytes": 2097152,
+        "worker_cycles": 19312355,
+        "phase_load": 8181183,
+        "wait_b_dma": 879176,
+        "wait_b_gm": 890360,
+        "wait_a": 6725
+      }
+    },
+    "critical_path": {
+      "other": 2526604,
+      "down": 1222723,
+      "swiglu": 28744,
+      "up": 645799,
+      "gate": 701417
+    }
+  }
+}

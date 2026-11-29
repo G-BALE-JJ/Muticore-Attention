@@ -100,7 +100,7 @@ std::vector<uint8_t> wideChain(bool retained,bool elide=false,uint32_t layers=8,
  setenv("GOLEM_DECODER_INPUT_RESIDENCY",elide && residualInput?"1":"0",1);
  setenv("GOLEM_DECODER_GM_STAGE_CHAIN",retained?"1":"0",1);
  setenv("GOLEM_ALL_GEMM_REUSE_WINDOW","1",1);setenv("GOLEM_DECODER_FFN_LAYOUT","2",1);
- GlobalMemoryAPI gm;WorkerCommandProcessorAPI wcp;SFUAPI sfu;DecoderOpJob job(&gm,&wcp,&sfu);
+ GlobalMemoryAPI gm;TileEngineAPI wcp;SFUAPI sfu;DecoderOpJob job(&gm,&wcp,&sfu);
  constexpr uint32_t h=1088,rows=8;
  constexpr uint64_t in=0x40000000,out=0x50000000,stride=0x08000000,weight=0x01800000;
  constexpr uint64_t h1=stride+0x06000000,norm=0x60000000,gamma=0x70000000,final=0x72000000;
@@ -182,7 +182,7 @@ int main(){
             'delayedReads.push_back([this,addr,data,tag,cb]{for(size_t i=0;i<data.size();++i)bytes[addr+i]=data[i];cb(true,tag);});return true;')
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)
-            for name in ('globalmemory/globalmemory.h','workercmdproc/workercmdproc.h'):
+            for name in ('globalmemory/globalmemory.h','tileengine/tileEngine.h'):
                 p=root/'sst/elements/golem'/name;p.parent.mkdir(parents=True,exist_ok=True)
                 p.write_text('#include "stub.h"\n')
             (root/'stub.h').write_text(stub);(root/'test.cc').write_text(source)

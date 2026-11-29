@@ -29,6 +29,10 @@ struct GemmTileRuntimeContext {
     uint64_t local_accum;
 };
 
+#ifdef GOLEM_XTILEMC_V01
+#include <sst/elements/golem/isa/xtilemc_isa.h>
+#endif
+
 struct WorkerTaskListHeaderRuntime {
     uint32_t worker_slot;
     uint32_t task_count;
@@ -86,8 +90,18 @@ static_assert((sizeof(WorkerTaskListHeaderRuntime) % sizeof(uint64_t)) == 0,
 static inline void write_worker_task_list_header_at(int core_id, uint64_t base, const WorkerTaskListHeaderRuntime& desc) {
     (void)core_id;
     memory_barrier();
+#ifdef GOLEM_XTILEMC_V01
+    if (desc.operand_layout != 0 || desc.scheduler_worker_slot != UINT32_MAX) std::abort();
+    XTileMC::TaskDescriptorV01 command{};
+    command.header.payload_bytes = sizeof(command.payload);
+    static_assert(offsetof(WorkerTaskListHeaderRuntime, operand_layout) == sizeof(command.payload));
+    std::memcpy(&command.payload, &desc, sizeof(command.payload));
+    set_len(sizeof(command));
+    mm2gm(&command, base);
+#else
     set_len(sizeof(WorkerTaskListHeaderRuntime));
     mm2gm(&desc, base);
+#endif
 }
 
 static inline void write_worker_task_list_header(int core_id, const WorkerTaskListHeaderRuntime& desc) {
@@ -448,12 +462,40 @@ static inline void run_mvm_compute_batch_wait(uint64_t start_array, uint64_t cou
     tile_mvm_batch_wait(start_array, count);
 }
 
-static inline void run_worker_window_start(uint64_t desc_gm_addr) {
+static inline uint64_t run_worker_window_start(uint64_t desc_gm_addr) {
+#ifdef GOLEM_XTILEMC_V01
+    int64_t token;
+    asm volatile("fence rw, w\n.insn r 0x0b, %4, %3, %0, %1, %2"
+        : "=r"(token)
+        : "r"(desc_gm_addr), "r"(uint64_t(sizeof(XTileMC::TaskDescriptorV01))),
+          "i"(XTileMC::kFunc7Submit), "i"(XTileMC::kFunct3Submit)
+        : "memory");
+    if (token <= 0) {
+        std::fprintf(stderr, "tm.submit failed: %lld\n", static_cast<long long>(token));
+        std::abort();
+    }
+    return token;
+#else
     wcp_start(desc_gm_addr);
+    return 0;
+#endif
 }
 
-static inline void run_worker_window_wait() {
+static inline void run_worker_window_wait(uint64_t token) {
+#ifdef GOLEM_XTILEMC_V01
+    uint64_t status;
+    asm volatile(".insn r 0x0b, %3, %2, %0, %1, x0\nfence r, rw"
+        : "=r"(status)
+        : "r"(token), "i"(XTileMC::kFunc7Wait), "i"(XTileMC::kFunct3Wait)
+        : "memory");
+    if (status != uint64_t(XTileMC::Status::Success)) {
+        std::fprintf(stderr, "tm.wait failed: %llu\n", static_cast<unsigned long long>(status));
+        std::abort();
+    }
+#else
+    (void)token;
     wcp_wait();
+#endif
 }
 
 template <typename T>

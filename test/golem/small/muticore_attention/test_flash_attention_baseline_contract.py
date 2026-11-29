@@ -354,7 +354,7 @@ class FlashAttentionBaselineContractTest(unittest.TestCase):
     def test_attention_sfu_keeps_intermediate_rows_resident(self):
         source = SFU_SOURCE.read_text(encoding="utf-8")
         self.assertIn("const bool rowResident = worker.localTileMode;", source)
-        self.assertIn("const bool loadWholeRow", source)
+        self.assertIn("context.stage==TensorRowEngineStage::Max && context.chunkBegin==0 && context.residentValues.empty()", source)
         self.assertIn("context.residentValues.begin()", source)
         max_stage = source[source.index(
             "if (stage == TensorRowEngineStage::Max)"
@@ -367,7 +367,8 @@ class FlashAttentionBaselineContractTest(unittest.TestCase):
         rocc = ROCC_SOURCE.read_text(encoding="utf-8")
         cluster = ATTENTION_CLUSTER_HEADER.read_text(encoding="utf-8")
         wcp = WCP_SOURCE.read_text(encoding="utf-8")
-        self.assertIn("static constexpr uint32_t kSlots = 16;", cluster)
+        for resource in ("kScoreSlots", "kPSlots", "kOContexts"):
+            self.assertIn(f"static constexpr uint32_t {resource} = 4;", cluster)
         self.assertIn("constexpr uint32_t sliceRows = 4;", rocc)
         self.assertIn("std::array<int32_t, 16> reuseWindowScoreOwners", rocc)
         self.assertIn("if (ready) {", rocc)
@@ -387,7 +388,7 @@ class FlashAttentionBaselineContractTest(unittest.TestCase):
             "reuseNIndex_ * totalKTileCount_ + activeTxnKBegin_ + local_tile_idx",
             wcp,
         )
-        self.assertIn("LocalMemoryClient::WCP", wcp)
+        self.assertIn("LocalMemoryClient::TE", wcp)
         self.assertIn("attentionPvVectorReadInFlight_", wcp)
         cache_entry = wcp[wcp.index("struct AttentionPvVectorCacheEntry"):
                           wcp.index("void commitAttentionPvVectorCache")]
@@ -1823,7 +1824,7 @@ class FlashAttentionBaselineContractTest(unittest.TestCase):
             self.assertIn(api, rocc)
         self.assertIn("GOLEM_ATTENTION_GENERIC_GEMM_ENABLE", builder)
         self.assertIn('"1" if attention_fused else "0"', builder)
-        self.assertIn("workerCommandProcessor->isBusy()", rocc)
+        self.assertIn("tileEngine->isBusy()", rocc)
         self.assertIn("attention_generic_gemm_enable", rocc)
         self.assertIn("attention_generic_gemm_qk_ops", rocc)
         self.assertIn("attention_generic_gemm_pv_ops", rocc)
@@ -1839,7 +1840,7 @@ class FlashAttentionBaselineContractTest(unittest.TestCase):
         wcp = WCP_SOURCE.read_text()
         builder = CPU_BUILDER.read_text()
         wcp_builder = builder.split(
-            '"worker_command_processor", "golem.WorkerCommandProcessorLocal"', 1
+            '"tile_engine", "golem.TileEngineLocal"', 1
         )[1].split('cpu_rocc.setSubComponent(', 1)[0]
 
         for env_name, default in (
@@ -1859,7 +1860,7 @@ class FlashAttentionBaselineContractTest(unittest.TestCase):
         ):
             self.assertIn(param, wcp)
             self.assertIn(param, wcp_builder)
-        self.assertIn("workerCommandProcessor.enableAllStatistics()", wcp_builder)
+        self.assertIn("tileEngine.enableAllStatistics()", wcp_builder)
 
         self.assertIn("gemmProxyCommands_", wcp)
         self.assertIn("pendingGemmCompletions_", wcp)

@@ -22,10 +22,13 @@
 
 #include <sst/elements/golem/globalmemory/globalmemory.h>
 #include <sst/elements/golem/attention/attentionCluster.h>
+#include <sst/elements/golem/attention/attentionTileResidency.h>
 #include <sst/elements/golem/sfu/vector_math.h>
+#include <sst/elements/golem/attention/rowDrain.h>
 #include <sst/elements/golem/sfu/vector_pipeline.h>
 #include <sst/elements/golem/sfu/row_pipeline.h>
 #include <memory>
+#include <sst/elements/golem/tileengine/conversionPort.h>
 
 namespace SST {
 namespace Golem {
@@ -44,6 +47,9 @@ enum class TensorRowEngineEventKind : uint8_t {
     SumReductionDone,
     OnlineMaxDone,
     OnlineExpDone,
+    OnlineAlphaDone,
+    OnlineAlphaRetry,
+    ChunkReductionPump,
     OnlineMulDone,
     OnlineAddDone,
     ReciprocalDone,
@@ -53,13 +59,10 @@ enum class TensorRowEngineEventKind : uint8_t {
     TileStreamReadRetry,
     TileStreamReadDone,
     TileStreamWriteRetry,
+    PackedOutputRetry,
     TileStreamWriteDone,
     RowDispatch,
     AttentionStart,
-    DirectReadDone,
-    DirectWriteDone,
-    ScoreFifoWriteDone,
-    PFifoReadDone,
     VectorPump,
 };
 
@@ -291,6 +294,7 @@ struct AttentionTileRequest {
     uint64_t jobId = 0;
     uint32_t onlineHeadIndex = 0;
     uint64_t localScoreAddr = 0;
+    uint64_t localPackedPAddr = 0; // optional final FP16 LTCM destination
     uint32_t globalRowBegin = 0;
     uint32_t keyBegin = 0;
     uint32_t rows = 0;
@@ -318,6 +322,7 @@ enum class AttentionClusterAdmission : uint8_t {
 struct AttentionTileResult {
     uint32_t rows = 0;
     std::array<float, 64> oldOutputScale = {};
+    std::vector<uint8_t> observedPackedP; // validation only, never a consumer operand
 };
 
 struct SFUVectorResult {
@@ -347,6 +352,7 @@ public:
     using AttentionScoreWriteCallback = std::function<void(bool, uint64_t)>;
     using AttentionPReadCallback =
         std::function<void(bool, uint64_t, const std::vector<float>&)>;
+    virtual bool configureAttentionTileStorage(uint64_t base, uint64_t bytes) = 0;
     virtual bool reserveAttentionScoreSlot(
         uint32_t slot, const AttentionClusterTag& tag, size_t elements) = 0;
     virtual bool writeAttentionScoreBeatAsync(
@@ -368,6 +374,8 @@ public:
     virtual void cancelAttentionClusterGeneration(uint64_t generation) = 0;
     virtual bool completionTick(uint64_t tag, uint64_t* tick) const = 0;
     virtual bool wait(uint64_t tag, uint64_t* status) = 0;
+    virtual void bindTEInputConverter(TEInputConversionAPI* converter) = 0;
+    virtual void bindWorkerAlu(WorkerAlu* alu) = 0;
     virtual void bindGlobalMemory(GlobalMemoryAPI* globalMem) = 0;
     virtual void setCoreInfo(uint32_t coreId, uint32_t activeWorkerCores) = 0;
     virtual void receiveControlMessage(const ControlTransportMessage& message) = 0;
@@ -385,12 +393,14 @@ public:
 
     SST_ELI_DOCUMENT_PARAMS(
         {"core_id", "Owning core id", "0"},
+        {"execution_replicas", "Pooled physical SFU execution bundles; per-bank width/latency unchanged", "1"},
+        {"special_replicas", "Independent special-function banks only; no ALU/storage/port replication; requires worker ALU", "1"},
         {"active_worker_cores", "Number of active worker cores", "1"},
         {"max_inflight", "Maximum in-flight SFU operations", "8"},
         {"internal_precision", "SFU arithmetic: fp16 (default, round every operation) or fp32 (legacy)", "fp16"},
-        {"nonlinear_backend", "Nonlinear implementation: exact FP16 lut (default) or libm", "lut"},
-        {"lut_exp_ports", "Single-read EXP ROM replicas; one additional replica for online EXP", "4"},
-        {"lut_reciprocal_ports", "Single-read reciprocal ROM replicas shared by scalar/vector requests", "4"},
+        {"nonlinear_backend", "Nonlinear implementation: libm (default) or exact FP16 lut", "libm"},
+        {"lut_exp_ports", "Read ports per EXP ROM bank, fixed at one; online EXP shares the port", "1"},
+        {"lut_reciprocal_ports", "Read ports per reciprocal ROM bank, fixed at one", "1"},
         {"stats_latency", "Softmax tile statistics latency", "1"},
         {"merge_latency", "Softmax online merge latency", "1"},
         {"normalize_latency", "Softmax normalize latency", "1"},
@@ -405,6 +415,14 @@ public:
         {"norm_reduction", "RMSNorm reduction order: tree or sequential", "tree"},
         {"vector_row_buffer_bytes", "Four FP16 banks across active vector row contexts", "65536"},
         {"vector_staging_bytes", "FP16 input/output/coefficient descriptor staging capacity", "262144"},
+        {"norm_active_rows", "Norm software admission limit; 0 uses all physical contexts", "0"},
+        {"norm_credit_policy", "Norm beat credit allocation: rr or drain", "rr"},
+        {"norm_admission_gap_cycles", "Software spacing between Norm row admissions; no hardware capacity change", "0"},
+        {"math_interleaving", "Issue independent ALU/ready beat work while SFU requests wait; fixed resources", "0"},
+        {"norm_gamma_dag", "Overlap independent Norm division correction and Gamma high-part operations", "0"},
+        {"attention_fused_control", "Elide empty ALU Attention comparison command boundary", "0"},
+        {"attention_softmax_overlap", "Overlap online alpha and adjacent softmax chunks on fixed ALU/SFU resources", "0"},
+        {"attention_reduction_overlap", "Overlap chunk reduction with the next resident chunk on fixed resources", "0"},
         {"vector_row_scheduling", "Row scheduling: overlap (shared beat credits) or serial", "overlap"},
         {"vector_shared_arbitration", "Shared VPU arbitration: grant or parity comparison", "grant"},
         {"vector_row_contexts", "Maximum active RoPE/Norm rows", "4"},
@@ -448,9 +466,6 @@ public:
         {"row_contexts", "Row contexts per physical Row Engine", "4"},
         {"attention_kv_pair_reuse", "Retain online Softmax state for grouped Attention query blocks", "0"},
         {"attention_kv_query_group_size", "Interleaved Attention query blocks: 2 or 4", "2"},
-        {"attention_score_fifo_bytes_per_cycle", "Shared score FIFO read/write port bandwidth", "64"},
-        {"attention_score_fifo_latency_cycles", "Score FIFO access latency", "1"},
-        {"attention_score_fifo_queue_depth", "Maximum pending producer writes", "64"},
         {"scratchpad_bytes", "Row Engine scratchpad capacity", "65536"},
         {"distributed_reduction_transport", "Distributed softmax reduction transport: shared, modeled_noc, or explicit_noc", "shared"},
         {"verbose", "Verbosity", "0"})
@@ -507,23 +522,21 @@ public:
         {"attention_cluster_sfu_idle_gap_ticks", "Idle gaps within the cluster SFU span", "ticks", 1},
         {"attention_cluster_sfu_max_concurrency", "Maximum concurrent cluster SFU jobs", "jobs", 1},
         {"attention_cluster_sfu_backpressure_stalls", "Cluster Attention tiles rejected while SFU resources are busy", "stalls", 1},
-        {"attention_cluster_score_fifo_producer_writes", "Timed array-to-score-FIFO beat writes", "writes", 1},
-        {"attention_cluster_score_fifo_producer_bytes", "Array-to-score-FIFO bytes", "bytes", 1},
-        {"attention_cluster_score_fifo_reads", "Timed score-FIFO reads by Softmax", "reads", 1},
-        {"attention_cluster_score_fifo_read_bytes", "Score-FIFO bytes read by Softmax", "bytes", 1},
-        {"attention_cluster_score_fifo_internal_writes", "Timed intermediate Softmax writes to the score FIFO", "writes", 1},
-        {"attention_cluster_score_fifo_internal_write_bytes", "Intermediate Softmax bytes written to the score FIFO", "bytes", 1},
-        {"attention_cluster_score_fifo_port_wait_cycles", "Cycles waiting for score FIFO read or write ports", "cycles", 1},
-        {"attention_cluster_score_fifo_backpressure_stalls", "Rejected score FIFO producer writes", "stalls", 1},
-        {"attention_cluster_p_fifo_reservations", "Reserved direct-P tile slots", "slots", 1},
-        {"attention_cluster_p_fifo_releases", "Released direct-P tile slots", "slots", 1},
-        {"attention_cluster_p_fifo_cancelled", "Direct-P tile slots released by cancellation", "slots", 1},
-        {"attention_cluster_p_fifo_writes", "Timed SFU normalize writes to direct-P SRAM", "writes", 1},
-        {"attention_cluster_p_fifo_write_bytes", "Bytes written to direct-P SRAM", "bytes", 1},
-        {"attention_cluster_p_fifo_reads", "Timed PV reads from direct-P SRAM", "reads", 1},
-        {"attention_cluster_p_fifo_read_bytes", "Bytes read from direct-P SRAM", "bytes", 1},
-        {"attention_cluster_p_fifo_port_wait_cycles", "Cycles waiting for direct-P SRAM ports", "cycles", 1},
-        {"attention_cluster_p_fifo_backpressure_stalls", "Rejected direct-P reservations or reads", "stalls", 1},
+        {"attention_cluster_score_ltcm_producer_writes", "Timed array-to-LTCM score writes", "writes", 1},
+        {"attention_cluster_score_ltcm_producer_bytes", "Array-to-LTCM score bytes", "bytes", 1},
+        {"attention_cluster_score_ltcm_reads", "Timed LTCM score reads by Softmax", "reads", 1},
+        {"attention_cluster_score_ltcm_read_bytes", "LTCM score bytes read by Softmax", "bytes", 1},
+        {"attention_cluster_score_ltcm_internal_writes", "Timed intermediate Softmax writes to the score LTCM", "writes", 1},
+        {"attention_cluster_score_ltcm_internal_write_bytes", "Intermediate Softmax bytes written to the score LTCM", "bytes", 1},
+        {"attention_cluster_score_ltcm_backpressure_stalls", "Rejected score LTCM producer writes", "stalls", 1},
+        {"attention_cluster_p_ltcm_reservations", "Reserved direct-P tile slots", "slots", 1},
+        {"attention_cluster_p_ltcm_releases", "Released direct-P tile slots", "slots", 1},
+        {"attention_cluster_p_ltcm_cancelled", "Direct-P tile slots released by cancellation", "slots", 1},
+        {"attention_cluster_p_ltcm_writes", "Timed SFU normalize writes to P in LTCM", "writes", 1},
+        {"attention_cluster_p_ltcm_write_bytes", "Bytes written to P in LTCM", "bytes", 1},
+        {"attention_cluster_p_ltcm_reads", "Timed PV reads from P in LTCM", "reads", 1},
+        {"attention_cluster_p_ltcm_read_bytes", "Bytes read from P in LTCM", "bytes", 1},
+        {"attention_cluster_p_ltcm_backpressure_stalls", "Rejected direct-P reservations or reads", "stalls", 1},
         {"sfu_primitive_elems", "Logical primitive elements processed by SFU", "elements", 1},
         {"sfu_partial_submits", "Softmax partial stats submitted", "partials", 1},
         {"sfu_partial_done", "Softmax partial stats completed", "partials", 1},
@@ -554,6 +567,7 @@ public:
                        SFUVectorResult* result) override;
     AttentionClusterAdmission attentionTileAdmission(
         const AttentionTileRequest& request) const override;
+    bool configureAttentionTileStorage(uint64_t base, uint64_t bytes) override;
     bool reserveAttentionScoreSlot(
         uint32_t slot, const AttentionClusterTag& tag, size_t elements) override;
     bool writeAttentionScoreBeatAsync(
@@ -576,6 +590,11 @@ public:
     void cancelAttentionClusterGeneration(uint64_t generation) override;
     bool completionTick(uint64_t tag, uint64_t* tick) const override;
     bool wait(uint64_t tag, uint64_t* status) override;
+    void bindTEInputConverter(TEInputConversionAPI* converter) override {
+        inputConversionPort_ = converter;
+        inputConversionEnabled_ = converter && converter->inputConversionEnabled() && arithmetic_.fp16();
+    }
+    void bindWorkerAlu(WorkerAlu* alu) override;
     void bindGlobalMemory(GlobalMemoryAPI* globalMem) override;
     void setCoreInfo(uint32_t coreId, uint32_t activeWorkerCores) override;
     void receiveControlMessage(const ControlTransportMessage& message) override;
@@ -610,6 +629,7 @@ private:
         std::vector<SFUTileRowStats> rowStats;
         std::vector<float> inputTile;
         bool normalizeReady;
+        bool conversionPending = false;
     };
 
     struct PrimitiveOpState {
@@ -627,6 +647,8 @@ private:
         uint64_t tag;
         SFUStatus status;
         uint64_t processedElems;
+        uint32_t childIndex = 0;
+        PrimitiveOpState child = {};
     };
 
     struct JobOpState {
@@ -635,6 +657,8 @@ private:
         uint64_t tag;
         SFUStatus status;
         uint64_t processedElems;
+        bool conversionPending = false;
+        uint64_t conversionId = 0;
         uint64_t rowEngineIssueTick;
         uint64_t rowEngineStartTick;
         uint64_t rowEngineReadyTick;
@@ -670,6 +694,7 @@ private:
             TensorRowEngineStage stage = TensorRowEngineStage::Max;
             uint32_t chunkBegin = 0;
             uint64_t pendingLocalTag = 0;
+            bool inputConverted = false, conversionPending = false;
             float rowMax = 0.0f;
             double rowSum = 0.0;
             std::vector<float> reductionPartials;
@@ -684,7 +709,22 @@ private:
             double pendingLNew = 0.0;
             TensorRowEngineEventKind pendingHardwareCompletionKind =
                 TensorRowEngineEventKind::ResourceDone;
+            size_t aluMicroIndex = 0;
+            WorkerAlu::SpecialRequest aluSpecial;
+            WorkerAlu::SpecialRequest onlineAlphaSpecial;
+            bool onlineAlphaSubIssued = false;
+            bool onlineAlphaReady = false;
+            bool onlineRowSumReady = false;
+            uint32_t prefetchedSoftmaxSubChunk = UINT32_MAX;
+            uint64_t prefetchedSoftmaxSubDone = 0;
+            size_t chunkReductionWidth = 0;
+            float chunkReductionValue = 0.0f;
+            bool chunkReductionActive = false;
+            bool chunkReductionWaiting = false;
+            bool aluProgramActive = false;
+            std::vector<std::pair<int,size_t>> aluProgram;
             uint64_t traceHardwareSubmit = 0, traceHardwareStart = 0, traceHardwareRequest = 0;
+            uint64_t traceMathAttempt = 0;
             const char* traceHardwareResource = "unknown";
             std::vector<float> laneValues;
             std::vector<float> residentValues;
@@ -692,6 +732,7 @@ private:
 
         ControlTransportMessage dispatch;
         uint64_t scratchAddr;
+        uint64_t localPackedPAddr = 0;
         uint32_t nextRow;
         uint32_t rowsCompleted;
         bool localTileMode = false;
@@ -709,6 +750,11 @@ private:
         uint32_t pSlot = UINT32_MAX;
         AttentionClusterTag pTag = {};
         bool tileStreamActive = false;
+        bool bandStream = false;
+        bool overlapOutput = false, outputRetryScheduled = false;
+        uint64_t pendingOutputTag = 0;
+        AttentionRowDrain outputDrain;
+        size_t tileStreamOffsetBytes = 0;
         uint64_t pendingTileStreamTag = 0;
         uint64_t tileStreamReadyCycle = 0;
         std::vector<float> tileScoreValues;
@@ -727,26 +773,6 @@ private:
     };
 
     using TensorWorkerKey = std::tuple<uint64_t, uint64_t, uint32_t>;
-
-    struct PendingAttentionScoreWrite {
-        uint64_t generation = 0;
-        uint32_t slot = UINT32_MAX;
-        AttentionClusterTag tag = {};
-        size_t offset = 0;
-        std::vector<float> values;
-        uint64_t transferTag = 0;
-        AttentionScoreWriteCallback callback;
-    };
-
-    struct PendingAttentionPRead {
-        uint64_t generation = 0;
-        uint32_t slot = UINT32_MAX;
-        AttentionClusterTag tag = {};
-        size_t offset = 0;
-        size_t count = 0;
-        uint64_t transferTag = 0;
-        AttentionPReadCallback callback;
-    };
 
     bool readSoftmaxDescriptor(uint64_t descAddr, SFUSoftmaxTileDesc* desc);
     SFUStatus validateSoftmaxDescriptor(const SFUSoftmaxTileDesc& desc) const;
@@ -797,11 +823,18 @@ private:
     void issueTensorLocalWrite(const TensorWorkerKey& key, uint32_t contextIndex);
     void issueAttentionTileStreamRead(const TensorWorkerKey& key);
     void issueAttentionTileStreamWrite(const TensorWorkerKey& key);
+    void pumpAttentionPackedOutput(const TensorWorkerKey& key);
     void scheduleAttentionTileStreamEvent(
         const TensorWorkerKey& key, TensorRowEngineEventKind kind,
         uint64_t localTag, uint64_t readyCycle);
     void scheduleAttentionRowDispatch(const TensorWorkerKey& key);
     void advanceTensorRowChunk(const TensorWorkerKey& key, uint32_t contextIndex);
+    void issueTensorOnlineAlpha(const TensorWorkerKey& key, uint32_t contextIndex);
+    void traceAttentionMath(const TensorWorkerKey& key,uint32_t contextIndex,
+        const char* channel,const char* op,uint64_t attempt,uint64_t specialBegin,
+        uint64_t inputDone,uint64_t issue,uint64_t computeDone,uint64_t visible,size_t elements);
+    void traceAttentionMark(const TensorWorkerKey& key,uint32_t contextIndex,const char* event);
+    void pumpTensorChunkReduction(const TensorWorkerKey& key, uint32_t contextIndex);
     void completeTensorRow(const TensorWorkerKey& key, uint32_t contextIndex);
     void scheduleTensorLocalRetry(const TensorWorkerKey& key,
                                   uint32_t contextIndex,
@@ -817,10 +850,6 @@ private:
     void handleTensorRowEngineEvent(SST::Event* event);
     void advanceVectorPipeline();
     void finishTensorWorker(const TensorWorkerKey& key, bool ok);
-    uint64_t scheduleScoreFifoPort(uint64_t bytes, bool write);
-    void completeAttentionScoreWrite(uint64_t pendingId);
-    void completeAttentionPRead(uint64_t pendingId);
-    uint64_t schedulePFifoPort(uint64_t bytes, bool write);
     uint64_t rowEngineCurrentCycle() const;
     uint64_t tensorWorkerHostAddress(const ControlTransportMessage& message,
                                      uint32_t row,
@@ -855,6 +884,12 @@ private:
     uint64_t rowEngineScratchpadBytes_;
     uint64_t rowEngineTimebaseTicksPerSecond_;
     uint64_t rowEngineFreeTick_;
+    bool inputConversionEnabled_ = false;
+    TEInputConversionAPI* inputConversionPort_ = nullptr; // TE owns the resource
+    uint64_t nextInputConversionId_ = 0;
+    void advancePrimitiveBatch(uint64_t tag);
+    void submitInputConversion(size_t count, std::function<bool()> valid,
+        std::function<void(size_t,size_t)> convert, std::function<void()> done);
     TensorHardwarePipeline scalePipeline_;
     TensorHardwarePipeline maxComparePipeline_;
     TensorHardwarePipeline maxReductionPipeline_;
@@ -868,6 +903,14 @@ private:
     TensorHardwarePipeline normalizePipeline_;
     TensorHardwarePipeline vectorOpPipeline_;
     TensorHardwarePipeline rowReductionPipeline_, rowRsqrtPipeline_, rowDividePipeline_, rowReadPipeline_, rowWritePipeline_;
+    uint32_t executionReplicas_ = 1;
+    uint32_t specialReplicas_ = 1;
+    bool attentionFusedControl_ = false;
+    bool attentionSoftmaxOverlap_ = false;
+    bool attentionReductionOverlap_ = false;
+    uint64_t attentionEmptyCommandsElided_ = 0;
+    WorkerAlu* workerAlu_ = nullptr;
+    TensorHardwarePipeline siluDirectPipeline_;
     std::unique_ptr<SFUVectorPipeline> vectorScheduler_;
     std::unique_ptr<SFURowPipeline> rowScheduler_;
     std::map<uint64_t, SFUVectorResult*> rowResults_;
@@ -902,20 +945,10 @@ private:
     uint64_t distributedReductionResponseInboxHighWater_ = 0;
     bool attentionClusterEnable_ = false;
     BusyActivityTracker attentionClusterSfuActivity_;
-    AttentionScoreFifo attentionScoreFifo_;
-    uint64_t attentionScoreFifoBytesPerCycle_ = 64;
-    uint64_t attentionScoreFifoLatencyCycles_ = 1;
-    uint32_t attentionScoreFifoQueueDepth_ = 64;
-    uint64_t attentionScoreFifoNextReadCycle_ = 0;
-    uint64_t attentionScoreFifoNextWriteCycle_ = 0;
-    uint64_t nextAttentionScoreWriteId_ = 1;
-    std::unordered_map<uint64_t, PendingAttentionScoreWrite>
-        pendingAttentionScoreWrites_;
-    AttentionScoreFifo attentionPFifo_;
-    uint64_t attentionPFifoNextReadCycle_ = 0;
-    uint64_t attentionPFifoNextWriteCycle_ = 0;
-    uint64_t nextAttentionPReadId_ = 1;
-    std::unordered_map<uint64_t, PendingAttentionPRead> pendingAttentionPReads_;
+    AttentionTileResidency attentionScoreTiles_;
+    AttentionTileResidency attentionPTiles_;
+    uint64_t attentionTileStorageBase_=0;
+    bool attentionTileStorageConfigured_=false;
 
     GlobalMemoryAPI* globalMem_;
     SST::Output output_;
@@ -978,23 +1011,21 @@ private:
     Statistic<uint64_t>* statAttentionClusterSfuIdleGap_;
     Statistic<uint64_t>* statAttentionClusterSfuMaxConcurrency_;
     Statistic<uint64_t>* statAttentionClusterSfuBackpressureStalls_;
-    Statistic<uint64_t>* statAttentionClusterScoreFifoProducerWrites_;
-    Statistic<uint64_t>* statAttentionClusterScoreFifoProducerBytes_;
-    Statistic<uint64_t>* statAttentionClusterScoreFifoReads_;
-    Statistic<uint64_t>* statAttentionClusterScoreFifoReadBytes_;
-    Statistic<uint64_t>* statAttentionClusterScoreFifoInternalWrites_;
-    Statistic<uint64_t>* statAttentionClusterScoreFifoInternalWriteBytes_;
-    Statistic<uint64_t>* statAttentionClusterScoreFifoPortWaitCycles_;
-    Statistic<uint64_t>* statAttentionClusterScoreFifoBackpressureStalls_;
-    Statistic<uint64_t>* statAttentionClusterPFifoReservations_;
-    Statistic<uint64_t>* statAttentionClusterPFifoReleases_;
-    Statistic<uint64_t>* statAttentionClusterPFifoCancelled_;
-    Statistic<uint64_t>* statAttentionClusterPFifoWrites_;
-    Statistic<uint64_t>* statAttentionClusterPFifoWriteBytes_;
-    Statistic<uint64_t>* statAttentionClusterPFifoReads_;
-    Statistic<uint64_t>* statAttentionClusterPFifoReadBytes_;
-    Statistic<uint64_t>* statAttentionClusterPFifoPortWaitCycles_;
-    Statistic<uint64_t>* statAttentionClusterPFifoBackpressureStalls_;
+    Statistic<uint64_t>* statAttentionClusterScoreLtcmProducerWrites_;
+    Statistic<uint64_t>* statAttentionClusterScoreLtcmProducerBytes_;
+    Statistic<uint64_t>* statAttentionClusterScoreLtcmReads_;
+    Statistic<uint64_t>* statAttentionClusterScoreLtcmReadBytes_;
+    Statistic<uint64_t>* statAttentionClusterScoreLtcmInternalWrites_;
+    Statistic<uint64_t>* statAttentionClusterScoreLtcmInternalWriteBytes_;
+    Statistic<uint64_t>* statAttentionClusterScoreLtcmBackpressureStalls_;
+    Statistic<uint64_t>* statAttentionClusterPLtcmReservations_;
+    Statistic<uint64_t>* statAttentionClusterPLtcmReleases_;
+    Statistic<uint64_t>* statAttentionClusterPLtcmCancelled_;
+    Statistic<uint64_t>* statAttentionClusterPLtcmWrites_;
+    Statistic<uint64_t>* statAttentionClusterPLtcmWriteBytes_;
+    Statistic<uint64_t>* statAttentionClusterPLtcmReads_;
+    Statistic<uint64_t>* statAttentionClusterPLtcmReadBytes_;
+    Statistic<uint64_t>* statAttentionClusterPLtcmBackpressureStalls_;
     Statistic<uint64_t>* statPrimitiveElems_;
     Statistic<uint64_t>* statVectorOps_;
     Statistic<uint64_t>* statVectorElems_;

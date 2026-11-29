@@ -1,4 +1,0 @@
-wave,worker,manager,mode,kind,job,step,start_cycle,worker_start_cycle,worker_end_cycle,end_cycle,hbm_read_bytes,hbm_write_bytes,reuse_windows,array_launches,decode_parallel_n,tu_group_max,weight_slot_high_water,tu_launch_mask,tu_completion_mask
-1,2,0,1,1,0,1,57,89,4603,4622,33540,258,0,9,13,3,3,7,7
-1,0,0,1,1,0,1,57,67,4684,4695,49794,384,0,9,13,3,3,7,7
-1,1,0,1,1,0,1,57,78,4775,4790,49794,384,0,9,13,3,3,7,7
