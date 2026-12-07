@@ -23,7 +23,7 @@ def record_provenance(path,libraries,backend):
     files.extend([ROOT/'experiment/resident_evidence.py',ROOT/'experiment/dataflow_plan.py',ROOT/'experiment/reference_gemm.py',ROOT/'experiment/reference_gemm.cpp',ROOT/'experiment/architecture.py',ROOT/'experiment/weight_layout.py',ROOT/'experiment/attention_pipeline.py',ROOT/'experiment/run.py',ROOT/'experiment/build.py',ROOT/'experiment/elements.cpp',
                   ROOT/'test/attention_cluster_8qk_8pv/sfu_fp16_v5_reference.py'])
     files.extend(ROOT/'experiment'/name for name in (
-        'network_build.py', 'prefill_optimized.py', 'scheduling.py', 'replay_pipeline.py'))
+        'network_build.py', 'prefill_optimized.py', 'prefill_experiment.py', 'scheduling.py', 'replay_pipeline.py'))
     if (path / 'prefill_guest').exists() and os.environ.get('HYBRID_PREFILL_ROCC') == '1':
         files.extend([path / 'prefill_guest', ROOT / 'experiment/prefill_guest_config.py',
                       ROOT / 'software/native/apps/prefill_guest.cpp'])

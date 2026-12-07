@@ -225,6 +225,7 @@ def write_resident_groups(path, tasks, resident, readers, checks, tensor):
                     groups.append((users[0], group))
                     for position in positions:
                         del views[position]
+
     with (path / 'ltcm_resident_groups.bin').open('wb') as stream:
         stream.write(struct.pack('<2Q', 1, len(groups)))
         for first_reader, producers in sorted(groups):
@@ -297,47 +298,54 @@ def write_required_residency(path, tasks, resident, readers, dependencies, windo
     return len(selected)
 
 
-def write_peer_activations(path, tasks, views, checks, tensor, consumers):
-    """Find disjoint pairs of Down stripes whose full input can be exchanged."""
+def write_peer_activations(path, tasks, views, tensor, consumers, same_worker=False):
+    """Find GEMM inputs fully covered by the hardware's tiled SFU handoff."""
     stripes = defaultdict(list)
     pieces = defaultdict(list)
     for index, (task, (reads, writes)) in enumerate(zip(tasks, views, strict=True)):
         if task[2] or len(writes) != 1:
             continue
-        name, _ = checks[tensor(writes[0])]
-        if task[3] == 1 and name.endswith('.down') and not task[16] and not task[31]:
-            stripes[reads[0]].append(index)
-        elif task[3] == 2 and task[16] == 6 and name.endswith('.swiglu'):
-            pieces[tensor(writes[0])].append((index, writes[0]))
+        if task[3] == 1 and not task[16] and not task[31]:
+            activation = reads[0]
+            _, rows, cols, stride, step, elem = activation
+            if (rows, cols, step, elem) == (64, 8192, 2, 2) and stride >= cols * elem:
+                stripes[activation].append(index)
+        elif task[3] == 2 and task[16] == 6:
+            output = writes[0]
+            if (output[1], output[2], output[4], output[5]) == (16, 512, 2, 2):
+                pieces[tensor(output)].append((index, output))
     groups = []
     for view, readers in stripes.items():
-        if len(readers) != 2:
+        if len(readers) != 2 and not (same_worker and len(readers) == 1):
             continue
         workers = {tasks[reader][1] for reader in readers}
         base, rows, cols, stride, step, elem = view
-        if len(workers) != 2 or rows != 64 or cols != 8192 or step != 2 or elem != 2:
+        if len(workers) != len(readers):
             continue
+        reader_set = set(readers)
         covered = set()
         members = []
         for index, (address, height, width, rs, cs, size) in pieces[tensor(view)]:
             row, col = divmod(address - base, stride)
             if row < 0 or row + height > rows or col + width * elem > cols * elem:
                 continue
-            if (consumers[index] != set(readers) or tasks[index][1] not in workers
+            if (index >= readers[0] or consumers[index] != reader_set or tasks[index][1] not in workers
                     or (rs, cs, size) != (stride, step, elem)
-                    or height != 16 or width != 512 or row % 16 or col % 1024):
+                    or row % 16 or col % (width * elem)):
                 break
             if (row, col) in covered:
                 raise ValueError('Overlapping peer activation pieces')
             covered.add((row, col))
             members.append(index)
         else:
-            if sum(16 * 512 for _ in members) == rows * cols:
+            if len(covered) * 16 * 512 == rows * cols:
                 groups.append((readers, members))
     with (path / 'ltcm_peer_activations.bin').open('wb') as stream:
-        stream.write(struct.pack('<2Q', 1, len(groups)))
+        stream.write(struct.pack('<2Q', 2 if same_worker else 1, len(groups)))
         for readers, members in groups:
             fields = [*readers, len(members), *members]
+            if same_worker:
+                fields.insert(0, len(readers))
             stream.write(struct.pack(f'<{len(fields)}Q', *fields))
     return groups
 
@@ -471,6 +479,62 @@ def write_attention_continuations(path, tasks, resident, readers, checks, tensor
         for pair in pairs:
             stream.write(struct.pack('<2Q', *pair))
     return len(pairs)
+
+
+def write_gemm_input_tiles(path, tasks, views, dependencies, tensor, checks, peer_groups,
+                           stream_norm=False):
+    """List the A producers for each K tile and the task-wide launch barriers."""
+    peer_readers = {reader for readers, _ in peer_groups if len(readers) == 2 for reader in readers}
+    planned = []
+    norm_writers = set()
+    for reader, task in enumerate(tasks):
+        if task[2] or task[3] != 1 or task[16] or task[31] or reader in peer_readers:
+            continue
+        activation, weight = views[reader][0]
+        base, rows, cols, row_stride, col_stride, elem = activation
+        if elem != 2 or col_stride != 2:
+            continue
+        tensor_id = tensor(activation)
+        storage = checks[tensor_id][1]
+        producers = {}
+        for writer in dependencies[reader]:
+            overlaps = [view for view in views[writer][1]
+                        if tensor(view) == tensor_id and rectangles_overlap(activation, view, storage)]
+            if overlaps:
+                producers[writer] = overlaps
+        if not producers:
+            continue
+        barriers = set(dependencies[reader]) - producers.keys()
+        for writer, outputs in producers.items():
+            producer = tasks[writer]
+            if (stream_norm and producer[3] == 2 and producer[16] == 2
+                    and producer[8] == cols == 2048 and producer[15] == 2
+                    and all((output[0] - base) % row_stride == 0 for output in outputs)):
+                norm_writers.add(writer)
+            # A copy on this worker needs both execution lanes. Vector producers
+            # can run on the SFU lane while the GEMM occupies the TU lane.
+            if (producer[3] not in (2, 3)
+                    or (producer[1] == task[1] and producer[3] != 2)
+                    or any(tensor(output) == tensor(weight) for output in outputs)):
+                barriers.add(writer)
+            else:
+                barriers.update(set(dependencies[writer]) - producers.keys())
+        tiles = []
+        for col in range(0, cols, 64):
+            view = (base + col * elem, rows, min(64, cols - col), row_stride, col_stride, elem)
+            tiles.append([writer for writer, outputs in producers.items()
+                          if any(rectangles_overlap(view, output, storage) for output in outputs)])
+        planned.append((reader, sorted(barriers), tiles))
+    with (path / 'ltcm_gemm_input_tiles.bin').open('wb') as stream:
+        stream.write(struct.pack('<2Q', 2 if stream_norm else 1, len(planned)))
+        for reader, barriers, tiles in planned:
+            stream.write(struct.pack('<3Q', reader, len(barriers), len(tiles)))
+            stream.write(struct.pack(f'<{len(barriers)}Q', *barriers))
+            for writers in tiles:
+                stream.write(struct.pack(f'<{len(writers) + 1}Q', len(writers), *writers))
+        if stream_norm:
+            stream.write(struct.pack(f'<{len(norm_writers) + 1}Q', len(norm_writers), *sorted(norm_writers)))
+    return len(planned)
 
 
 def plan(program,path):
@@ -653,12 +717,17 @@ def plan(program,path):
             target_readers=getattr(program, 'ffn_row_readers', None))
     peer_groups = []
     if dynamic and program.config.get('ltcm_peer_activations'):
-        peer_groups = write_peer_activations(path, tasks, views, checks, tensor, consumers)
+        peer_groups = write_peer_activations(path, tasks, views, tensor, consumers,
+                                             same_worker=program.config.get('ltcm_prefill_producer_a', False))
         fusion_groups['ltcm_peer_activations'] = len(peer_groups)
     if dynamic and program.config.get('ltcm_prefill_exchanges'):
         fusion_groups['ltcm_prefill_exchanges'] = write_prefill_exchanges(
             path, tasks, views, checks, tensor, output_consumers,
             {producer for _, members in peer_groups for producer in members})
+    if dynamic and program.config.get('ltcm_prefill_tile_stream'):
+        fusion_groups['ltcm_gemm_input_tiles'] = write_gemm_input_tiles(
+            path, tasks, views, dependencies, tensor, checks, peer_groups,
+            stream_norm=program.config.get('ltcm_prefill_norm_tiles', False))
     with (path/'schedule.bin').open('wb') as f:
         f.write(struct.pack('<Q',len(tasks)))
         for deps in dependencies:

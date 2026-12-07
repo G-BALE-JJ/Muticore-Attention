@@ -56,6 +56,7 @@ public:
             r.input->size() % r.rowWidth || r.input->size() > 8192 ||
             (r.op != SFUVectorOp::Rope && r.op != SFUVectorOp::RmsNorm) ||
             uint64_t(r.rowWidth) * 8 > rowBytes_ || jobs_.size() >= maxRequests_) return false;
+        if (r.writeColumns && (r.op != SFUVectorOp::RmsNorm || r.rowWidth % outputTile)) return false;
         const size_t rows = r.input->size() / r.rowWidth;
         if (r.op == SFUVectorOp::RmsNorm) {
             if (r.coefficients->size() != r.rowWidth || !std::isfinite(r.epsilon) ||
@@ -78,6 +79,10 @@ public:
         job.input = *r.input; job.coefficients = *r.coefficients;
         if (r.op == SFUVectorOp::Rope) job.positions = *r.positions;
         job.output = r.op == SFUVectorOp::Rope ? job.input : std::vector<double>(job.input.size());
+        if (r.writeColumns) {
+            job.writeColumns = r.writeColumns;
+            job.tileElements.resize(r.rowWidth / outputTile);
+        }
         *id = ++sequence_; jobs_.emplace(*id, std::move(job)); stagingUsed_ += bytes;
         stagingHighWater = std::max(stagingHighWater, stagingUsed_);
         requestHighWater = std::max(requestHighWater, jobs_.size()); return true;
@@ -144,12 +149,11 @@ public:
                 auto& job = jobs_.at(c.job); ++job.finished;
                 rowUsed_ -= job.width * 8;
                 const auto jobId = c.job; rows_.erase(token.context);
-                if (job.finished == job.input.size() / job.width) {
-                    completed_.push_back({jobId, job.submitted, done, job.op, std::move(job.output)});
-                    stagingUsed_ -= job.bytes; jobs_.erase(jobId);
-                }
+                if (!job.writeColumns && job.finished == job.input.size() / job.width)
+                    finishJob(jobs_.find(jobId), done);
             }
         }
+        drainColumns(now);
         admitRows(now);
         if(active() && (!stepped_ || lastStepCycle_ != now)) ++activeCycles;
         stepped_ = true; lastStepCycle_ = now;
@@ -263,13 +267,60 @@ public:
     uint64_t portWaitCycles[3]={}, portIssues[3]={};
     uint64_t resourceBackpressure = 0, admissionBackpressure = 0, readBytes = 0, writeBytes = 0;
 private:
+    static constexpr size_t outputTile = 64;
     struct Job {
         SFUVectorOp op{}; uint64_t submitted = 0;
         size_t width = 0, activeWidth = 0, stride = 0, offset = 0;
         size_t nextRow = 0, finished = 0, bytes = 0; float epsilon = 0;
         std::vector<double> input, coefficients, output;
         std::vector<uint32_t> positions;
+        decltype(SFUVectorRequest::writeColumns) writeColumns;
+        std::vector<size_t> tileElements;
+        size_t nextTile = 0;
+        size_t drainEnd = 0, drainRemaining = 0;
+        uint64_t drainReady = 0;
+        bool outputInFlight = false;
     };
+    void finishJob(std::map<uint64_t, Job>::iterator it, uint64_t now) {
+        auto& job = it->second;
+        completed_.push_back({it->first, job.submitted, now, job.op, std::move(job.output)});
+        stagingUsed_ -= job.bytes;
+        jobs_.erase(it);
+    }
+    void drainColumns(uint64_t now) {
+        for (auto it = jobs_.begin(); it != jobs_.end();) {
+            auto current = it++;
+            auto& job = current->second;
+            if (!job.writeColumns || job.outputInFlight) continue;
+            const auto rows = job.input.size() / job.width;
+            if (job.drainEnd == job.nextTile) {
+                while (job.drainEnd < job.tileElements.size() &&
+                       job.tileElements[job.drainEnd] == rows * outputTile) ++job.drainEnd;
+                if (job.drainEnd == job.nextTile) {
+                    if (job.nextTile == job.tileElements.size() && job.finished == rows) finishJob(current, now);
+                    continue;
+                }
+                job.drainRemaining = (job.drainEnd - job.nextTile) * outputTile * rows;
+            }
+            if (job.drainRemaining) {
+                uint64_t done = 0;
+                if (read_.reserve(now, &done)) {
+                    const auto elements = std::min(job.drainRemaining, readElements_);
+                    job.drainRemaining -= elements;
+                    readBytes += elements * 2;
+                    job.drainReady = done;
+                    ++portIssues[static_cast<size_t>(Port::Read)];
+                }
+                continue;
+            }
+            if (now < job.drainReady) continue;
+            const auto begin = job.nextTile;
+            job.nextTile = job.drainEnd;
+            job.outputInFlight = true;
+            job.writeColumns(begin * outputTile, (job.drainEnd - begin) * outputTile, job.output,
+                             [this, id=current->first]{jobs_.at(id).outputInFlight = false;});
+        }
+    }
     struct Beat {
         size_t cursor=0,count=0,micro=0; Port port=Port::Write; bool busy=false,finished=false;
         std::vector<float> values, residuals,leftHi,leftLo,rightHi,rightLo;
@@ -578,8 +629,10 @@ private:
                 c.gamma[i] = j.op == SFUVectorOp::Rope && i >= j.activeWidth ? 0 : vectorFp16Value(j.coefficients[coefficient]);
             } else if (c.phase == Phase::InputScale) c.x[i]=b.values[k];
             else if (c.phase == Phase::Gamma || c.phase == Phase::RopeMerge ||
-                     (fused() && (c.phase==Phase::RopeLeft || (compensated(c) && c.phase==Phase::Scale))))
+                     (fused() && (c.phase==Phase::RopeLeft || (compensated(c) && c.phase==Phase::Scale)))) {
                 j.output[base+i] = vectorFp16Value(b.values[k]);
+                if (j.writeColumns) ++j.tileElements[i / outputTile];
+            }
             else if (c.phase == Phase::RopeRight) c.other[i] = b.values[k];
             else {c.work[i] = b.values[k];if(pairOutput(c))c.other[i]=b.residuals[k];}
         }

@@ -8,4 +8,4 @@
 
 `docs/SFU_FP16_INTEGRATION_2026-10-29.md` 保留为历史记录，其中的旧 prefill FAIL 不覆盖本次 v4 结果。
 
-后续开发按 [除法复用 Recip LUT 计划](SFU_RECIP_DIVISION_PLAN_2026-11-01.md) 推进：保持每 SFU 一组 16-lane Vector ALU，一般除法逐步降低为共享倒数 LUT、乘法及必要的修正微操作，通过数值与端到端验收后再移除独立 DIV 资源。该计划尚未实现。
+本文记录 2026-10-31 的 FP16 v4 状态。后续实现采用共享倒数 LUT，当前 SFU v5 的资源配置见项目说明。[当前 Hybrid 架构](../AGENTS.md#current-hybrid-architecture-2026-11-09)

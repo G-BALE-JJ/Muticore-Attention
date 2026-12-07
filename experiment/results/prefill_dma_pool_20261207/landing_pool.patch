@@ -1,0 +1,317 @@
+--- a/src/sst/elements/golem/hybrid/networkMemory.h
++++ b/src/sst/elements/golem/hybrid/networkMemory.h
+@@ -22,9 +22,9 @@
+     enum class Priority { Demand, Prefetch };
+     using Traffic = std::shared_ptr<Priority>;
+     explicit NetworkMemory(GlobalMemoryAPI* gm, LTCMManager* manager = nullptr, bool prioritizeDemand = false,
+-                           bool profileDemand = false, bool reuseLanding = false)
++                           bool profileDemand = false, bool reuseLanding = false, bool poolLandings = false)
+         : gm_(gm), manager_(manager), prioritizeDemand_(prioritizeDemand), profileDemand_(profileDemand),
+-          reuseLanding_(reuseLanding) {}
++          reuseLanding_(reuseLanding), poolLandings_(poolLandings) {}
+     uint64_t readBytes = 0, writeBytes = 0;
+     static constexpr size_t slots=16;
+     struct LandingWait {
+@@ -37,12 +37,17 @@
+     std::array<LandingWait,2> landingWait;
+     struct LandingStats {
+         uint64_t allocations=0, reuses=0, releases=0, idlePageCycles=0;
++        size_t peakPoolObjects=0, peakPoolPages=0;
++        uint64_t pooledTransfers=0, singlePageAllocations=0;
+     };
+     const LandingStats& landingStats() const { return landingStats_; }
+     uint64_t speculativeReadFragments() const { return speculativeReadFragments_; }
+     uint64_t overlappingReadFragments() const { return overlappingReadFragments_; }
+     uint64_t directReadBytes() const { return directReadBytes_; }
+-    bool idle() const { return jobs_.empty() && directReads_.empty() && active_ == 0 && local_.empty() && idleLandings_.empty(); }
++    bool idle() const {
++        return jobs_.empty() && directReads_.empty() && active_==0 && local_.empty() &&
++            idleLandings_.empty() && landingGroups_.empty();
++    }
+     bool prefetchHeadroom() const { return active_ < slots / 2 && jobs_.size() < slots / 2; }
+     size_t residentReadWindow(size_t limit) const {
+         const auto ports=gm_->localReadPorts();
+@@ -54,7 +59,8 @@
+         if (active_ || gm_->localReadBacklog() > ports) return std::min(limit, 2 * ports);
+         return limit;
+     }
+-    size_t demandLandingHeadroom() const {
++    struct LandingHeadroom { size_t pages, entries; };
++    LandingHeadroom demandLandingHeadroom(size_t minimum = 0, size_t limit = slots) const {
+         const auto available = slots - active_;
+         size_t pending = 0;
+         for (const auto& job : jobs_) {
+@@ -63,8 +69,19 @@
+                 if (pending >= available) break;
+             }
+         }
+-        const auto headroom = pending || active_ ? std::min(pending, available) : 1;
+-        return headroom - std::min(headroom, idleLandings_.size());
++        const auto desired = pending || active_ ? std::min(pending, available) : 1;
++        if (!poolLandings_) {
++            const auto shortfall = desired - std::min(desired, idleLandings_.size());
++            const auto reserved = std::clamp(shortfall, minimum, limit);
++            return {reserved, reserved};
++        }
++        const auto needed = std::clamp(desired, minimum, limit);
++        const auto idle = poolPages() - active_;
++        const auto missing = needed - std::min(needed, idle);
++        if (!missing) return {0, 0};
++        const auto quantum = useSingleLanding_ ? size_t{1} : landingGroupPages;
++        const auto entries = (missing + quantum - 1) / quantum;
++        return {std::min(slots - poolPages(), entries * quantum), entries};
+     }
+     const std::map<uint64_t,uint64_t>& demandWaitHistogram() const { return demandWaitHistogram_; }
+     void releaseIdleLandings() {
+@@ -73,9 +90,17 @@
+             ++landingStats_.releases;
+         }
+         idleLandings_.clear();
++        landingGroups_.erase(std::remove_if(landingGroups_.begin(), landingGroups_.end(),
++            [this](const LandingGroup& group) {
++                if (group.busyMask) return false;
++                manager_->close(group.handle);
++                ++landingStats_.releases;
++                return true;
++            }), landingGroups_.end());
+     }
+     void tick(uint64_t cycle = 0, bool decode = false, bool workspaceWaiting = false) {
+-        landingStats_.idlePageCycles += (cycle - lastTick_) * idleLandings_.size();
++        const auto idlePages = poolLandings_ ? poolPages() - active_ : idleLandings_.size();
++        landingStats_.idlePageCycles += (cycle - lastTick_) * idlePages;
+         lastTick_ = cycle;
+         workspaceWaiting_ = workspaceWaiting;
+         if (workspaceWaiting_ || jobs_.empty()) releaseIdleLandings();
+@@ -102,16 +127,9 @@
+             const bool demand = !job->traffic || *job->traffic == Priority::Demand;
+             uint64_t landing = 0;
+             uint64_t grant = 0;
+-            if (!idleLandings_.empty()) {
+-                landing = idleLandings_.back();
+-                idleLandings_.pop_back();
+-                ++landingStats_.reuses;
+-            } else if (manager_) {
+-                std::vector<uint64_t> handles;
++            if (manager_) {
+                 using Result=LTCMManager::ReserveResult;
+-                const auto result=manager_->reserveDetailed(
+-                    {{reuseLanding_ ? hbmPage : job->spans.at(job->next).size, LTCMManager::Use::DMA}},
+-                    0,0,handles,grant);
++                const auto result = acquireLanding(job->spans.at(job->next).size, landing, grant);
+                 if (result!=Result::Granted) {
+                     if (profileDemand_ && demand && job->firstBlocked == UINT64_MAX)
+                         job->firstBlocked = cycle;
+@@ -125,8 +143,6 @@
+                     }
+                     break;
+                 }
+-                landing = handles.front();
+-                ++landingStats_.allocations;
+             }
+             jobs_.erase(selected);
+             if (job->firstBlocked != UINT64_MAX) {
+@@ -214,6 +230,15 @@
+     bool prioritizeDemand_;
+     bool profileDemand_;
+     bool reuseLanding_;
++    bool poolLandings_;
++    static constexpr size_t landingGroupPages=4;
++    struct LandingGroup {
++        uint64_t handle, grant;
++        size_t pages;
++        unsigned busyMask=0, usedMask=0;
++    };
++    std::vector<LandingGroup> landingGroups_;
++    bool useSingleLanding_=false;
+     bool workspaceWaiting_ = false;
+     uint64_t lastTick_ = 0;
+     LandingStats landingStats_;
+@@ -228,6 +253,81 @@
+     bool speculativeRead_=false;
+     uint64_t speculativeReadFragments_=0,overlappingReadFragments_=0,directReadBytes_=0;
+     std::deque<std::function<bool()>> local_;
++    size_t poolPages() const {
++        size_t pages=0;
++        for (const auto& group : landingGroups_) pages+=group.pages;
++        return pages;
++    }
++
++    LTCMManager::ReserveResult acquireLanding(size_t bytes, uint64_t& landing, uint64_t& grant) {
++        using Result=LTCMManager::ReserveResult;
++        if (!idleLandings_.empty()) {
++            landing=idleLandings_.back();
++            idleLandings_.pop_back();
++            ++landingStats_.reuses;
++            return Result::Granted;
++        }
++        auto group=std::find_if(landingGroups_.begin(), landingGroups_.end(),
++            [](const LandingGroup& candidate) {
++                return candidate.busyMask != (1u << candidate.pages)-1;
++            });
++        if (group==landingGroups_.end()) {
++            const auto pages=poolLandings_ && !useSingleLanding_
++                ? std::min(landingGroupPages, slots-poolPages()) : size_t{1};
++            const auto allocationBytes=poolLandings_ || reuseLanding_ ? pages*hbmPage : bytes;
++            std::vector<uint64_t> handles;
++            const auto result=manager_->reserveDetailed(
++                {{allocationBytes, LTCMManager::Use::DMA}}, 0, 0, handles, grant);
++            if (result!=Result::Granted) {
++                if (pages>1 && (result==Result::Pages || result==Result::Segments))
++                    useSingleLanding_=true;
++                return result;
++            }
++            ++landingStats_.allocations;
++            landing=handles.front();
++            if (!poolLandings_) return Result::Granted;
++
++            useSingleLanding_=false;
++            if (pages==1) ++landingStats_.singlePageAllocations;
++            landingGroups_.push_back({landing, grant, pages});
++            group=std::prev(landingGroups_.end());
++            landingStats_.peakPoolObjects=std::max(landingStats_.peakPoolObjects, landingGroups_.size());
++            landingStats_.peakPoolPages=std::max(landingStats_.peakPoolPages, poolPages());
++        }
++        size_t page=0;
++        while (group->busyMask & (1u<<page)) ++page;
++        const unsigned bit=1u<<page;
++        if (group->usedMask & bit) ++landingStats_.reuses;
++        group->busyMask |= bit;
++        group->usedMask |= bit;
++        landing=group->handle+page*hbmPage;
++        grant=group->grant>lastTick_ ? group->grant : 0;
++        ++landingStats_.pooledTransfers;
++        return Result::Granted;
++    }
++
++    void completeLanding(uint64_t landing) {
++        if (poolLandings_) {
++            const auto root=landing & ~LTCMManager::offsetMask;
++            const auto page=(landing & LTCMManager::offsetMask)/hbmPage;
++            const auto group=std::find_if(landingGroups_.begin(), landingGroups_.end(),
++                [root](const LandingGroup& candidate) { return candidate.handle==root; });
++            require(group!=landingGroups_.end() && page<group->pages && (group->busyMask & (1u<<page)),
++                    "Invalid DMA landing completion");
++            group->busyMask &= ~(1u<<page);
++            if (!group->busyMask && (workspaceWaiting_ || jobs_.empty())) {
++                manager_->close(group->handle);
++                ++landingStats_.releases;
++                landingGroups_.erase(group);
++            }
++        } else if (reuseLanding_ && !workspaceWaiting_ && !jobs_.empty()) {
++            idleLandings_.push_back(landing);
++        } else {
++            manager_->close(landing);
++            ++landingStats_.releases;
++        }
++    }
++
+     static void appendSpan(std::vector<Span>& spans,uint64_t addr,uint64_t offset,uint64_t n) {
+         while(n){
+             const auto count=std::min(n,hbmPage-addr%hbmPage);
+@@ -297,14 +397,7 @@
+         auto gm=manager_ ? landing : gm_->getBaseAddr()+scratch+slot*hbmPage;
+         auto done=[=]{
+             busy_[slot]=false;--active_;
+-            if (manager_) {
+-                if (reuseLanding_ && !workspaceWaiting_ && !jobs_.empty()) {
+-                    idleLandings_.push_back(landing);
+-                } else {
+-                    manager_->close(landing);
+-                    ++landingStats_.releases;
+-                }
+-            }
++            if (manager_) completeLanding(landing);
+             if(--job->remaining==0) {
+                 if(job->read)job->read(job->data);else job->write();
+             }
+--- a/src/sst/elements/golem/hybrid/hybridRuntime.cc
++++ b/src/sst/elements/golem/hybrid/hybridRuntime.cc
+@@ -255,6 +255,8 @@
+    earlyScoreClosed.assign(tasks.size(),SIZE_MAX);
+   }
+   const bool reuseDmaLandings=p.find<int>("ltcm_dma_landing_reuse",0)!=0;
++  const bool poolDmaLandings=p.find<int>("ltcm_dma_landing_pool",0)!=0;
++  require(!poolDmaLandings || (dynamicLtcm && reuseDmaLandings),"DMA landing pool requires dynamic LTCM");
+   require(!dynamicLtcm || (real && optimized), "dynamic LTCM requires real optimized Hybrid");
+   require(!reuseDmaLandings || dynamicLtcm,"DMA landing reuse requires dynamic LTCM");
+   if(dynamicLtcm){
+@@ -464,7 +466,7 @@
+      if(dynamicOwnershipTrace)w->allocator->enableTrace(tracePath+".ltcm.w"+std::to_string(i)+".csv");
+     }
+     w->network=std::make_unique<NetworkMemory>(w->ltcm,w->allocator,demandAdmission || logitsPrefetch,
+-                                             !timeline.empty(),reuseDmaLandings);
++                                             !timeline.empty(),reuseDmaLandings,poolDmaLandings);
+    }
+    else {w->fixture=dynamic_cast<Memory*>(w->ltcm);require(w->fixture,"interface memory missing");}
+    w->sfu=getSubComponentSlotInfo("sfu",true)->create<SFUAPI>(i,ComponentInfo::SHARE_NONE);
+@@ -1796,12 +1798,12 @@
+    auto& w=*workers[worker];
+    std::vector<uint64_t> handles;
+    uint64_t grant=cycle;
+-   const auto headroom=std::max<size_t>(1,w.network->demandLandingHeadroom());
++   const auto headroom=w.network->demandLandingHeadroom(1);
+    auto progress=followingWorkspace(worker,producer,true);
+    const auto normalProgress=progress.size();
+    const auto protectedTask=protectPrefill?protectAttention(worker,producer,lastReader,progress):UINT64_MAX;
+    const auto result=w.allocator->reserveDetailed({{view->size(),Manager::Use::Output}},
+-       headroom,headroom,handles,grant,progress);
++       headroom.pages,headroom.entries,handles,grant,progress);
+    if(result!=Manager::ReserveResult::Granted){
+     static constexpr const char* reasons[]={"","busy","directory","pages","segments"};
+     if(protectedTask!=UINT64_MAX && progress.size()>normalProgress){
+@@ -1990,8 +1992,8 @@
+    return LTCMManager::ReserveResult::Busy;
+   auto progress=followingWorkspace(worker,first-1,true);
+   protectAttention(worker,first-1,last,progress);
+-  const auto headroom=std::max<size_t>(1,w.network->demandLandingHeadroom());
+-  return w.allocator->reserveDetailed({request},headroom,headroom,handles,grant,progress);
++  const auto headroom=w.network->demandLandingHeadroom(1);
++  return w.allocator->reserveDetailed({request},headroom.pages,headroom.entries,handles,grant,progress);
+  }
+ 
+  void serviceDeferredExchanges() {
+@@ -2596,10 +2598,12 @@
+   const bool mandatory=std::strcmp(path,"workspace")==0 || std::strcmp(path,"peer_window_c")==0 ||
+                        mode==LTCMManager::Progress::Claim;
+   if(consumerWindow){
+-   pages=entries=std::max<size_t>(1,w.network->demandLandingHeadroom());
++   const auto headroom=w.network->demandLandingHeadroom(1);
++   pages=headroom.pages;entries=headroom.entries;
+   }else if(unified){
+-   pages=entries=mode==LTCMManager::Progress::Claim?0:w.network->demandLandingHeadroom();
+-   if(mandatory)pages=entries=std::min<size_t>(entries,1);
++   const auto headroom=w.network->demandLandingHeadroom(0,mode==LTCMManager::Progress::Claim?0:
++                                                       mandatory?1:NetworkMemory::slots);
++   pages=headroom.pages;entries=headroom.entries;
+    if(!mandatory && progress.empty())nextWorkspace=followingWorkspace(worker,id);
+   }
+   const auto& guarded=nextWorkspace.empty()?progress:nextWorkspace;
+@@ -3258,7 +3262,7 @@
+    require(dmaReport.good() && dmaQueueReport.good() && landingReport.good(),"cannot open LTCM DMA report");
+    dmaReport<<"worker,mode,busy_cycles,directory_cycles,page_cycles,segment_cycles\n";
+    dmaQueueReport<<"worker,wait_cycles,spans\n";
+-   landingReport<<"worker,allocations,reuses,releases,idle_page_cycles\n";
++   landingReport<<"worker,allocations,reuses,releases,idle_page_cycles,peak_pool_objects,peak_pool_pages,pooled_transfers,single_page_allocations\n";
+    for(uint32_t i=0;i<workers.size();++i)for(unsigned mode=0;mode<2;++mode){
+     dmaReport<<i<<','<<mode<<',';
+     workers[i]->network->landingWait[mode].report(dmaReport);
+@@ -3271,7 +3275,8 @@
+     const auto& stats=workers[i]->network->landingStats();
+     require(stats.allocations==stats.releases,"DMA landing allocations did not drain");
+     landingReport<<i<<','<<stats.allocations<<','<<stats.reuses<<','
+-        <<stats.releases<<','<<stats.idlePageCycles<<'\n';
++        <<stats.releases<<','<<stats.idlePageCycles<<','<<stats.peakPoolObjects<<','
++        <<stats.peakPoolPages<<','<<stats.pooledTransfers<<','<<stats.singlePageAllocations<<'\n';
+    }
+   }
+   if(!attentionByProducer.empty()){
+--- a/experiment/real_config.py
++++ b/experiment/real_config.py
+@@ -73,6 +73,7 @@
+              'ltcm_prefill_delayed_exchanges':int(config.get('ltcm_prefill_delayed_exchanges',False)),
+              'ltcm_prefill_exchange_window':config.get('ltcm_prefill_exchange_window','off'),
+              'ltcm_dma_landing_reuse':int(config.get('ltcm_dma_landing_reuse',False)),
++             'ltcm_dma_landing_pool':int(config.get('ltcm_dma_landing_pool',False)),
+              'ltcm_attention_admission':config.get('ltcm_attention_admission','off'),
+              'ltcm_attention_directory_headroom':config.get('ltcm_attention_directory_headroom',16),
+              'ltcm_attention_retry_cycles':config.get('ltcm_attention_retry_cycles',64),

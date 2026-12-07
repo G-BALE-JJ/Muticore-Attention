@@ -279,6 +279,14 @@ S512 的 FFN 片上接力从 0 组回到 12 组，原全图交接的 TTFT 从 5,
 2. **再验证统一的回收和准入顺序。** 按最后读者和最后物理 ACK 确定安全释放点，以页或目录项的实际释放事件唤醒等待者。对必需工作区和 demand DMA 采用有界公平仲裁，可选驻留与预取使用余量。先测 DMA 复用单独的收益，再加入这套仲裁，检查粒度、目录和实际可用页限制。当前物理回收按每 worker 每 cycle 一页建模，首轮在现有回收带宽下测量释放滞后、再次分配和下游就绪周期。
 3. **全图验收。** 先用现有 SST 微测覆盖目录满、跨页片段、延迟 ACK、槽位复用和完全排空，再用同一构建批跑 S512 与 S1024 的纯 Prefill。比较分配器忙导致的 DMA 等待、最后安全释放到再次复用的周期、有效驻留 byte-cycles、按时预取字节、HBM 读写和 TTFT。报告等待对首 token 的实际影响，逐位核对张量与 KV，并审计全部页及目录归还。复用程序和 oracle，最多两组并发，保留轻量统计与必要的诊断轨迹。
 
+### TU 的 B 操作数双缓冲试验
+
+现有 GEMM 在 LTCM 预取 B。对启用两波 scatter 的任务，TU 侧向整组阵列广播 B。状态机等上一块的两波 MAC 完成后，才对各 TU 的唯一 B 存储写入下一块。A scatter 等 B 写入确认后发出。独立 SST 试验在每个 TU 给 B 增加一套存储，让下一块 B 在上一块 MAC 期间装入另一套存储。A 仍用单套存储，每波等自身上一块 MAC 完成且新 B 写入确认后，才覆盖 A 并启动。K 累加顺序由原状态机维持。 [关键路径实测](../experiment/results/prefill_latency_sram_20261129/REPORT_ZH.md) · [现有 GEMM 状态机](../src/sst/elements/golem/attention/reuseWindowGemm.h#L427)
+
+这项试验用于度量 TU 装填重叠的潜在收益，采用隔离构建。配对运行 S512 和 S1024 纯 Prefill，同一构建用开关选择一套或两套 B 存储，固定任务图、数值、TU 数、命令端口及带宽、LTCM 2 MiB、NoC 和 HBM 配置。记录 B 装填与 MAC 重叠周期、关键路径供数等待、TU 忙占比、TTFT、LTCM 占用及 HBM 流量。分别核对张量逐位一致、KV 精确和架构审计。模型假设两套 B 存储可并行读写，物理面积、能耗和时钟需另行评估。此项保留为诊断性试验，正式架构采用现有单 bank。
+
+同库隔离回放将 S512 的 TTFT 从 4,874,212 降至 4,737,631 cycles（2.80%），S1024 从 10,095,597 降至 10,065,332 cycles（0.30%）。B 广播耗时相同，部分时间与旧 MAC 重叠。S1024 仍暴露较多 B 到达前的等待。两种长度均通过张量逐位一致、KV 精确和架构审计。 [试验报告](../experiment/results/tu_b_pingpong_20261129/REPORT_ZH.md)
+
 ## 5. 全量分配的实施顺序与验收
 
 | 阶段 | 主要落点 | 阶段交付与进入下一阶段的条件 |
@@ -311,3 +319,63 @@ python3 experiment/run.py --prompt 512 --decode 0 --out /tmp/ltcm-review-s512-fi
 **性能与数值验收。** 第一关要求所有输出张量 bitwise、KV exact、架构审计通过，并且在真实后端排空后，旧 handle、pin、credit、未完写回均可对账。第二关要求报告负载的完整请求 cycles 和 TTFT 均优于同库默认基线，同时相对已有 credit 原型给出净增益。TU 以真实忙周期利用率比较。如果某一形状回退、TU 提升只源于增加冗余工作，或收益依赖理想零成本翻译，保留为实验候选并指出具体瓶颈。建议跨三种标准长度均无端到端回退后再提议更改统一默认策略。
 
 **本轮审阅重点。** 核对消费组全量接纳、必需工作区和 demand DMA 的推进条件，以及最后 reader 与真实 ACK 的回收契约。第一条验证路径为第二层 RMSNorm → Q/K/V，按激活 HBM 字节、输入 A 装载和首 token cycles 验收。
+
+## 纯 Prefill 的按块交接方案（2026-12-02）
+
+保留 S512 已验证的 SwiGLU → Down 启动规则。两侧需要的第一块 A 写入确认，且前置任务已经满足调度条件后，Down 可派发。对应的 B 和 A 装入 TU 后开始乘加。第一组对照使用该路径的 4,759,914 cycles。全图推广版在 S512 有三组片上交接回退到 HBM。在 S1024，它把 32 个 Down 的主要等待从开算前移到了计算中。新版在扩大按块启动覆盖范围前，先保证关键交接的落地额度和持续供数。 [Down 单独实验](../experiment/results/prefill_peer_down_20261201/summary.json) · [上轮全图对照](../experiment/results/prefill_tile_stream_20261201/summary.json)
+
+### 先保住现有片上交接
+
+第一个实验沿用 S512 Down 的 1 MiB 输入布局，只改资源准入。调度器在首批生产任务进入可执行队列时，为近期消费者提出两端的页、目录项和工作区需求。保留计算推进和 demand DMA 需要的额度，远期副本与预取使用余量。把两侧获准作为同一个交接承诺，并在第一笔仅在片上的输出写入之前确定路径。遇到暂时冲突且有独立的已关闭对象或可归还的落地槽在推进时，由归还事件唤醒重新申请。若所等资源只有尚未启动的消费者能释放，走既有回退路径以保证进展。
+
+核对上轮出现的页容量边界。拒绝记录里已占 192 页，Down 的输入与工作区需要 288 页，后续工作区与搬运余量再需要 33 页，总计 513 页。S512 对照分三组。只开已验证的 Down 路径作为性能参照，开启上轮全图按块启动复现回退，再在相同全图开关下加新版准入。观察关键 Down 是否保住片上路径、各自何时完成，以及旁路任务的必需工作区是否还能及时获准。 [页准入记录](../experiment/results/prefill_tile_stream_20261201/s512-tiles/trace.csv.admission.csv#L11924) · [现有联合申请](../src/sst/elements/golem/hybrid/hybridRuntime.cc#L1498)
+
+### 小窗口必须和生产、计算顺序一起改
+
+32 个 K tile 的 A 在标准 Down 上占 256 KiB。沿用当前 K 窗口大小，试验可以在现有 LTCM 内给 A 留两个窗口，一段在算，一段用于接收下一段。每个窗口依次服务该 worker 的全部输出列，再归还空间。为此，C 部分和需要覆盖该 worker 的全部输出列。每个结果保持原有 K 累加次序，仍用已有的 4 字节 C 暂存格式。固定四个 B 暂存槽，leader 计入既有共享槽。
+
+| 每个接收核的工作集估算（S512，含共享 leader） | 当前整份 A | 两个 A 窗口 |
+|---|---:|---:|
+| A | 1,024 KiB | 512 KiB |
+| C | 64 KiB | 256 KiB |
+| B 和共享暂存 | 64 KiB | 64 KiB |
+| 上述合计 | 1,152 KiB | 832 KiB |
+
+估算少 320 KiB，即 80 页。C 暂存容量增加 192 KiB。每个输出块仍在三个 K 窗口边界保存和恢复 C，因此这次循环重排的 C 读写字节理论值可以持平。若需要在窗口内部暂停并让出 TU，额外保存和恢复单列计量。表里尚未计入其他活跃对象、DMA 工作区和申请碎片。这是工作集估算，实际准入和 TTFT 需要模拟。 [当前工作区](../src/sst/elements/golem/hybrid/hybridRuntime.cc#L1477) · [C 保存和循环顺序](../src/sst/elements/golem/attention/reuseWindowGemm.h#L534)
+
+先验证生产端的推进关系。S512 的 16 组实测轨迹中，首个属于第三或第四窗口的 SwiGLU 生产任务退休，比 Down 现有的外部前置任务全部退休早约 659,417 cycles（中位数）。推算按现有任务安排阻塞这些早期产出，可能改变两边的排队。实现时按当前 K 窗口安排生产，仅对取得目标落地额度的范围启动输出。检查没有额度的生产任务是否会占住当前窗口所需的 SFU 或 TU 路径。若要交还 TU，只在已经保存 C 且确认装入的 A 和 B 不再使用的边界切换。 [任务轨迹](../experiment/results/prefill_peer_down_20261201/s512-stream/trace.csv.tasks.csv) · [输入写入确认](../experiment/results/prefill_peer_down_20261201/s512-stream/trace.csv.ltcm.csv.peer_tiles.csv)
+
+### 持续供数和全图验收
+
+消费者按原 K 顺序声明下一段需求。搬运端用已有队列和 DMA 额度并行准备后续块，当前需求优先，距离更远的块仅使用剩余落地空间和传输额度。对 S1024 的普通 Down 路径，优先度量一块 A 的碎片读取到写入确认，以及下一块能否在这段时间进入搬运。由真实写入 ACK 发布 A，由最后一次读取 ACK 和在途访问状态决定何时复用空间。模板适用于符合依赖条件的 Wo 和投影 GEMM，由 planner 标出各自的生产者、必要工作区和读者范围。
+
+同构建对照依次验证准入和窗口供给两项变化。纯 Prefill S512、S1024 都报告首 token、关键任务完成时间、首轮后等待 A 或 B 的 cycles、HBM 流量、实际复用的页数、有效驻留占用和 TU 忙占比。对照使用同一程序与 oracle，核对逐位结果、KV、现有带宽与架构审计。保留轻量统计和关键诊断轨迹。Wo 在上述共用规则的关键路径效果得到验证后接入。
+
+### 搬运缓冲的硬件约束
+
+数据等待搬运的位置必须对应具体的硬件存储或有限队列。模型计入该资源的容量、读写端口、传输额度和仲裁。空间或额度不足时，向上游施加背压。模拟器容器只承载这些已建模的资源，或者保存与时序无关的功能校验数据。
+
+本核发起的 HBM DMA 读，从提交网络发送到 LTCM 写入确认，占用同一个 DMA 额度。真实后端每核配置 16 个额度，每个回包最大 4 KiB，因此该路径的待落地载荷预算上限是 64 KiB。写口忙时，回包继续占用额度。额度耗尽后暂停新读，写入确认释放额度后继续。回包落地仍走 LTCM 既有写队列和端口仲裁。
+
+拥塞微测给 DMA 两个额度，提交三个读分块，并用一笔写请求先占满 LTCM 写队列。通过 `LTCM_TEST_DMA_LANDING=1` 启用微测，使用 `GOLEM_CRITICAL_PATH_TRACE=1 GOLEM_RESOURCE_TRACE_DOMAINS=gm` 输出事件。将日志传给校验脚本，检查第三次发读的时刻至少等于第一次落地确认。 [微测配置](../experiment/tests/ltcm_fragmentation.py) · [时序校验脚本](../experiment/tests/check_dma_landing_trace.py)
+
+验证 A 块提前搬运时，先给下一块分配 LTCM 目标范围，再通过 HBM DMA 按目标地址搬运。所需片段写入确认后，消费者才可读取对应块。涉及同核驻留或混合来源时，按片段核对硬件搬运路径和落地位置。
+
+共用投影 GEMM 把合格的 FP16 HBM 片段直接写到已分配的 A 工作区。片段在 4 KiB 的 HBM 映射页内合并。当前块完成写确认后可交给 TU，下一块也能用余量先发出一个片段。两块共享原 DMA 和 LTCM 写口。若整个输入块已按所需布局在本核 LTCM 驻留，消费者可直接使用其地址。混合来源、需要重排的驻留布局和需填零的尾块沿用既有搬运。共用 GEMM 仅在独占 A 工作区完成最后一次 TU 使用后提前释放该分配。
+
+### 纯 Prefill 固定实验配置
+
+标准入口 `experiment/run.py --decode 0` 采用动态 LTCM。任务图按实际地址、布局和读写依赖规划 A 块。Q、K、V、Wo、Gate 和 Up 走共用的投影 GEMM 供数路径。能直接使用已有 LTCM 地址时走本地读，合格的 HBM 片段可落到已分配的 A 页，其他布局沿用现有的片段搬运。GEMM 开始计算一轮前，所需 A 和 B 都须就绪。
+
+完整覆盖输入、满足硬件布局且消费者关系吻合的同核 SFU → GEMM 交接使用分窗复用。S1024 的同核 SwiGLU → Down 把每核 1 MiB 的 A 划为四个 256 KiB 窗口，每窗含 32 个沿 K 维连续的 tile。窗口可在最后一个输出列完成该窗读取后复用。C 部分和工作区在消费者可以调度时申请。S512 的跨核 SwiGLU → Down 走已有的 NoC 交接，写入确认逐块发布，接收核保留整份 A 的落地空间。
+
+Attention QK、PV 与 Softmax 使用各自的 score、P 和 KV 交接，远端 KV 副本在最后一个读者结束后归还。LM Head 使用 GEMV 工作区。所有路径使用每核 2 MiB LTCM、既有读写端口及 DMA 额度。S512 和 S1024 的固定地址对照随验收结果归档。 [全图验收](../experiment/results/prefill_default_20261204/REPORT_ZH.md)
+
+### 全图流水的下一轮诊断
+
+- **RMSNorm → Q/K/V、Gate/Up。** RMSNorm 的生产任务按 token 行分组，每组输出完整的 hidden 维。GEMM 的第一个 A tile 取各行的前 64 列，因此仍要求这些行组全到齐。两种长度各有 96 个 Q/K/V GEMM 符合这一现象，Gate/Up 分别有 512 和 1,024 个。候选方案先在原行内完成 RMS 归约，保持 FP16 运算顺序，再将各行的前 64 列优先写入现有 LTCM A 工作区并在写确认后发布。验证这一顺序能否在既有 SFU 行上下文、staging 和 LTCM 预算内持续供数。Q/K/V 或 Gate/Up 需共用 A，按最后一次读取归还。沿用当前 GEMM 的权重调度可避免按行拆任务造成重复读 B。 [向量任务的生产粒度](../experiment/program.py#L160) · [GEMM 的逐块依赖](../experiment/dataflow_plan.py#L483)
+- **Attention → Wo。** 两种长度的 Wo 均已有提前调度的任务。记录每个 head 输出发布、目的核写确认、Wo 首次 MAC 三个时刻。片上转发优先服务 Wo 下一块实际需要的 head，按现有 NoC、LTCM 写口和 DMA 额度施加背压。Attention 内部继续按 QK、Softmax 和 PV 的实际依赖推进，用同样的时间戳找下一块 KV 是否迟到。 [运行时覆盖](../experiment/results/prefill_default_20261204/REPORT_ZH.md)
+- **SwiGLU → Down。** 首块 A 写确认到 Down 首次 MAC 的间隔中位数，S512 为 639,876 cycles，S1024 为 1,327,129 cycles。两者都需要继续区分首块就绪后的前置依赖、TU 占用和 B 到齐等待。S1024 还要测后续窗口的 A 等待及原页复用，B 预取使用现有权重槽的空闲额度。 [S512 交接轨迹](../experiment/results/prefill_default_20261204/s512/default/trace.csv.ltcm.csv.peer_tiles.csv) · [S1024 交接轨迹](../experiment/results/prefill_default_20261204/s1024/default/trace.csv.ltcm.csv.peer_tiles.csv)
+- **Final RMSNorm → LM Head。** GEMV 已能按 N tile 连续计算。先记录 final RMSNorm 输出发布与首块权重到齐的时刻，确认瓶颈在 B 时，再在输入行就绪前尝试填入已有权重槽。 [GEMV 流水](../src/sst/elements/golem/hybrid/parallelNGemv.h#L143)
+
+用同一次 S512 和 S1024 全图回放对齐 A/B 写确认、TU 首次 MAC 和后续空转，按真实关键链归因。候选实验优先改 RMSNorm 的交付粒度，并同时覆盖 Q/K/V 与 Gate/Up，其他路径的等待计数一起采集。验收比较首 token cycles、TU 空转、HBM 字节、LTCM 占用和逐位结果。首 token 的比较能检验等待有没有从算子入口挪到后续 tile 之间。

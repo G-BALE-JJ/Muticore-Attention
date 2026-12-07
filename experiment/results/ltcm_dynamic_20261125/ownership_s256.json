@@ -1,0 +1,290 @@
+[
+  {
+    "run": "/data/jjgong/.ltcm-eval.a0JKrX/final-s256-profiled",
+    "prompt": 256,
+    "policy": "segmented",
+    "worker_release": false,
+    "deadline_prefetch": false,
+    "balance": false,
+    "ttft_cycles": 2993591,
+    "total_cycles": 4139289,
+    "prefill_hbm_read_bytes": 1163185664,
+    "prefill_hbm_write_bytes": 34286084,
+    "prefill_tu_utilization": 16.17669213997503,
+    "prefill_tu_busy_cycles": 495886336.0,
+    "bitwise_tensors": 6332,
+    "resident_publication_bytes": {
+      "score": 10551552,
+      "p": 4997248,
+      "scale": 5005312,
+      "gate": 8390656,
+      "up": 8390656
+    },
+    "prefill_active_workers": 16,
+    "prefill_last_worker_minus_median_cycles": 3676,
+    "libraries": {
+      "libgolem.so": "3aae085f2af1b76922b63965baf06f821fe1e329955e33de2ed956d26faa43e0",
+      "libhybrid.so": "5998f44b13a100d0d4351705ba8c0ad1d01cd52c49b6bfe1702c95f242896b8d",
+      "libreference_gemm.so": "d1893d5a2f3328fbb333a090d2e7016adc6b13f4052686c6286ec3c41a34e9dc",
+      "libmerlin.so": "86b7cb8c6023b4b865145172172b74ccd514354bb08546885daf8735c49aeea3",
+      "libmemHierarchy.so": "418abb23dbe37fc95842fb8e6847e72019d9c32561c2dbc4c3fc4c7ded7fb3c3",
+      "libramulator.so": "fef846559f3e83166d419aea912eb1fd3ed200fec79838ef0754cff0f6f15fc1"
+    },
+    "program_sha256": "b89ef8c35a736b5db0a73ba707a24061c27f4ad6a072f06f1ec6b514d79fc4cb",
+    "peak_frames": 319,
+    "mean_claimed_percent": 17.562533932520545,
+    "mean_requested_percent": 17.123950982216556,
+    "by_role_byte_cycles": {
+      "activation": 10121254490112,
+      "weight": 1809102938112,
+      "accumulator": 1734858543104,
+      "score": 294821888,
+      "kv": 6977153118208,
+      "dma": 1162605002752,
+      "output": 2177773641728,
+      "cohort": 409828622336
+    },
+    "allocations": 1424493,
+    "contiguous_misses": 0,
+    "capacity_misses": 0,
+    "directory_misses": 90,
+    "segment_misses": 0,
+    "allocator_busy_cycles": 5845276,
+    "translations": 4637322,
+    "allocation_backpressure": 3092140,
+    "cache_hits": 1585015,
+    "multirun_objects": 0,
+    "hbm_output_fallbacks": 124,
+    "kv_prefetch_timely_bytes": 663552,
+    "kv_prefetch_late_bytes": 1327104,
+    "kv_prefetch_unused_bytes": 0,
+    "kv_prefetch_throttled": 0,
+    "moved_vectors": 0,
+    "ownership": [
+      {
+        "source": "trace.csv.ltcm.w0.csv",
+        "allocated_generations": 100327,
+        "cross_role_reuses": 3034,
+        "grant_cycles_p95": 4,
+        "min_largest_free_run_frames": {
+          "prefill": 210,
+          "decode": 434
+        },
+        "mean_claimed_percent_by_phase": {
+          "prefill": 24.154585122955172,
+          "decode": 9.249842531136993
+        }
+      },
+      {
+        "source": "trace.csv.ltcm.w1.csv",
+        "allocated_generations": 81590,
+        "cross_role_reuses": 2968,
+        "grant_cycles_p95": 4,
+        "min_largest_free_run_frames": {
+          "prefill": 216,
+          "decode": 440
+        },
+        "mean_claimed_percent_by_phase": {
+          "prefill": 22.852822679141873,
+          "decode": 8.7628559906469
+        }
+      },
+      {
+        "source": "trace.csv.ltcm.w10.csv",
+        "allocated_generations": 94989,
+        "cross_role_reuses": 2958,
+        "grant_cycles_p95": 4,
+        "min_largest_free_run_frames": {
+          "prefill": 242,
+          "decode": 450
+        },
+        "mean_claimed_percent_by_phase": {
+          "prefill": 20.53483383334597,
+          "decode": 8.66340041066832
+        }
+      },
+      {
+        "source": "trace.csv.ltcm.w11.csv",
+        "allocated_generations": 81138,
+        "cross_role_reuses": 3155,
+        "grant_cycles_p95": 4,
+        "min_largest_free_run_frames": {
+          "prefill": 240,
+          "decode": 448
+        },
+        "mean_claimed_percent_by_phase": {
+          "prefill": 19.419783158733942,
+          "decode": 8.600582492953862
+        }
+      },
+      {
+        "source": "trace.csv.ltcm.w12.csv",
+        "allocated_generations": 99702,
+        "cross_role_reuses": 2974,
+        "grant_cycles_p95": 4,
+        "min_largest_free_run_frames": {
+          "prefill": 242,
+          "decode": 450
+        },
+        "mean_claimed_percent_by_phase": {
+          "prefill": 21.025923915980005,
+          "decode": 8.298196348697218
+        }
+      },
+      {
+        "source": "trace.csv.ltcm.w13.csv",
+        "allocated_generations": 80771,
+        "cross_role_reuses": 2768,
+        "grant_cycles_p95": 4,
+        "min_largest_free_run_frames": {
+          "prefill": 184,
+          "decode": 448
+        },
+        "mean_claimed_percent_by_phase": {
+          "prefill": 20.075362274981785,
+          "decode": 8.692477801336432
+        }
+      },
+      {
+        "source": "trace.csv.ltcm.w14.csv",
+        "allocated_generations": 95499,
+        "cross_role_reuses": 2830,
+        "grant_cycles_p95": 4,
+        "min_largest_free_run_frames": {
+          "prefill": 240,
+          "decode": 448
+        },
+        "mean_claimed_percent_by_phase": {
+          "prefill": 20.69744776737203,
+          "decode": 8.70161876245458
+        }
+      },
+      {
+        "source": "trace.csv.ltcm.w15.csv",
+        "allocated_generations": 74860,
+        "cross_role_reuses": 2747,
+        "grant_cycles_p95": 4,
+        "min_largest_free_run_frames": {
+          "prefill": 192,
+          "decode": 452
+        },
+        "mean_claimed_percent_by_phase": {
+          "prefill": 19.350540245811803,
+          "decode": 8.11671897353323
+        }
+      },
+      {
+        "source": "trace.csv.ltcm.w2.csv",
+        "allocated_generations": 95414,
+        "cross_role_reuses": 2835,
+        "grant_cycles_p95": 4,
+        "min_largest_free_run_frames": {
+          "prefill": 152,
+          "decode": 448
+        },
+        "mean_claimed_percent_by_phase": {
+          "prefill": 23.351191984497046,
+          "decode": 8.742221104995535
+        }
+      },
+      {
+        "source": "trace.csv.ltcm.w3.csv",
+        "allocated_generations": 81566,
+        "cross_role_reuses": 3249,
+        "grant_cycles_p95": 4,
+        "min_largest_free_run_frames": {
+          "prefill": 214,
+          "decode": 438
+        },
+        "mean_claimed_percent_by_phase": {
+          "prefill": 22.27473834936035,
+          "decode": 8.698575696452622
+        }
+      },
+      {
+        "source": "trace.csv.ltcm.w4.csv",
+        "allocated_generations": 100114,
+        "cross_role_reuses": 3177,
+        "grant_cycles_p95": 4,
+        "min_largest_free_run_frames": {
+          "prefill": 249,
+          "decode": 449
+        },
+        "mean_claimed_percent_by_phase": {
+          "prefill": 21.09545990292261,
+          "decode": 8.749591461996241
+        }
+      },
+      {
+        "source": "trace.csv.ltcm.w5.csv",
+        "allocated_generations": 81157,
+        "cross_role_reuses": 2636,
+        "grant_cycles_p95": 4,
+        "min_largest_free_run_frames": {
+          "prefill": 252,
+          "decode": 452
+        },
+        "mean_claimed_percent_by_phase": {
+          "prefill": 19.998006979222446,
+          "decode": 8.741660908083354
+        }
+      },
+      {
+        "source": "trace.csv.ltcm.w6.csv",
+        "allocated_generations": 95882,
+        "cross_role_reuses": 2854,
+        "grant_cycles_p95": 4,
+        "min_largest_free_run_frames": {
+          "prefill": 238,
+          "decode": 446
+        },
+        "mean_claimed_percent_by_phase": {
+          "prefill": 20.3911495320336,
+          "decode": 8.760872457149267
+        }
+      },
+      {
+        "source": "trace.csv.ltcm.w7.csv",
+        "allocated_generations": 80898,
+        "cross_role_reuses": 2463,
+        "grant_cycles_p95": 4,
+        "min_largest_free_run_frames": {
+          "prefill": 242,
+          "decode": 442
+        },
+        "mean_claimed_percent_by_phase": {
+          "prefill": 19.335761407662236,
+          "decode": 8.743214150343514
+        }
+      },
+      {
+        "source": "trace.csv.ltcm.w8.csv",
+        "allocated_generations": 99444,
+        "cross_role_reuses": 2787,
+        "grant_cycles_p95": 4,
+        "min_largest_free_run_frames": {
+          "prefill": 238,
+          "decode": 446
+        },
+        "mean_claimed_percent_by_phase": {
+          "prefill": 21.00603618175462,
+          "decode": 8.652464296328851
+        }
+      },
+      {
+        "source": "trace.csv.ltcm.w9.csv",
+        "allocated_generations": 81142,
+        "cross_role_reuses": 2710,
+        "grant_cycles_p95": 4,
+        "min_largest_free_run_frames": {
+          "prefill": 252,
+          "decode": 452
+        },
+        "mean_claimed_percent_by_phase": {
+          "prefill": 19.855578616221287,
+          "decode": 8.638879095008742
+        }
+      }
+    ]
+  }
+]

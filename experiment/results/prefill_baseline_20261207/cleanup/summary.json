@@ -1,0 +1,17 @@
+{
+  "65": {
+    "ttft_cycles": 2472703,
+    "bitwise_tensors": 1433,
+    "reproduced": "prefill_memory_policy_20261206/runs/s65-default"
+  },
+  "512": {
+    "ttft_cycles": 4660832,
+    "bitwise_tensors": 14489,
+    "reproduced": "prefill_down_read_c_20261206/runs/s512-both"
+  },
+  "1024": {
+    "ttft_cycles": 9129660,
+    "bitwise_tensors": 53401,
+    "reproduced": "prefill_down_read_c_20261206/runs/s1024-both"
+  }
+}

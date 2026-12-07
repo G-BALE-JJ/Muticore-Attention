@@ -333,6 +333,10 @@ public:
     virtual ~GlobalMemoryAPI() {}
 
     // 定义虚函数
+    // High bits distinguish opt-in Down local-read traces from ordinary tags.
+    static constexpr uint64_t DownReadTraceMask = 0xffffull << 48;
+    static constexpr uint64_t DownWeightReadTrace = 0xd06eull << 48;
+    static constexpr uint64_t DownPartialReadTrace = 0xd06full << 48;
     using DmaCallback = ::SST::Golem::DmaCallback;
     using LocalReadCallback = ::SST::Golem::LocalReadCallback;
     using LocalWriteCallback = ::SST::Golem::LocalWriteCallback;
@@ -440,7 +444,7 @@ public:
         {"identityWindowBase", "Base address of Identity Window for DMA access to main memory", "0x04000000"},
         {"dma_read_retry_ticks", "Retry timeout ticks per DMA READ chunk (in selfLink ticks)", "96"},
         {"dma_read_max_retries", "Maximum retry attempts per DMA READ chunk", "8"},
-        {"dma_read_max_inflight", "Maximum in-flight DMA READ chunks per core", "8"},
+        {"dma_read_max_inflight", "Maximum locally issued DMA READ chunks per core, through local write acknowledgment", "8"},
         {"dma_burst_bytes", "DMA chunk size in bytes for read/write burst splitting", "64"},
         {"dma_retry_tick_cpu_cycles", "CPU cycles represented by one DMA retry tick", "1"},
         {"control_vn", "Virtual network for control and collective messages (defaults to request VN).", ""},
@@ -757,7 +761,7 @@ private:
     bool mark_dma_read_sent(SST::Interfaces::SimpleNetwork::Request* req);
     void track_send_queue_stats(SST::Interfaces::SimpleNetwork::Request* req, bool immediate_send);
     void issue_dma_read_chunk(PendingDmaOp& op, const char* reason);
-    size_t count_issued_dma_reads() const;
+    size_t count_dma_read_credits_in_use() const;
     void issue_pending_dma_read_window();
     uint64_t allocate_dma_completion_token();
     void dma_write_to_host_impl(uint64_t dst_pa, size_t length, const std::vector<uint8_t>& data, DmaCallback cb,

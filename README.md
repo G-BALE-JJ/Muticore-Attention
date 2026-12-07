@@ -1,6 +1,6 @@
 # LLM 架构与四阶段测试
 
-公共架构源码位于 `src/sst/elements/`。Hybrid TE、SFU v5、LTCM 管理和 Prefill/Decode 实验现由主项目维护。标准 Hybrid 入口默认使用 `final_share_scatter`。原有分阶段入口位于 `test/`。
+公共架构源码位于 `src/sst/elements/`。Hybrid TE、SFU v5、LTCM 管理和 Prefill/Decode 实验现由主项目维护。标准 Hybrid 入口使用集中维护的 Prefill 基线。四阶段测试入口位于 `test/`。[2026-12-07 Prefill 基线与验收](experiment/results/prefill_baseline_20261207/REPORT_ZH.md)
 
 ```bash
 python3 experiment/run.py --prompt 512 --decode 0 --out experiment/results/my-s512

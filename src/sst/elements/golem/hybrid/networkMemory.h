@@ -39,7 +39,10 @@ public:
         uint64_t allocations=0, reuses=0, releases=0, idlePageCycles=0;
     };
     const LandingStats& landingStats() const { return landingStats_; }
-    bool idle() const { return jobs_.empty() && active_ == 0 && local_.empty() && idleLandings_.empty(); }
+    uint64_t speculativeReadFragments() const { return speculativeReadFragments_; }
+    uint64_t overlappingReadFragments() const { return overlappingReadFragments_; }
+    uint64_t directReadBytes() const { return directReadBytes_; }
+    bool idle() const { return jobs_.empty() && directReads_.empty() && active_ == 0 && local_.empty() && idleLandings_.empty(); }
     bool prefetchHeadroom() const { return active_ < slots / 2 && jobs_.size() < slots / 2; }
     size_t residentReadWindow(size_t limit) const {
         const auto ports=gm_->localReadPorts();
@@ -85,6 +88,7 @@ public:
             auto fn = std::move(local_.front()); local_.pop_front();
             if (!fn()) local_.push_back(std::move(fn));
         }
+        if(!directReads_.empty())pumpDirectReads(true);
         // Bounded by existing GM space and a fixed DMA software issue window.
         while (active_ < slots && !jobs_.empty()) {
             auto selected = jobs_.begin();
@@ -134,6 +138,7 @@ public:
             issue(job, span, landing, grant);
         }
         if (jobs_.empty()) releaseIdleLandings();
+        if(jobs_.empty() && !directReads_.empty())pumpDirectReads(false);
     }
     void localRead(uint64_t addr, size_t n, Read cb) {
         if(n>gm_->localMaxRequestBytes()){
@@ -166,6 +171,20 @@ public:
                     Traffic traffic={}) {
         submit(a,rows,cols,rs,cs,elem,{},std::move(cb),{},std::move(traffic));
     }
+    void readRowsInto(uint64_t source,size_t rows,size_t rowBytes,size_t stride,uint64_t target,
+                      std::function<bool()> demand,std::function<bool()> predecessorPending,Done done,
+                      uint64_t destinationGrant = 0) {
+        auto read=std::make_shared<DirectRead>();
+        read->target=target;
+        read->destinationGrant=destinationGrant;
+        read->demand=std::move(demand);
+        read->predecessorPending=std::move(predecessorPending);
+        read->done=std::move(done);
+        for(size_t row=0;row<rows;++row)
+            appendSpan(read->spans,source+row*stride,row*rowBytes,rowBytes);
+        read->remaining=read->spans.size();
+        directReads_.push_back(std::move(read));
+    }
     void writeMatrix(uint64_t a,uint64_t rows,uint64_t cols,uint64_t rs,uint64_t cs,uint64_t elem,Bytes b,Done cb) {
         require(b.size()==rows*cols*elem,"matrix write size mismatch");
         submit(a,rows,cols,rs,cs,elem,std::move(b),{},std::move(cb),{});
@@ -173,6 +192,15 @@ public:
 private:
     static constexpr uint64_t scratch=0x180000;
     struct Span {uint64_t addr, offset, size;};
+    struct DirectRead {
+        std::vector<Span> spans;
+        uint64_t target=0;
+        uint64_t destinationGrant=0;
+        size_t next=0,remaining=0;
+        std::function<bool()> demand;
+        std::function<bool()> predecessorPending;
+        Done done;
+    };
     struct Job {
         Bytes data;
         std::vector<Span> spans;
@@ -195,7 +223,47 @@ private:
     size_t active_=0;
     std::array<bool,slots> busy_{};
     std::deque<std::shared_ptr<Job>> jobs_;
+    std::deque<std::shared_ptr<DirectRead>> directReads_;
+    size_t directActive_=0;
+    bool speculativeRead_=false;
+    uint64_t speculativeReadFragments_=0,overlappingReadFragments_=0,directReadBytes_=0;
     std::deque<std::function<bool()>> local_;
+    static void appendSpan(std::vector<Span>& spans,uint64_t addr,uint64_t offset,uint64_t n) {
+        while(n){
+            const auto count=std::min(n,hbmPage-addr%hbmPage);
+            if(!spans.empty() && spans.back().addr+spans.back().size==addr &&
+               spans.back().offset+spans.back().size==offset && spans.back().addr/hbmPage==addr/hbmPage)
+                spans.back().size+=count;
+            else spans.push_back({addr,offset,count});
+            addr+=count;offset+=count;n-=count;
+        }
+    }
+    void pumpDirectReads(bool demand) {
+        // Share the existing issue window with weight and general matrix DMA.
+        // One speculative fragment can cross the wire at a time.
+        while(active_<slots && directActive_<slots/2 && (demand || !speculativeRead_)){
+            auto it=std::find_if(directReads_.begin(),directReads_.end(),
+                                 [this,demand](const auto& read){
+                return lastTick_>=read->destinationGrant && read->demand()==demand;
+            });
+            if(it==directReads_.end())return;
+            auto read=*it;
+            const auto span=read->spans[read->next++];
+            if(read->next==read->spans.size())directReads_.erase(it);
+            ++active_;++directActive_;
+            if(!demand){speculativeRead_=true;++speculativeReadFragments_;}
+            if(read->predecessorPending())++overlappingReadFragments_;
+            readBytes+=span.size;
+            directReadBytes_+=span.size;
+            gm_->dma_read_from_host_to_globalmem(physicalAddress(span.addr),span.size,
+                read->target+span.offset,[this,read,demand](bool ok){
+                    require(ok,"direct A tile DMA failed");
+                    --active_;--directActive_;
+                    if(!demand)speculativeRead_=false;
+                    if(!--read->remaining)read->done();
+                });
+        }
+    }
     void submit(uint64_t a,uint64_t rows,uint64_t cols,uint64_t rs,uint64_t cs,uint64_t elem,Bytes b,Read read,Done write,
                 Traffic traffic) {
         require(rows && cols && (elem==2 || elem==4),"invalid matrix DMA");
@@ -217,20 +285,9 @@ private:
         if(transpose){std::swap(rows,cols);std::swap(rs,cs);}
         job->write=std::move(write);
         job->data=std::move(b);job->data.resize(rows*cols*elem);
-        auto append=[&](uint64_t addr,uint64_t offset,uint64_t n){
-            if(!job->spans.empty()) {
-                auto& last=job->spans.back();
-                if(last.addr+last.size==addr && last.offset+last.size==offset &&
-                   last.addr/hbmPage==(addr+n-1)/hbmPage){last.size+=n;return;}
-            }
-            job->spans.push_back({addr,offset,n});
-        };
-        auto span=[&](uint64_t addr,uint64_t offset,uint64_t n){
-            while(n){auto m=std::min(n,hbmPage-addr%hbmPage);append(addr,offset,m);addr+=m;offset+=m;n-=m;}
-        };
         for(uint64_t r=0;r<rows;++r){
-            if(cs==elem)span(a+r*rs,r*cols*elem,cols*elem);
-            else for(uint64_t c=0;c<cols;++c)span(a+r*rs+c*cs,(r*cols+c)*elem,elem);
+            if(cs==elem)appendSpan(job->spans,a+r*rs,r*cols*elem,cols*elem);
+            else for(uint64_t c=0;c<cols;++c)appendSpan(job->spans,a+r*rs+c*cs,(r*cols+c)*elem,elem);
         }
         job->remaining=job->spans.size();jobs_.push_back(job);
     }

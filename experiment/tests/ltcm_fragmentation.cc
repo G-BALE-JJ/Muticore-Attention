@@ -8,18 +8,21 @@ class FragmentationTest final : public Component {
 public:
     SST_ELI_REGISTER_COMPONENT(FragmentationTest, "ltcmtest", "Fragmentation",
         SST_ELI_ELEMENT_VERSION(1,0,0), "LTCM fragmented read/write test", COMPONENT_CATEGORY_UNCATEGORIZED)
-    SST_ELI_DOCUMENT_PARAMS({"dma_credit", "Check DMA entry credits and workspace progress", "0"})
+    SST_ELI_DOCUMENT_PARAMS(
+        {"dma_credit", "Check DMA entry credits and workspace progress", "0"},
+        {"dma_landing", "Exercise DMA return credits with a congested LTCM write port", "0"})
     SST_ELI_DOCUMENT_SUBCOMPONENT_SLOTS(
         {"allocator", "Frame allocator", "SST::Golem::LTCMManager"},
         {"memory", "Data endpoint", "SST::Golem::GlobalMemoryAPI"})
 
     FragmentationTest(ComponentId_t id, Params& params)
-        : Component(id), dmaCredit_(params.find<int>("dma_credit",0)!=0)
+        : Component(id), dmaCredit_(params.find<bool>("dma_credit",false)),
+          dmaLanding_(params.find<bool>("dma_landing",false))
     {
         allocator_ = loadUserSubComponent<LTCMManager>("allocator", ComponentInfo::SHARE_NONE);
         memory_ = dynamic_cast<LTCM*>(loadUserSubComponent<GlobalMemoryAPI>("memory", ComponentInfo::SHARE_NONE));
         check(allocator_ && memory_, "Missing test memory");
-        memory_->bindManager(allocator_);
+        if (!dmaLanding_) memory_->bindManager(allocator_);
         registerClock("1GHz", new Clock::Handler2<FragmentationTest, &FragmentationTest::tick>(this));
         registerAsPrimaryComponent();
         primaryComponentDoNotEndSim();
@@ -43,6 +46,7 @@ private:
         check(cycle < 4096, "Fragmentation test timed out");
         allocator_->tick(cycle);
         memory_->tickTranslations(cycle);
+        if (dmaLanding_) return tickDmaLanding();
         if (!stage_) {
             check(allocator_->reserve({{block,Use::DMA},{block,Use::Score},
                                       {block,Use::Weight},{block,Use::KV}},0, handles_, grant_),
@@ -127,6 +131,35 @@ private:
         return false;
     }
 
+    bool tickDmaLanding()
+    {
+        constexpr uint64_t target = 0x10000;
+        constexpr size_t burst = 4096;
+        if (stage_ == 0) {
+            const std::vector<uint8_t> initial(3 * burst, 0xff);
+            memory_->wr_to_globalmem(target, initial.size(), initial);
+            const std::vector<uint8_t> blocker(burst, 0x5a);
+            check(memory_->localWriteAsync(target + 3 * burst, blocker,
+                LocalMemoryClient::Control, 0, [](bool ok, uint64_t) {
+                    check(ok, "LTCM blocker write failed");
+                }), "Could not fill the LTCM write queue");
+            memory_->dma_read_from_host_to_globalmem(0, 3 * burst, target,
+                [this, target, burst](bool ok) {
+                    std::vector<uint8_t> actual;
+                    memory_->rd_from_globalmem(target, 3 * burst, actual);
+                    check(ok && actual == std::vector<uint8_t>(3 * burst, 0),
+                          "DMA completed before all data was committed to LTCM");
+                    stage_ = 2;
+                }, DmaRequestKind::Unknown, {});
+            stage_ = 1;
+        } else if (stage_ == 2) {
+            std::puts("DMA landing data test PASS");
+            primaryComponentOKToEndSim();
+            return true;
+        }
+        return false;
+    }
+
     LTCMManager* allocator_;
     LTCM* memory_;
     std::vector<uint64_t> handles_;
@@ -135,6 +168,7 @@ private:
     uint64_t grant_ = 0, handle_ = 0;
     unsigned stage_ = 0;
     bool dmaCredit_;
+    bool dmaLanding_;
 };
 
 }

@@ -1,0 +1,3777 @@
+{
+  "created_unix": 1795095545.3303518,
+  "targets": [
+    "experiment/results",
+    "experiment/s1024_attribution_20261117/interrupted_20261117",
+    "experiment/__pycache__",
+    "experiment/ffn_supply_20261117/__pycache__",
+    "experiment/network_aligned_20261113/__pycache__",
+    "experiment/prefill_gap_20261113/__pycache__",
+    "experiment/ffn_wait_20261117/__pycache__",
+    "experiment/ffn_diagnosis_20261111/__pycache__",
+    "experiment/s1024_attribution_20261117/__pycache__",
+    "experiment/attention_20261111/__pycache__",
+    "experiment/tests/__pycache__",
+    "experiment/ffn_overlap_final_20261111/__pycache__",
+    "experiment/llama_s1024_h2048_20261109/__pycache__",
+    "experiment/attention_final_20261111/__pycache__",
+    "experiment/ffn_input_reuse_20261111/source/experiment/__pycache__",
+    "experiment/ffn_weight_share_20261111/__pycache__",
+    "experiment/ffn_schedule_20261117/__pycache__",
+    "experiment/network_reference512_20261113/__pycache__",
+    "experiment/ltcm_profile/__pycache__",
+    "experiment/prefill_20261110/__pycache__",
+    "experiment/decode_pipeline_20261110/__pycache__",
+    "experiment/attention_overlap_20261111/__pycache__",
+    "experiment/prefill_complete_20261113/__pycache__",
+    "experiment/ltcm_bandwidth_20261113/__pycache__",
+    "experiment/attention_critical_20261111/__pycache__",
+    "experiment/ffn_pipeline_20261111/__pycache__",
+    "experiment/attention_followup_20261111/__pycache__",
+    "test/attention_cluster_8qk_8pv/__pycache__",
+    "test/golem/small/muticore_attention/__pycache__",
+    "test/golem/architecture/__pycache__",
+    "build/hybrid-elements/experiment/__pycache__",
+    "build/hybrid-elements/experiment/tests/__pycache__",
+    "build/hybrid-elements/test/attention_cluster_8qk_8pv/__pycache__",
+    "build/hybrid-elements/test/golem/small/muticore_attention/__pycache__"
+  ],
+  "files": [
+    {
+      "path": "experiment/results/real_smoke/manifest.json",
+      "bytes": 20877
+    },
+    {
+      "path": "experiment/results/real_smoke/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/real_smoke/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_smoke/sst.log",
+      "bytes": 61637
+    },
+    {
+      "path": "experiment/results/real_smoke/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_smoke/program.bin",
+      "bytes": 1010914
+    },
+    {
+      "path": "experiment/results/real_smoke/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_smoke/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_smoke/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_smoke/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_smoke/output.bin",
+      "bytes": 961282
+    },
+    {
+      "path": "experiment/results/real_smoke/events.csv",
+      "bytes": 174
+    },
+    {
+      "path": "experiment/results/real_smoke/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_smoke/golden.bin",
+      "bytes": 961282
+    },
+    {
+      "path": "experiment/results/real_smoke/stats.csv",
+      "bytes": 63819
+    },
+    {
+      "path": "experiment/results/real_smoke/trace.csv",
+      "bytes": 8055
+    },
+    {
+      "path": "experiment/results/real_smoke/validation.json",
+      "bytes": 544
+    },
+    {
+      "path": "experiment/results/real_smoke/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_prefetch_samebuild/manifest.json",
+      "bytes": 47673
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_prefetch_samebuild/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_prefetch_samebuild/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_prefetch_samebuild/sst.log",
+      "bytes": 64079
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_prefetch_samebuild/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_prefetch_samebuild/phases.csv",
+      "bytes": 288
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_prefetch_samebuild/program.bin",
+      "bytes": 64764130
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_prefetch_samebuild/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_prefetch_samebuild/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_prefetch_samebuild/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_prefetch_samebuild/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_prefetch_samebuild/output.bin",
+      "bytes": 64630978
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_prefetch_samebuild/events.csv",
+      "bytes": 206
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_prefetch_samebuild/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_prefetch_samebuild/performance.json",
+      "bytes": 3039
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_prefetch_samebuild/provenance.json",
+      "bytes": 1541
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_prefetch_samebuild/golden.bin",
+      "bytes": 64630978
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_prefetch_samebuild/stats.csv",
+      "bytes": 66171
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_prefetch_samebuild/trace.csv",
+      "bytes": 27568
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_prefetch_samebuild/validation.json",
+      "bytes": 3826
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_prefetch_samebuild/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/m1_s5_d2_l1/manifest.json",
+      "bytes": 29518
+    },
+    {
+      "path": "experiment/results/m1_s5_d2_l1/sst.log",
+      "bytes": 4266
+    },
+    {
+      "path": "experiment/results/m1_s5_d2_l1/program.bin",
+      "bytes": 1087010
+    },
+    {
+      "path": "experiment/results/m1_s5_d2_l1/output.bin",
+      "bytes": 1008898
+    },
+    {
+      "path": "experiment/results/m1_s5_d2_l1/golden.bin",
+      "bytes": 1008898
+    },
+    {
+      "path": "experiment/results/m1_s5_d2_l1/trace.csv",
+      "bytes": 10261
+    },
+    {
+      "path": "experiment/results/m1_s5_d2_l1/validation.json",
+      "bytes": 521
+    },
+    {
+      "path": "experiment/results/wide2048_resource_parallel_n/manifest.json",
+      "bytes": 47664
+    },
+    {
+      "path": "experiment/results/wide2048_resource_parallel_n/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/wide2048_resource_parallel_n/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_resource_parallel_n/sst.log",
+      "bytes": 2521759820
+    },
+    {
+      "path": "experiment/results/wide2048_resource_parallel_n/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_resource_parallel_n/phases.csv",
+      "bytes": 288
+    },
+    {
+      "path": "experiment/results/wide2048_resource_parallel_n/program.bin",
+      "bytes": 64764130
+    },
+    {
+      "path": "experiment/results/wide2048_resource_parallel_n/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_resource_parallel_n/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_resource_parallel_n/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_resource_parallel_n/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_resource_parallel_n/output.bin",
+      "bytes": 64630978
+    },
+    {
+      "path": "experiment/results/wide2048_resource_parallel_n/events.csv",
+      "bytes": 206
+    },
+    {
+      "path": "experiment/results/wide2048_resource_parallel_n/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_resource_parallel_n/performance.json",
+      "bytes": 3039
+    },
+    {
+      "path": "experiment/results/wide2048_resource_parallel_n/provenance.json",
+      "bytes": 1531
+    },
+    {
+      "path": "experiment/results/wide2048_resource_parallel_n/golden.bin",
+      "bytes": 64630978
+    },
+    {
+      "path": "experiment/results/wide2048_resource_parallel_n/stats.csv",
+      "bytes": 66169
+    },
+    {
+      "path": "experiment/results/wide2048_resource_parallel_n/trace.csv",
+      "bytes": 27568
+    },
+    {
+      "path": "experiment/results/wide2048_resource_parallel_n/validation.json",
+      "bytes": 3826
+    },
+    {
+      "path": "experiment/results/wide2048_resource_parallel_n/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/scale512_serial_n/manifest.json",
+      "bytes": 104206
+    },
+    {
+      "path": "experiment/results/scale512_serial_n/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/scale512_serial_n/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/scale512_serial_n/sst.log",
+      "bytes": 4498330
+    },
+    {
+      "path": "experiment/results/scale512_serial_n/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/scale512_serial_n/phases.csv",
+      "bytes": 327
+    },
+    {
+      "path": "experiment/results/scale512_serial_n/program.bin",
+      "bytes": 10592930
+    },
+    {
+      "path": "experiment/results/scale512_serial_n/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/scale512_serial_n/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/scale512_serial_n/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/scale512_serial_n/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/scale512_serial_n/output.bin",
+      "bytes": 10279298
+    },
+    {
+      "path": "experiment/results/scale512_serial_n/events.csv",
+      "bytes": 226
+    },
+    {
+      "path": "experiment/results/scale512_serial_n/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/scale512_serial_n/performance.json",
+      "bytes": 3563
+    },
+    {
+      "path": "experiment/results/scale512_serial_n/provenance.json",
+      "bytes": 1520
+    },
+    {
+      "path": "experiment/results/scale512_serial_n/golden.bin",
+      "bytes": 10279298
+    },
+    {
+      "path": "experiment/results/scale512_serial_n/stats.csv",
+      "bytes": 65768
+    },
+    {
+      "path": "experiment/results/scale512_serial_n/trace.csv",
+      "bytes": 62036
+    },
+    {
+      "path": "experiment/results/scale512_serial_n/validation.json",
+      "bytes": 4391
+    },
+    {
+      "path": "experiment/results/scale512_serial_n/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m3_s17_d2_l1/manifest.json",
+      "bytes": 29892
+    },
+    {
+      "path": "experiment/results/tu_real_m3_s17_d2_l1/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/tu_real_m3_s17_d2_l1/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m3_s17_d2_l1/sst.log",
+      "bytes": 986998
+    },
+    {
+      "path": "experiment/results/tu_real_m3_s17_d2_l1/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m3_s17_d2_l1/phases.csv",
+      "bytes": 260
+    },
+    {
+      "path": "experiment/results/tu_real_m3_s17_d2_l1/program.bin",
+      "bytes": 1285538
+    },
+    {
+      "path": "experiment/results/tu_real_m3_s17_d2_l1/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m3_s17_d2_l1/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m3_s17_d2_l1/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m3_s17_d2_l1/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m3_s17_d2_l1/output.bin",
+      "bytes": 1155906
+    },
+    {
+      "path": "experiment/results/tu_real_m3_s17_d2_l1/events.csv",
+      "bytes": 197
+    },
+    {
+      "path": "experiment/results/tu_real_m3_s17_d2_l1/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m3_s17_d2_l1/performance.json",
+      "bytes": 2973
+    },
+    {
+      "path": "experiment/results/tu_real_m3_s17_d2_l1/provenance.json",
+      "bytes": 1523
+    },
+    {
+      "path": "experiment/results/tu_real_m3_s17_d2_l1/golden.bin",
+      "bytes": 1155906
+    },
+    {
+      "path": "experiment/results/tu_real_m3_s17_d2_l1/stats.csv",
+      "bytes": 83307
+    },
+    {
+      "path": "experiment/results/tu_real_m3_s17_d2_l1/trace.csv",
+      "bytes": 21334
+    },
+    {
+      "path": "experiment/results/tu_real_m3_s17_d2_l1/validation.json",
+      "bytes": 3748
+    },
+    {
+      "path": "experiment/results/tu_real_m3_s17_d2_l1/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/paired_real_25GBps/manifest.json",
+      "bytes": 29891
+    },
+    {
+      "path": "experiment/results/paired_real_25GBps/resolved_network.json",
+      "bytes": 394
+    },
+    {
+      "path": "experiment/results/paired_real_25GBps/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/paired_real_25GBps/sst.log",
+      "bytes": 62495
+    },
+    {
+      "path": "experiment/results/paired_real_25GBps/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/paired_real_25GBps/phases.csv",
+      "bytes": 265
+    },
+    {
+      "path": "experiment/results/paired_real_25GBps/program.bin",
+      "bytes": 1248738
+    },
+    {
+      "path": "experiment/results/paired_real_25GBps/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/paired_real_25GBps/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/paired_real_25GBps/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/paired_real_25GBps/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/paired_real_25GBps/output.bin",
+      "bytes": 1155906
+    },
+    {
+      "path": "experiment/results/paired_real_25GBps/events.csv",
+      "bytes": 200
+    },
+    {
+      "path": "experiment/results/paired_real_25GBps/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/paired_real_25GBps/performance.json",
+      "bytes": 2983
+    },
+    {
+      "path": "experiment/results/paired_real_25GBps/provenance.json",
+      "bytes": 1521
+    },
+    {
+      "path": "experiment/results/paired_real_25GBps/golden.bin",
+      "bytes": 1155906
+    },
+    {
+      "path": "experiment/results/paired_real_25GBps/stats.csv",
+      "bytes": 64250
+    },
+    {
+      "path": "experiment/results/paired_real_25GBps/trace.csv",
+      "bytes": 15788
+    },
+    {
+      "path": "experiment/results/paired_real_25GBps/validation.json",
+      "bytes": 3759
+    },
+    {
+      "path": "experiment/results/paired_real_25GBps/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_row_m_20261103/manifest.json",
+      "bytes": 32992
+    },
+    {
+      "path": "experiment/results/prefill_util_row_m_20261103/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/prefill_util_row_m_20261103/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_row_m_20261103/sst.log",
+      "bytes": 63861
+    },
+    {
+      "path": "experiment/results/prefill_util_row_m_20261103/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_row_m_20261103/phases.csv",
+      "bytes": 232
+    },
+    {
+      "path": "experiment/results/prefill_util_row_m_20261103/program.bin",
+      "bytes": 64691362
+    },
+    {
+      "path": "experiment/results/prefill_util_row_m_20261103/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_row_m_20261103/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_row_m_20261103/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_row_m_20261103/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_row_m_20261103/output.bin",
+      "bytes": 64537730
+    },
+    {
+      "path": "experiment/results/prefill_util_row_m_20261103/events.csv",
+      "bytes": 182
+    },
+    {
+      "path": "experiment/results/prefill_util_row_m_20261103/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_row_m_20261103/performance.json",
+      "bytes": 2508
+    },
+    {
+      "path": "experiment/results/prefill_util_row_m_20261103/provenance.json",
+      "bytes": 1530
+    },
+    {
+      "path": "experiment/results/prefill_util_row_m_20261103/golden.bin",
+      "bytes": 64537730
+    },
+    {
+      "path": "experiment/results/prefill_util_row_m_20261103/stats.csv",
+      "bytes": 66174
+    },
+    {
+      "path": "experiment/results/prefill_util_row_m_20261103/trace.csv",
+      "bytes": 32165
+    },
+    {
+      "path": "experiment/results/prefill_util_row_m_20261103/validation.json",
+      "bytes": 3251
+    },
+    {
+      "path": "experiment/results/prefill_util_row_m_20261103/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m4_s9_d3_l2/manifest.json",
+      "bytes": 73046
+    },
+    {
+      "path": "experiment/results/tu_real_m4_s9_d3_l2/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/tu_real_m4_s9_d3_l2/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m4_s9_d3_l2/sst.log",
+      "bytes": 2053736
+    },
+    {
+      "path": "experiment/results/tu_real_m4_s9_d3_l2/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m4_s9_d3_l2/phases.csv",
+      "bytes": 317
+    },
+    {
+      "path": "experiment/results/tu_real_m4_s9_d3_l2/program.bin",
+      "bytes": 2278306
+    },
+    {
+      "path": "experiment/results/tu_real_m4_s9_d3_l2/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m4_s9_d3_l2/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m4_s9_d3_l2/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m4_s9_d3_l2/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m4_s9_d3_l2/output.bin",
+      "bytes": 1988354
+    },
+    {
+      "path": "experiment/results/tu_real_m4_s9_d3_l2/events.csv",
+      "bytes": 223
+    },
+    {
+      "path": "experiment/results/tu_real_m4_s9_d3_l2/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m4_s9_d3_l2/performance.json",
+      "bytes": 3534
+    },
+    {
+      "path": "experiment/results/tu_real_m4_s9_d3_l2/provenance.json",
+      "bytes": 1522
+    },
+    {
+      "path": "experiment/results/tu_real_m4_s9_d3_l2/golden.bin",
+      "bytes": 1988354
+    },
+    {
+      "path": "experiment/results/tu_real_m4_s9_d3_l2/stats.csv",
+      "bytes": 92831
+    },
+    {
+      "path": "experiment/results/tu_real_m4_s9_d3_l2/trace.csv",
+      "bytes": 49687
+    },
+    {
+      "path": "experiment/results/tu_real_m4_s9_d3_l2/validation.json",
+      "bytes": 4357
+    },
+    {
+      "path": "experiment/results/tu_real_m4_s9_d3_l2/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide4096_serial_n/manifest.json",
+      "bytes": 82573
+    },
+    {
+      "path": "experiment/results/wide4096_serial_n/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/wide4096_serial_n/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide4096_serial_n/sst.log",
+      "bytes": 5080
+    },
+    {
+      "path": "experiment/results/wide4096_serial_n/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide4096_serial_n/program.bin",
+      "bytes": 112264546
+    },
+    {
+      "path": "experiment/results/wide4096_serial_n/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide4096_serial_n/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide4096_serial_n/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide4096_serial_n/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide4096_serial_n/events.csv",
+      "bytes": 44
+    },
+    {
+      "path": "experiment/results/wide4096_serial_n/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide4096_serial_n/provenance.json",
+      "bytes": 1520
+    },
+    {
+      "path": "experiment/results/wide4096_serial_n/golden.bin",
+      "bytes": 111852354
+    },
+    {
+      "path": "experiment/results/wide4096_serial_n/stats.csv",
+      "bytes": 0
+    },
+    {
+      "path": "experiment/results/wide4096_serial_n/trace.csv",
+      "bytes": 23521
+    },
+    {
+      "path": "experiment/results/wide4096_serial_n/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_trace_parallel_n/manifest.json",
+      "bytes": 47664
+    },
+    {
+      "path": "experiment/results/wide2048_trace_parallel_n/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/wide2048_trace_parallel_n/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_trace_parallel_n/sst.log",
+      "bytes": 22097665
+    },
+    {
+      "path": "experiment/results/wide2048_trace_parallel_n/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_trace_parallel_n/phases.csv",
+      "bytes": 288
+    },
+    {
+      "path": "experiment/results/wide2048_trace_parallel_n/program.bin",
+      "bytes": 64764130
+    },
+    {
+      "path": "experiment/results/wide2048_trace_parallel_n/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_trace_parallel_n/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_trace_parallel_n/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_trace_parallel_n/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_trace_parallel_n/output.bin",
+      "bytes": 64630978
+    },
+    {
+      "path": "experiment/results/wide2048_trace_parallel_n/events.csv",
+      "bytes": 206
+    },
+    {
+      "path": "experiment/results/wide2048_trace_parallel_n/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_trace_parallel_n/performance.json",
+      "bytes": 3039
+    },
+    {
+      "path": "experiment/results/wide2048_trace_parallel_n/provenance.json",
+      "bytes": 1528
+    },
+    {
+      "path": "experiment/results/wide2048_trace_parallel_n/golden.bin",
+      "bytes": 64630978
+    },
+    {
+      "path": "experiment/results/wide2048_trace_parallel_n/stats.csv",
+      "bytes": 66169
+    },
+    {
+      "path": "experiment/results/wide2048_trace_parallel_n/trace.csv",
+      "bytes": 27568
+    },
+    {
+      "path": "experiment/results/wide2048_trace_parallel_n/validation.json",
+      "bytes": 3826
+    },
+    {
+      "path": "experiment/results/wide2048_trace_parallel_n/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n/manifest.json",
+      "bytes": 47664
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n/sst.log",
+      "bytes": 64068
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n/phases.csv",
+      "bytes": 288
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n/program.bin",
+      "bytes": 64764130
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n/output.bin",
+      "bytes": 64630978
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n/events.csv",
+      "bytes": 206
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n/performance.json",
+      "bytes": 3039
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n/provenance.json",
+      "bytes": 1522
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n/golden.bin",
+      "bytes": 64630978
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n/stats.csv",
+      "bytes": 66169
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n/trace.csv",
+      "bytes": 27568
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n/validation.json",
+      "bytes": 3826
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_trace_serial_n/manifest.json",
+      "bytes": 47662
+    },
+    {
+      "path": "experiment/results/wide2048_trace_serial_n/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/wide2048_trace_serial_n/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_trace_serial_n/sst.log",
+      "bytes": 27681079
+    },
+    {
+      "path": "experiment/results/wide2048_trace_serial_n/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_trace_serial_n/phases.csv",
+      "bytes": 288
+    },
+    {
+      "path": "experiment/results/wide2048_trace_serial_n/program.bin",
+      "bytes": 64876770
+    },
+    {
+      "path": "experiment/results/wide2048_trace_serial_n/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_trace_serial_n/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_trace_serial_n/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_trace_serial_n/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_trace_serial_n/output.bin",
+      "bytes": 64630978
+    },
+    {
+      "path": "experiment/results/wide2048_trace_serial_n/events.csv",
+      "bytes": 206
+    },
+    {
+      "path": "experiment/results/wide2048_trace_serial_n/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_trace_serial_n/performance.json",
+      "bytes": 3048
+    },
+    {
+      "path": "experiment/results/wide2048_trace_serial_n/provenance.json",
+      "bytes": 1526
+    },
+    {
+      "path": "experiment/results/wide2048_trace_serial_n/golden.bin",
+      "bytes": 64630978
+    },
+    {
+      "path": "experiment/results/wide2048_trace_serial_n/stats.csv",
+      "bytes": 66217
+    },
+    {
+      "path": "experiment/results/wide2048_trace_serial_n/trace.csv",
+      "bytes": 52052
+    },
+    {
+      "path": "experiment/results/wide2048_trace_serial_n/validation.json",
+      "bytes": 3836
+    },
+    {
+      "path": "experiment/results/wide2048_trace_serial_n/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_adaptive_2d_20261103/manifest.json",
+      "bytes": 32998
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_adaptive_2d_20261103/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_adaptive_2d_20261103/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_adaptive_2d_20261103/sst.log",
+      "bytes": 10037502
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_adaptive_2d_20261103/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_adaptive_2d_20261103/phases.csv",
+      "bytes": 231
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_adaptive_2d_20261103/program.bin",
+      "bytes": 64692322
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_adaptive_2d_20261103/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_adaptive_2d_20261103/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_adaptive_2d_20261103/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_adaptive_2d_20261103/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_adaptive_2d_20261103/output.bin",
+      "bytes": 64537730
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_adaptive_2d_20261103/events.csv",
+      "bytes": 182
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_adaptive_2d_20261103/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_adaptive_2d_20261103/performance.json",
+      "bytes": 2503
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_adaptive_2d_20261103/provenance.json",
+      "bytes": 1542
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_adaptive_2d_20261103/golden.bin",
+      "bytes": 64537730
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_adaptive_2d_20261103/stats.csv",
+      "bytes": 66031
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_adaptive_2d_20261103/trace.csv",
+      "bytes": 32241
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_adaptive_2d_20261103/validation.json",
+      "bytes": 3245
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_adaptive_2d_20261103/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/smoke/manifest.json",
+      "bytes": 29519
+    },
+    {
+      "path": "experiment/results/smoke/program.bin",
+      "bytes": 1097250
+    },
+    {
+      "path": "experiment/results/smoke/golden.bin",
+      "bytes": 1008898
+    },
+    {
+      "path": "experiment/results/real_m1_s17_d2_l1/manifest.json",
+      "bytes": 29891
+    },
+    {
+      "path": "experiment/results/real_m1_s17_d2_l1/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/real_m1_s17_d2_l1/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m1_s17_d2_l1/sst.log",
+      "bytes": 62383
+    },
+    {
+      "path": "experiment/results/real_m1_s17_d2_l1/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m1_s17_d2_l1/phases.csv",
+      "bytes": 260
+    },
+    {
+      "path": "experiment/results/real_m1_s17_d2_l1/program.bin",
+      "bytes": 1248738
+    },
+    {
+      "path": "experiment/results/real_m1_s17_d2_l1/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m1_s17_d2_l1/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m1_s17_d2_l1/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m1_s17_d2_l1/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m1_s17_d2_l1/output.bin",
+      "bytes": 1155906
+    },
+    {
+      "path": "experiment/results/real_m1_s17_d2_l1/events.csv",
+      "bytes": 197
+    },
+    {
+      "path": "experiment/results/real_m1_s17_d2_l1/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m1_s17_d2_l1/performance.json",
+      "bytes": 2969
+    },
+    {
+      "path": "experiment/results/real_m1_s17_d2_l1/provenance.json",
+      "bytes": 1520
+    },
+    {
+      "path": "experiment/results/real_m1_s17_d2_l1/golden.bin",
+      "bytes": 1155906
+    },
+    {
+      "path": "experiment/results/real_m1_s17_d2_l1/stats.csv",
+      "bytes": 64160
+    },
+    {
+      "path": "experiment/results/real_m1_s17_d2_l1/trace.csv",
+      "bytes": 15439
+    },
+    {
+      "path": "experiment/results/real_m1_s17_d2_l1/validation.json",
+      "bytes": 3743
+    },
+    {
+      "path": "experiment/results/real_m1_s17_d2_l1/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/m1_s17_d2_l1/manifest.json",
+      "bytes": 29761
+    },
+    {
+      "path": "experiment/results/m1_s17_d2_l1/sst.log",
+      "bytes": 4778
+    },
+    {
+      "path": "experiment/results/m1_s17_d2_l1/program.bin",
+      "bytes": 1243234
+    },
+    {
+      "path": "experiment/results/m1_s17_d2_l1/output.bin",
+      "bytes": 1155842
+    },
+    {
+      "path": "experiment/results/m1_s17_d2_l1/golden.bin",
+      "bytes": 1155842
+    },
+    {
+      "path": "experiment/results/m1_s17_d2_l1/trace.csv",
+      "bytes": 10827
+    },
+    {
+      "path": "experiment/results/m1_s17_d2_l1/validation.json",
+      "bytes": 575
+    },
+    {
+      "path": "experiment/results/real_debug/manifest.json",
+      "bytes": 20877
+    },
+    {
+      "path": "experiment/results/real_debug/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/real_debug/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_debug/sst.log",
+      "bytes": 15296
+    },
+    {
+      "path": "experiment/results/real_debug/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_debug/program.bin",
+      "bytes": 1010914
+    },
+    {
+      "path": "experiment/results/real_debug/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_debug/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_debug/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_debug/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_debug/events.csv",
+      "bytes": 44
+    },
+    {
+      "path": "experiment/results/real_debug/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_debug/golden.bin",
+      "bytes": 961282
+    },
+    {
+      "path": "experiment/results/real_debug/stats.csv",
+      "bytes": 0
+    },
+    {
+      "path": "experiment/results/real_debug/trace.csv",
+      "bytes": 0
+    },
+    {
+      "path": "experiment/results/real_debug/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m4_s9_d3_l2/manifest.json",
+      "bytes": 73046
+    },
+    {
+      "path": "experiment/results/real_m4_s9_d3_l2/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/real_m4_s9_d3_l2/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m4_s9_d3_l2/sst.log",
+      "bytes": 149999
+    },
+    {
+      "path": "experiment/results/real_m4_s9_d3_l2/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m4_s9_d3_l2/phases.csv",
+      "bytes": 317
+    },
+    {
+      "path": "experiment/results/real_m4_s9_d3_l2/program.bin",
+      "bytes": 2278306
+    },
+    {
+      "path": "experiment/results/real_m4_s9_d3_l2/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m4_s9_d3_l2/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m4_s9_d3_l2/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m4_s9_d3_l2/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m4_s9_d3_l2/output.bin",
+      "bytes": 1988354
+    },
+    {
+      "path": "experiment/results/real_m4_s9_d3_l2/events.csv",
+      "bytes": 223
+    },
+    {
+      "path": "experiment/results/real_m4_s9_d3_l2/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m4_s9_d3_l2/performance.json",
+      "bytes": 3534
+    },
+    {
+      "path": "experiment/results/real_m4_s9_d3_l2/provenance.json",
+      "bytes": 1519
+    },
+    {
+      "path": "experiment/results/real_m4_s9_d3_l2/golden.bin",
+      "bytes": 1988354
+    },
+    {
+      "path": "experiment/results/real_m4_s9_d3_l2/stats.csv",
+      "bytes": 92831
+    },
+    {
+      "path": "experiment/results/real_m4_s9_d3_l2/trace.csv",
+      "bytes": 49687
+    },
+    {
+      "path": "experiment/results/real_m4_s9_d3_l2/validation.json",
+      "bytes": 4357
+    },
+    {
+      "path": "experiment/results/real_m4_s9_d3_l2/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m2_s65_d2_l1/manifest.json",
+      "bytes": 46961
+    },
+    {
+      "path": "experiment/results/real_m2_s65_d2_l1/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/real_m2_s65_d2_l1/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m2_s65_d2_l1/sst.log",
+      "bytes": 91947
+    },
+    {
+      "path": "experiment/results/real_m2_s65_d2_l1/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m2_s65_d2_l1/phases.csv",
+      "bytes": 264
+    },
+    {
+      "path": "experiment/results/real_m2_s65_d2_l1/program.bin",
+      "bytes": 1982562
+    },
+    {
+      "path": "experiment/results/real_m2_s65_d2_l1/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m2_s65_d2_l1/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m2_s65_d2_l1/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m2_s65_d2_l1/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m2_s65_d2_l1/output.bin",
+      "bytes": 1816770
+    },
+    {
+      "path": "experiment/results/real_m2_s65_d2_l1/events.csv",
+      "bytes": 200
+    },
+    {
+      "path": "experiment/results/real_m2_s65_d2_l1/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m2_s65_d2_l1/performance.json",
+      "bytes": 2982
+    },
+    {
+      "path": "experiment/results/real_m2_s65_d2_l1/provenance.json",
+      "bytes": 1520
+    },
+    {
+      "path": "experiment/results/real_m2_s65_d2_l1/golden.bin",
+      "bytes": 1816770
+    },
+    {
+      "path": "experiment/results/real_m2_s65_d2_l1/stats.csv",
+      "bytes": 73961
+    },
+    {
+      "path": "experiment/results/real_m2_s65_d2_l1/trace.csv",
+      "bytes": 27595
+    },
+    {
+      "path": "experiment/results/real_m2_s65_d2_l1/validation.json",
+      "bytes": 3755
+    },
+    {
+      "path": "experiment/results/real_m2_s65_d2_l1/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/m4_s9_d3_l2/manifest.json",
+      "bytes": 72916
+    },
+    {
+      "path": "experiment/results/m4_s9_d3_l2/sst.log",
+      "bytes": 17605
+    },
+    {
+      "path": "experiment/results/m4_s9_d3_l2/program.bin",
+      "bytes": 2275362
+    },
+    {
+      "path": "experiment/results/m4_s9_d3_l2/output.bin",
+      "bytes": 1988290
+    },
+    {
+      "path": "experiment/results/m4_s9_d3_l2/golden.bin",
+      "bytes": 1988290
+    },
+    {
+      "path": "experiment/results/m4_s9_d3_l2/trace.csv",
+      "bytes": 35881
+    },
+    {
+      "path": "experiment/results/m4_s9_d3_l2/validation.json",
+      "bytes": 586
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_row_m_20261103/manifest.json",
+      "bytes": 32992
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_row_m_20261103/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_row_m_20261103/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_row_m_20261103/sst.log",
+      "bytes": 22640819
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_row_m_20261103/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_row_m_20261103/phases.csv",
+      "bytes": 232
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_row_m_20261103/program.bin",
+      "bytes": 64691362
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_row_m_20261103/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_row_m_20261103/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_row_m_20261103/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_row_m_20261103/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_row_m_20261103/output.bin",
+      "bytes": 64537730
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_row_m_20261103/events.csv",
+      "bytes": 182
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_row_m_20261103/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_row_m_20261103/performance.json",
+      "bytes": 2508
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_row_m_20261103/provenance.json",
+      "bytes": 1536
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_row_m_20261103/golden.bin",
+      "bytes": 64537730
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_row_m_20261103/stats.csv",
+      "bytes": 66174
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_row_m_20261103/trace.csv",
+      "bytes": 32165
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_row_m_20261103/validation.json",
+      "bytes": 3251
+    },
+    {
+      "path": "experiment/results/prefill_util_trace_row_m_20261103/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/relative_smoke/manifest.json",
+      "bytes": 20877
+    },
+    {
+      "path": "experiment/results/relative_smoke/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/relative_smoke/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/relative_smoke/sst.log",
+      "bytes": 61650
+    },
+    {
+      "path": "experiment/results/relative_smoke/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/relative_smoke/phases.csv",
+      "bytes": 210
+    },
+    {
+      "path": "experiment/results/relative_smoke/program.bin",
+      "bytes": 1010914
+    },
+    {
+      "path": "experiment/results/relative_smoke/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/relative_smoke/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/relative_smoke/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/relative_smoke/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/relative_smoke/output.bin",
+      "bytes": 961282
+    },
+    {
+      "path": "experiment/results/relative_smoke/events.csv",
+      "bytes": 174
+    },
+    {
+      "path": "experiment/results/relative_smoke/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/relative_smoke/performance.json",
+      "bytes": 2438
+    },
+    {
+      "path": "experiment/results/relative_smoke/provenance.json",
+      "bytes": 1517
+    },
+    {
+      "path": "experiment/results/relative_smoke/golden.bin",
+      "bytes": 961282
+    },
+    {
+      "path": "experiment/results/relative_smoke/stats.csv",
+      "bytes": 63819
+    },
+    {
+      "path": "experiment/results/relative_smoke/trace.csv",
+      "bytes": 8055
+    },
+    {
+      "path": "experiment/results/relative_smoke/validation.json",
+      "bytes": 3168
+    },
+    {
+      "path": "experiment/results/relative_smoke/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m1_s17_d2_l1/manifest.json",
+      "bytes": 29891
+    },
+    {
+      "path": "experiment/results/tu_real_m1_s17_d2_l1/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/tu_real_m1_s17_d2_l1/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m1_s17_d2_l1/sst.log",
+      "bytes": 556683
+    },
+    {
+      "path": "experiment/results/tu_real_m1_s17_d2_l1/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m1_s17_d2_l1/phases.csv",
+      "bytes": 260
+    },
+    {
+      "path": "experiment/results/tu_real_m1_s17_d2_l1/program.bin",
+      "bytes": 1248738
+    },
+    {
+      "path": "experiment/results/tu_real_m1_s17_d2_l1/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m1_s17_d2_l1/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m1_s17_d2_l1/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m1_s17_d2_l1/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m1_s17_d2_l1/output.bin",
+      "bytes": 1155906
+    },
+    {
+      "path": "experiment/results/tu_real_m1_s17_d2_l1/events.csv",
+      "bytes": 197
+    },
+    {
+      "path": "experiment/results/tu_real_m1_s17_d2_l1/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m1_s17_d2_l1/performance.json",
+      "bytes": 2969
+    },
+    {
+      "path": "experiment/results/tu_real_m1_s17_d2_l1/provenance.json",
+      "bytes": 1523
+    },
+    {
+      "path": "experiment/results/tu_real_m1_s17_d2_l1/golden.bin",
+      "bytes": 1155906
+    },
+    {
+      "path": "experiment/results/tu_real_m1_s17_d2_l1/stats.csv",
+      "bytes": 64160
+    },
+    {
+      "path": "experiment/results/tu_real_m1_s17_d2_l1/trace.csv",
+      "bytes": 15439
+    },
+    {
+      "path": "experiment/results/tu_real_m1_s17_d2_l1/validation.json",
+      "bytes": 3743
+    },
+    {
+      "path": "experiment/results/tu_real_m1_s17_d2_l1/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_adaptive_2d_20261103/manifest.json",
+      "bytes": 32998
+    },
+    {
+      "path": "experiment/results/prefill_util_adaptive_2d_20261103/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/prefill_util_adaptive_2d_20261103/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_adaptive_2d_20261103/sst.log",
+      "bytes": 63644
+    },
+    {
+      "path": "experiment/results/prefill_util_adaptive_2d_20261103/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_adaptive_2d_20261103/phases.csv",
+      "bytes": 231
+    },
+    {
+      "path": "experiment/results/prefill_util_adaptive_2d_20261103/program.bin",
+      "bytes": 64692322
+    },
+    {
+      "path": "experiment/results/prefill_util_adaptive_2d_20261103/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_adaptive_2d_20261103/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_adaptive_2d_20261103/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_adaptive_2d_20261103/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_adaptive_2d_20261103/output.bin",
+      "bytes": 64537730
+    },
+    {
+      "path": "experiment/results/prefill_util_adaptive_2d_20261103/events.csv",
+      "bytes": 182
+    },
+    {
+      "path": "experiment/results/prefill_util_adaptive_2d_20261103/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/prefill_util_adaptive_2d_20261103/performance.json",
+      "bytes": 2503
+    },
+    {
+      "path": "experiment/results/prefill_util_adaptive_2d_20261103/provenance.json",
+      "bytes": 1536
+    },
+    {
+      "path": "experiment/results/prefill_util_adaptive_2d_20261103/golden.bin",
+      "bytes": 64537730
+    },
+    {
+      "path": "experiment/results/prefill_util_adaptive_2d_20261103/stats.csv",
+      "bytes": 66031
+    },
+    {
+      "path": "experiment/results/prefill_util_adaptive_2d_20261103/trace.csv",
+      "bytes": 32241
+    },
+    {
+      "path": "experiment/results/prefill_util_adaptive_2d_20261103/validation.json",
+      "bytes": 3245
+    },
+    {
+      "path": "experiment/results/prefill_util_adaptive_2d_20261103/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_dynamic_12_heads/manifest.json",
+      "bytes": 84151
+    },
+    {
+      "path": "experiment/results/real_dynamic_12_heads/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/real_dynamic_12_heads/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_dynamic_12_heads/sst.log",
+      "bytes": 121125
+    },
+    {
+      "path": "experiment/results/real_dynamic_12_heads/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_dynamic_12_heads/phases.csv",
+      "bytes": 303
+    },
+    {
+      "path": "experiment/results/real_dynamic_12_heads/program.bin",
+      "bytes": 1058210
+    },
+    {
+      "path": "experiment/results/real_dynamic_12_heads/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_dynamic_12_heads/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_dynamic_12_heads/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_dynamic_12_heads/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_dynamic_12_heads/output.bin",
+      "bytes": 794498
+    },
+    {
+      "path": "experiment/results/real_dynamic_12_heads/events.csv",
+      "bytes": 219
+    },
+    {
+      "path": "experiment/results/real_dynamic_12_heads/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_dynamic_12_heads/performance.json",
+      "bytes": 3495
+    },
+    {
+      "path": "experiment/results/real_dynamic_12_heads/provenance.json",
+      "bytes": 1524
+    },
+    {
+      "path": "experiment/results/real_dynamic_12_heads/golden.bin",
+      "bytes": 794498
+    },
+    {
+      "path": "experiment/results/real_dynamic_12_heads/stats.csv",
+      "bytes": 83333
+    },
+    {
+      "path": "experiment/results/real_dynamic_12_heads/trace.csv",
+      "bytes": 42733
+    },
+    {
+      "path": "experiment/results/real_dynamic_12_heads/validation.json",
+      "bytes": 4314
+    },
+    {
+      "path": "experiment/results/real_dynamic_12_heads/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m3_s17_d2_l1/manifest.json",
+      "bytes": 29892
+    },
+    {
+      "path": "experiment/results/real_m3_s17_d2_l1/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/real_m3_s17_d2_l1/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m3_s17_d2_l1/sst.log",
+      "bytes": 120322
+    },
+    {
+      "path": "experiment/results/real_m3_s17_d2_l1/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m3_s17_d2_l1/phases.csv",
+      "bytes": 260
+    },
+    {
+      "path": "experiment/results/real_m3_s17_d2_l1/program.bin",
+      "bytes": 1285538
+    },
+    {
+      "path": "experiment/results/real_m3_s17_d2_l1/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m3_s17_d2_l1/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m3_s17_d2_l1/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m3_s17_d2_l1/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m3_s17_d2_l1/output.bin",
+      "bytes": 1155906
+    },
+    {
+      "path": "experiment/results/real_m3_s17_d2_l1/events.csv",
+      "bytes": 197
+    },
+    {
+      "path": "experiment/results/real_m3_s17_d2_l1/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/real_m3_s17_d2_l1/performance.json",
+      "bytes": 2973
+    },
+    {
+      "path": "experiment/results/real_m3_s17_d2_l1/provenance.json",
+      "bytes": 1520
+    },
+    {
+      "path": "experiment/results/real_m3_s17_d2_l1/golden.bin",
+      "bytes": 1155906
+    },
+    {
+      "path": "experiment/results/real_m3_s17_d2_l1/stats.csv",
+      "bytes": 83307
+    },
+    {
+      "path": "experiment/results/real_m3_s17_d2_l1/trace.csv",
+      "bytes": 21334
+    },
+    {
+      "path": "experiment/results/real_m3_s17_d2_l1/validation.json",
+      "bytes": 3748
+    },
+    {
+      "path": "experiment/results/real_m3_s17_d2_l1/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m2_s65_d2_l1/manifest.json",
+      "bytes": 46961
+    },
+    {
+      "path": "experiment/results/tu_real_m2_s65_d2_l1/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/tu_real_m2_s65_d2_l1/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m2_s65_d2_l1/sst.log",
+      "bytes": 927128
+    },
+    {
+      "path": "experiment/results/tu_real_m2_s65_d2_l1/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m2_s65_d2_l1/phases.csv",
+      "bytes": 264
+    },
+    {
+      "path": "experiment/results/tu_real_m2_s65_d2_l1/program.bin",
+      "bytes": 1982562
+    },
+    {
+      "path": "experiment/results/tu_real_m2_s65_d2_l1/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m2_s65_d2_l1/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m2_s65_d2_l1/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m2_s65_d2_l1/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m2_s65_d2_l1/output.bin",
+      "bytes": 1816770
+    },
+    {
+      "path": "experiment/results/tu_real_m2_s65_d2_l1/events.csv",
+      "bytes": 200
+    },
+    {
+      "path": "experiment/results/tu_real_m2_s65_d2_l1/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_m2_s65_d2_l1/performance.json",
+      "bytes": 2982
+    },
+    {
+      "path": "experiment/results/tu_real_m2_s65_d2_l1/provenance.json",
+      "bytes": 1523
+    },
+    {
+      "path": "experiment/results/tu_real_m2_s65_d2_l1/golden.bin",
+      "bytes": 1816770
+    },
+    {
+      "path": "experiment/results/tu_real_m2_s65_d2_l1/stats.csv",
+      "bytes": 73961
+    },
+    {
+      "path": "experiment/results/tu_real_m2_s65_d2_l1/trace.csv",
+      "bytes": 27595
+    },
+    {
+      "path": "experiment/results/tu_real_m2_s65_d2_l1/validation.json",
+      "bytes": 3755
+    },
+    {
+      "path": "experiment/results/tu_real_m2_s65_d2_l1/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/parallel_smoke/manifest.json",
+      "bytes": 47001
+    },
+    {
+      "path": "experiment/results/parallel_smoke/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/parallel_smoke/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/parallel_smoke/sst.log",
+      "bytes": 2011292
+    },
+    {
+      "path": "experiment/results/parallel_smoke/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/parallel_smoke/phases.csv",
+      "bytes": 270
+    },
+    {
+      "path": "experiment/results/parallel_smoke/program.bin",
+      "bytes": 5765666
+    },
+    {
+      "path": "experiment/results/parallel_smoke/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/parallel_smoke/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/parallel_smoke/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/parallel_smoke/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/parallel_smoke/output.bin",
+      "bytes": 5650754
+    },
+    {
+      "path": "experiment/results/parallel_smoke/events.csv",
+      "bytes": 200
+    },
+    {
+      "path": "experiment/results/parallel_smoke/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/parallel_smoke/performance.json",
+      "bytes": 2997
+    },
+    {
+      "path": "experiment/results/parallel_smoke/provenance.json",
+      "bytes": 1517
+    },
+    {
+      "path": "experiment/results/parallel_smoke/golden.bin",
+      "bytes": 5650754
+    },
+    {
+      "path": "experiment/results/parallel_smoke/stats.csv",
+      "bytes": 64473
+    },
+    {
+      "path": "experiment/results/parallel_smoke/trace.csv",
+      "bytes": 21920
+    },
+    {
+      "path": "experiment/results/parallel_smoke/validation.json",
+      "bytes": 3776
+    },
+    {
+      "path": "experiment/results/parallel_smoke/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_no_prefetch_samebuild/manifest.json",
+      "bytes": 47664
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_no_prefetch_samebuild/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_no_prefetch_samebuild/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_no_prefetch_samebuild/sst.log",
+      "bytes": 64068
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_no_prefetch_samebuild/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_no_prefetch_samebuild/phases.csv",
+      "bytes": 288
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_no_prefetch_samebuild/program.bin",
+      "bytes": 64764130
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_no_prefetch_samebuild/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_no_prefetch_samebuild/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_no_prefetch_samebuild/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_no_prefetch_samebuild/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_no_prefetch_samebuild/output.bin",
+      "bytes": 64630978
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_no_prefetch_samebuild/events.csv",
+      "bytes": 206
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_no_prefetch_samebuild/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_no_prefetch_samebuild/performance.json",
+      "bytes": 3039
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_no_prefetch_samebuild/provenance.json",
+      "bytes": 1544
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_no_prefetch_samebuild/golden.bin",
+      "bytes": 64630978
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_no_prefetch_samebuild/stats.csv",
+      "bytes": 66169
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_no_prefetch_samebuild/trace.csv",
+      "bytes": 27568
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_no_prefetch_samebuild/validation.json",
+      "bytes": 3826
+    },
+    {
+      "path": "experiment/results/wide2048_parallel_n_no_prefetch_samebuild/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/paired_interface_m1/manifest.json",
+      "bytes": 29912
+    },
+    {
+      "path": "experiment/results/paired_interface_m1/sst.log",
+      "bytes": 23829
+    },
+    {
+      "path": "experiment/results/paired_interface_m1/phases.csv",
+      "bytes": 266
+    },
+    {
+      "path": "experiment/results/paired_interface_m1/program.bin",
+      "bytes": 1248738
+    },
+    {
+      "path": "experiment/results/paired_interface_m1/output.bin",
+      "bytes": 1155906
+    },
+    {
+      "path": "experiment/results/paired_interface_m1/events.csv",
+      "bytes": 200
+    },
+    {
+      "path": "experiment/results/paired_interface_m1/performance.json",
+      "bytes": 2913
+    },
+    {
+      "path": "experiment/results/paired_interface_m1/provenance.json",
+      "bytes": 796
+    },
+    {
+      "path": "experiment/results/paired_interface_m1/golden.bin",
+      "bytes": 1155906
+    },
+    {
+      "path": "experiment/results/paired_interface_m1/trace.csv",
+      "bytes": 15748
+    },
+    {
+      "path": "experiment/results/paired_interface_m1/validation.json",
+      "bytes": 3710
+    },
+    {
+      "path": "experiment/results/m3_s17_d2_l1/manifest.json",
+      "bytes": 29762
+    },
+    {
+      "path": "experiment/results/m3_s17_d2_l1/sst.log",
+      "bytes": 12737
+    },
+    {
+      "path": "experiment/results/m3_s17_d2_l1/program.bin",
+      "bytes": 1280034
+    },
+    {
+      "path": "experiment/results/m3_s17_d2_l1/output.bin",
+      "bytes": 1155842
+    },
+    {
+      "path": "experiment/results/m3_s17_d2_l1/golden.bin",
+      "bytes": 1155842
+    },
+    {
+      "path": "experiment/results/m3_s17_d2_l1/trace.csv",
+      "bytes": 15289
+    },
+    {
+      "path": "experiment/results/m3_s17_d2_l1/validation.json",
+      "bytes": 576
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_parallel_n/manifest.json",
+      "bytes": 47664
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_parallel_n/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_parallel_n/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_parallel_n/sst.log",
+      "bytes": 64079
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_parallel_n/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_parallel_n/phases.csv",
+      "bytes": 288
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_parallel_n/program.bin",
+      "bytes": 64764130
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_parallel_n/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_parallel_n/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_parallel_n/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_parallel_n/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_parallel_n/output.bin",
+      "bytes": 64630978
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_parallel_n/events.csv",
+      "bytes": 206
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_parallel_n/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_parallel_n/performance.json",
+      "bytes": 3039
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_parallel_n/provenance.json",
+      "bytes": 1531
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_parallel_n/golden.bin",
+      "bytes": 64630978
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_parallel_n/stats.csv",
+      "bytes": 66171
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_parallel_n/trace.csv",
+      "bytes": 27568
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_parallel_n/validation.json",
+      "bytes": 3826
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_parallel_n/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_resource_serial_n/manifest.json",
+      "bytes": 47662
+    },
+    {
+      "path": "experiment/results/wide2048_resource_serial_n/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/wide2048_resource_serial_n/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_resource_serial_n/sst.log",
+      "bytes": 2553615816
+    },
+    {
+      "path": "experiment/results/wide2048_resource_serial_n/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_resource_serial_n/phases.csv",
+      "bytes": 288
+    },
+    {
+      "path": "experiment/results/wide2048_resource_serial_n/program.bin",
+      "bytes": 64876770
+    },
+    {
+      "path": "experiment/results/wide2048_resource_serial_n/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_resource_serial_n/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_resource_serial_n/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_resource_serial_n/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_resource_serial_n/output.bin",
+      "bytes": 64630978
+    },
+    {
+      "path": "experiment/results/wide2048_resource_serial_n/events.csv",
+      "bytes": 206
+    },
+    {
+      "path": "experiment/results/wide2048_resource_serial_n/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_resource_serial_n/performance.json",
+      "bytes": 3048
+    },
+    {
+      "path": "experiment/results/wide2048_resource_serial_n/provenance.json",
+      "bytes": 1529
+    },
+    {
+      "path": "experiment/results/wide2048_resource_serial_n/golden.bin",
+      "bytes": 64630978
+    },
+    {
+      "path": "experiment/results/wide2048_resource_serial_n/stats.csv",
+      "bytes": 66217
+    },
+    {
+      "path": "experiment/results/wide2048_resource_serial_n/trace.csv",
+      "bytes": 52052
+    },
+    {
+      "path": "experiment/results/wide2048_resource_serial_n/validation.json",
+      "bytes": 3836
+    },
+    {
+      "path": "experiment/results/wide2048_resource_serial_n/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/m2_s65_d2_l1/manifest.json",
+      "bytes": 46830
+    },
+    {
+      "path": "experiment/results/m2_s65_d2_l1/sst.log",
+      "bytes": 8751
+    },
+    {
+      "path": "experiment/results/m2_s65_d2_l1/program.bin",
+      "bytes": 1961570
+    },
+    {
+      "path": "experiment/results/m2_s65_d2_l1/output.bin",
+      "bytes": 1816578
+    },
+    {
+      "path": "experiment/results/m2_s65_d2_l1/golden.bin",
+      "bytes": 1816578
+    },
+    {
+      "path": "experiment/results/m2_s65_d2_l1/trace.csv",
+      "bytes": 18160
+    },
+    {
+      "path": "experiment/results/m2_s65_d2_l1/validation.json",
+      "bytes": 572
+    },
+    {
+      "path": "experiment/results/scale512_parallel_n/manifest.json",
+      "bytes": 104208
+    },
+    {
+      "path": "experiment/results/scale512_parallel_n/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/scale512_parallel_n/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/scale512_parallel_n/sst.log",
+      "bytes": 3618406
+    },
+    {
+      "path": "experiment/results/scale512_parallel_n/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/scale512_parallel_n/phases.csv",
+      "bytes": 327
+    },
+    {
+      "path": "experiment/results/scale512_parallel_n/program.bin",
+      "bytes": 10531490
+    },
+    {
+      "path": "experiment/results/scale512_parallel_n/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/scale512_parallel_n/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/scale512_parallel_n/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/scale512_parallel_n/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/scale512_parallel_n/output.bin",
+      "bytes": 10279298
+    },
+    {
+      "path": "experiment/results/scale512_parallel_n/events.csv",
+      "bytes": 226
+    },
+    {
+      "path": "experiment/results/scale512_parallel_n/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/scale512_parallel_n/performance.json",
+      "bytes": 3556
+    },
+    {
+      "path": "experiment/results/scale512_parallel_n/provenance.json",
+      "bytes": 1522
+    },
+    {
+      "path": "experiment/results/scale512_parallel_n/golden.bin",
+      "bytes": 10279298
+    },
+    {
+      "path": "experiment/results/scale512_parallel_n/stats.csv",
+      "bytes": 65757
+    },
+    {
+      "path": "experiment/results/scale512_parallel_n/trace.csv",
+      "bytes": 49546
+    },
+    {
+      "path": "experiment/results/scale512_parallel_n/validation.json",
+      "bytes": 4384
+    },
+    {
+      "path": "experiment/results/scale512_parallel_n/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_dynamic_12_heads/manifest.json",
+      "bytes": 84151
+    },
+    {
+      "path": "experiment/results/tu_real_dynamic_12_heads/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/tu_real_dynamic_12_heads/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_dynamic_12_heads/sst.log",
+      "bytes": 829177
+    },
+    {
+      "path": "experiment/results/tu_real_dynamic_12_heads/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_dynamic_12_heads/phases.csv",
+      "bytes": 303
+    },
+    {
+      "path": "experiment/results/tu_real_dynamic_12_heads/program.bin",
+      "bytes": 1058210
+    },
+    {
+      "path": "experiment/results/tu_real_dynamic_12_heads/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_dynamic_12_heads/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_dynamic_12_heads/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_dynamic_12_heads/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_dynamic_12_heads/output.bin",
+      "bytes": 794498
+    },
+    {
+      "path": "experiment/results/tu_real_dynamic_12_heads/events.csv",
+      "bytes": 219
+    },
+    {
+      "path": "experiment/results/tu_real_dynamic_12_heads/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/tu_real_dynamic_12_heads/performance.json",
+      "bytes": 3495
+    },
+    {
+      "path": "experiment/results/tu_real_dynamic_12_heads/provenance.json",
+      "bytes": 1527
+    },
+    {
+      "path": "experiment/results/tu_real_dynamic_12_heads/golden.bin",
+      "bytes": 794498
+    },
+    {
+      "path": "experiment/results/tu_real_dynamic_12_heads/stats.csv",
+      "bytes": 83333
+    },
+    {
+      "path": "experiment/results/tu_real_dynamic_12_heads/trace.csv",
+      "bytes": 42733
+    },
+    {
+      "path": "experiment/results/tu_real_dynamic_12_heads/validation.json",
+      "bytes": 4314
+    },
+    {
+      "path": "experiment/results/tu_real_dynamic_12_heads/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n_samebuild/manifest.json",
+      "bytes": 47662
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n_samebuild/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n_samebuild/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n_samebuild/sst.log",
+      "bytes": 64061
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n_samebuild/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n_samebuild/phases.csv",
+      "bytes": 288
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n_samebuild/program.bin",
+      "bytes": 64876770
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n_samebuild/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n_samebuild/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n_samebuild/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n_samebuild/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n_samebuild/output.bin",
+      "bytes": 64630978
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n_samebuild/events.csv",
+      "bytes": 206
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n_samebuild/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n_samebuild/performance.json",
+      "bytes": 3048
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n_samebuild/provenance.json",
+      "bytes": 1539
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n_samebuild/golden.bin",
+      "bytes": 64630978
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n_samebuild/stats.csv",
+      "bytes": 66217
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n_samebuild/trace.csv",
+      "bytes": 52052
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n_samebuild/validation.json",
+      "bytes": 3836
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n_samebuild/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_serial_n/manifest.json",
+      "bytes": 47662
+    },
+    {
+      "path": "experiment/results/wide2048_serial_n/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/wide2048_serial_n/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_serial_n/sst.log",
+      "bytes": 64061
+    },
+    {
+      "path": "experiment/results/wide2048_serial_n/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_serial_n/phases.csv",
+      "bytes": 288
+    },
+    {
+      "path": "experiment/results/wide2048_serial_n/program.bin",
+      "bytes": 64876770
+    },
+    {
+      "path": "experiment/results/wide2048_serial_n/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_serial_n/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_serial_n/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_serial_n/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_serial_n/output.bin",
+      "bytes": 64630978
+    },
+    {
+      "path": "experiment/results/wide2048_serial_n/events.csv",
+      "bytes": 206
+    },
+    {
+      "path": "experiment/results/wide2048_serial_n/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_serial_n/performance.json",
+      "bytes": 3048
+    },
+    {
+      "path": "experiment/results/wide2048_serial_n/provenance.json",
+      "bytes": 1520
+    },
+    {
+      "path": "experiment/results/wide2048_serial_n/golden.bin",
+      "bytes": 64630978
+    },
+    {
+      "path": "experiment/results/wide2048_serial_n/stats.csv",
+      "bytes": 66217
+    },
+    {
+      "path": "experiment/results/wide2048_serial_n/trace.csv",
+      "bytes": 52052
+    },
+    {
+      "path": "experiment/results/wide2048_serial_n/validation.json",
+      "bytes": 3836
+    },
+    {
+      "path": "experiment/results/wide2048_serial_n/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/dynamic_12_heads/manifest.json",
+      "bytes": 84021
+    },
+    {
+      "path": "experiment/results/dynamic_12_heads/sst.log",
+      "bytes": 13251
+    },
+    {
+      "path": "experiment/results/dynamic_12_heads/program.bin",
+      "bytes": 1052706
+    },
+    {
+      "path": "experiment/results/dynamic_12_heads/output.bin",
+      "bytes": 794434
+    },
+    {
+      "path": "experiment/results/dynamic_12_heads/golden.bin",
+      "bytes": 794434
+    },
+    {
+      "path": "experiment/results/dynamic_12_heads/trace.csv",
+      "bytes": 31241
+    },
+    {
+      "path": "experiment/results/dynamic_12_heads/validation.json",
+      "bytes": 584
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n/manifest.json",
+      "bytes": 47662
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n/resolved_network.json",
+      "bytes": 395
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n/hbm_init_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n/sst.log",
+      "bytes": 64061
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n/hbm_init_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n/phases.csv",
+      "bytes": 288
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n/program.bin",
+      "bytes": 64876770
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n/hbm_out_node2.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n/hbm_init_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n/hbm_out_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n/hbm_out_node1.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n/output.bin",
+      "bytes": 64630978
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n/events.csv",
+      "bytes": 206
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n/hbm_init_node0.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n/performance.json",
+      "bytes": 3048
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n/provenance.json",
+      "bytes": 1529
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n/golden.bin",
+      "bytes": 64630978
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n/stats.csv",
+      "bytes": 66217
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n/trace.csv",
+      "bytes": 52052
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n/validation.json",
+      "bytes": 3836
+    },
+    {
+      "path": "experiment/results/wide2048_prefetch_serial_n/hbm_out_node3.bin",
+      "bytes": 134217728
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_weight_share/manifest.json",
+      "bytes": 11166345
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_weight_share/resolved_network.json",
+      "bytes": 475
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_weight_share/hbm_init_node2.bin",
+      "bytes": 2147483648
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_weight_share/replay.json",
+      "bytes": 615
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_weight_share/sst.log",
+      "bytes": 438894592
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_weight_share/schedule.bin",
+      "bytes": 46459088
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_weight_share/resident_observed.bin",
+      "bytes": 587219360
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_weight_share/hbm_init_node3.bin",
+      "bytes": 2147483648
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_weight_share/program.bin",
+      "bytes": 2025899684
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_weight_share/hbm_out_node2.bin",
+      "bytes": 2147483648
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_weight_share/hbm_init_node1.bin",
+      "bytes": 2147483648
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_weight_share/hbm_out_node0.bin",
+      "bytes": 2147483648
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_weight_share/hbm_out_node1.bin",
+      "bytes": 2147483648
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_weight_share/events.csv",
+      "bytes": 608158
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_weight_share/hbm_init_node0.bin",
+      "bytes": 2147483648
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_weight_share/provenance.json",
+      "bytes": 12129
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_weight_share/residency.bin",
+      "bytes": 4440248
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_weight_share/golden.bin",
+      "bytes": 2006731972
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_weight_share/stats.csv",
+      "bytes": 0
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_weight_share/trace.csv",
+      "bytes": 3604168
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_weight_share/hbm_out_node3.bin",
+      "bytes": 2147483648
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_scatter/manifest.json",
+      "bytes": 11166345
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_scatter/resolved_network.json",
+      "bytes": 475
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_scatter/hbm_init_node2.bin",
+      "bytes": 2147483648
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_scatter/replay.json",
+      "bytes": 615
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_scatter/sst.log",
+      "bytes": 675516416
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_scatter/schedule.bin",
+      "bytes": 46459088
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_scatter/resident_observed.bin",
+      "bytes": 613337088
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_scatter/hbm_init_node3.bin",
+      "bytes": 2147483648
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_scatter/program.bin",
+      "bytes": 2025899684
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_scatter/hbm_out_node2.bin",
+      "bytes": 2147483648
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_scatter/hbm_init_node1.bin",
+      "bytes": 2147483648
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_scatter/hbm_out_node0.bin",
+      "bytes": 2147483648
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_scatter/hbm_out_node1.bin",
+      "bytes": 2147483648
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_scatter/events.csv",
+      "bytes": 608267
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_scatter/hbm_init_node0.bin",
+      "bytes": 2147483648
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_scatter/provenance.json",
+      "bytes": 12124
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_scatter/residency.bin",
+      "bytes": 4440248
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_scatter/golden.bin",
+      "bytes": 2006731972
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_scatter/stats.csv",
+      "bytes": 0
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_scatter/trace.csv",
+      "bytes": 3688129
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/interrupted_20261117/no_scatter/hbm_out_node3.bin",
+      "bytes": 2147483648
+    },
+    {
+      "path": "experiment/__pycache__/check.cpython-310.pyc",
+      "bytes": 4914
+    },
+    {
+      "path": "experiment/__pycache__/verify_current_architecture.cpython-310.pyc",
+      "bytes": 2598
+    },
+    {
+      "path": "experiment/__pycache__/metrics.cpython-310.pyc",
+      "bytes": 8021
+    },
+    {
+      "path": "experiment/__pycache__/build.cpython-310.pyc",
+      "bytes": 2058
+    },
+    {
+      "path": "experiment/__pycache__/replay_pipeline.cpython-310.pyc",
+      "bytes": 8141
+    },
+    {
+      "path": "experiment/__pycache__/attention_pipeline.cpython-310.pyc",
+      "bytes": 5956
+    },
+    {
+      "path": "experiment/__pycache__/dataflow_plan.cpython-310.pyc",
+      "bytes": 11773
+    },
+    {
+      "path": "experiment/__pycache__/verify_decode.cpython-310.pyc",
+      "bytes": 2516
+    },
+    {
+      "path": "experiment/__pycache__/network_build.cpython-310.pyc",
+      "bytes": 1852
+    },
+    {
+      "path": "experiment/__pycache__/prefill_mapping.cpython-310.pyc",
+      "bytes": 1772
+    },
+    {
+      "path": "experiment/__pycache__/tu_utilization.cpython-310.pyc",
+      "bytes": 4819
+    },
+    {
+      "path": "experiment/__pycache__/audit_architecture.cpython-310.pyc",
+      "bytes": 3503
+    },
+    {
+      "path": "experiment/__pycache__/real_config.cpython-310.pyc",
+      "bytes": 6070
+    },
+    {
+      "path": "experiment/__pycache__/program.cpython-310.pyc",
+      "bytes": 21623
+    },
+    {
+      "path": "experiment/__pycache__/run.cpython-310.pyc",
+      "bytes": 11692
+    },
+    {
+      "path": "experiment/__pycache__/decode_gemv.cpython-310.pyc",
+      "bytes": 5923
+    },
+    {
+      "path": "experiment/__pycache__/reference_gemm.cpython-310.pyc",
+      "bytes": 1537
+    },
+    {
+      "path": "experiment/__pycache__/resident_evidence.cpython-310.pyc",
+      "bytes": 1103
+    },
+    {
+      "path": "experiment/__pycache__/architecture.cpython-310.pyc",
+      "bytes": 2493
+    },
+    {
+      "path": "experiment/__pycache__/real_check.cpython-310.pyc",
+      "bytes": 11738
+    },
+    {
+      "path": "experiment/__pycache__/prefill_optimized.cpython-310.pyc",
+      "bytes": 3300
+    },
+    {
+      "path": "experiment/__pycache__/sst_config.cpython-310.pyc",
+      "bytes": 1798
+    },
+    {
+      "path": "experiment/__pycache__/decode_mapping.cpython-310.pyc",
+      "bytes": 937
+    },
+    {
+      "path": "experiment/__pycache__/weight_layout.cpython-310.pyc",
+      "bytes": 3081
+    },
+    {
+      "path": "experiment/ffn_supply_20261117/__pycache__/analyze.cpython-310.pyc",
+      "bytes": 6369
+    },
+    {
+      "path": "experiment/ffn_supply_20261117/__pycache__/report.cpython-310.pyc",
+      "bytes": 5297
+    },
+    {
+      "path": "experiment/network_aligned_20261113/__pycache__/finalize.cpython-310.pyc",
+      "bytes": 8049
+    },
+    {
+      "path": "experiment/network_aligned_20261113/__pycache__/analyze.cpython-310.pyc",
+      "bytes": 2594
+    },
+    {
+      "path": "experiment/network_aligned_20261113/__pycache__/real_config_at_launch.cpython-310.pyc",
+      "bytes": 6103
+    },
+    {
+      "path": "experiment/prefill_gap_20261113/__pycache__/analyze.cpython-310.pyc",
+      "bytes": 5098
+    },
+    {
+      "path": "experiment/prefill_gap_20261113/__pycache__/report.cpython-310.pyc",
+      "bytes": 8356
+    },
+    {
+      "path": "experiment/ffn_wait_20261117/__pycache__/analyze.cpython-310.pyc",
+      "bytes": 3863
+    },
+    {
+      "path": "experiment/ffn_wait_20261117/__pycache__/run_diagnosis.cpython-310.pyc",
+      "bytes": 2002
+    },
+    {
+      "path": "experiment/ffn_diagnosis_20261111/__pycache__/run_residency.cpython-310.pyc",
+      "bytes": 813
+    },
+    {
+      "path": "experiment/ffn_diagnosis_20261111/__pycache__/accept_diagnostics.cpython-310.pyc",
+      "bytes": 2058
+    },
+    {
+      "path": "experiment/ffn_diagnosis_20261111/__pycache__/analyze_diagnostics.cpython-310.pyc",
+      "bytes": 2937
+    },
+    {
+      "path": "experiment/ffn_diagnosis_20261111/__pycache__/finalize.cpython-310.pyc",
+      "bytes": 3027
+    },
+    {
+      "path": "experiment/ffn_diagnosis_20261111/__pycache__/write_report.cpython-310.pyc",
+      "bytes": 15592
+    },
+    {
+      "path": "experiment/ffn_diagnosis_20261111/__pycache__/analyze_memory.cpython-310.pyc",
+      "bytes": 6070
+    },
+    {
+      "path": "experiment/ffn_diagnosis_20261111/__pycache__/plot_residency.cpython-310.pyc",
+      "bytes": 2066
+    },
+    {
+      "path": "experiment/ffn_diagnosis_20261111/__pycache__/summarize_bounds.cpython-310.pyc",
+      "bytes": 1478
+    },
+    {
+      "path": "experiment/ffn_diagnosis_20261111/__pycache__/run_diagnostic.cpython-310.pyc",
+      "bytes": 1006
+    },
+    {
+      "path": "experiment/ffn_diagnosis_20261111/__pycache__/compare_residency.cpython-310.pyc",
+      "bytes": 4618
+    },
+    {
+      "path": "experiment/ffn_diagnosis_20261111/__pycache__/test_a_residency.cpython-310.pyc",
+      "bytes": 3454
+    },
+    {
+      "path": "experiment/ffn_diagnosis_20261111/__pycache__/plot_diagnosis.cpython-310.pyc",
+      "bytes": 4906
+    },
+    {
+      "path": "experiment/ffn_diagnosis_20261111/__pycache__/analyze_tu.cpython-310.pyc",
+      "bytes": 3970
+    },
+    {
+      "path": "experiment/ffn_diagnosis_20261111/__pycache__/analyze_ffn.cpython-310.pyc",
+      "bytes": 8733
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/__pycache__/run_to_completion.cpython-310.pyc",
+      "bytes": 1584
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/__pycache__/run_ablations.cpython-310.pyc",
+      "bytes": 5641
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/__pycache__/analyze_gemm_phases.cpython-310.pyc",
+      "bytes": 2468
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/__pycache__/run_resource_replay.cpython-310.pyc",
+      "bytes": 2206
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/__pycache__/analyze_resources.cpython-310.pyc",
+      "bytes": 5981
+    },
+    {
+      "path": "experiment/s1024_attribution_20261117/__pycache__/finalize_when_ready.cpython-310.pyc",
+      "bytes": 1178
+    },
+    {
+      "path": "experiment/attention_20261111/__pycache__/summarize.cpython-310.pyc",
+      "bytes": 4796
+    },
+    {
+      "path": "experiment/tests/__pycache__/test_prefill_mapping.cpython-310.pyc",
+      "bytes": 3962
+    },
+    {
+      "path": "experiment/tests/__pycache__/test_program.cpython-310.pyc",
+      "bytes": 7691
+    },
+    {
+      "path": "experiment/tests/__pycache__/test_prefill_weight_layout.cpython-310.pyc",
+      "bytes": 4076
+    },
+    {
+      "path": "experiment/tests/__pycache__/test_gemv_pipeline.cpython-310.pyc",
+      "bytes": 6385
+    },
+    {
+      "path": "experiment/tests/__pycache__/test_evidence.cpython-310.pyc",
+      "bytes": 1049
+    },
+    {
+      "path": "experiment/tests/__pycache__/test_dataflow_plan.cpython-310.pyc",
+      "bytes": 7293
+    },
+    {
+      "path": "experiment/tests/__pycache__/test_attention_concurrent.cpython-310.pyc",
+      "bytes": 7891
+    },
+    {
+      "path": "experiment/tests/__pycache__/test_decode_mapping.cpython-310.pyc",
+      "bytes": 2989
+    },
+    {
+      "path": "experiment/tests/__pycache__/test_metrics.cpython-310.pyc",
+      "bytes": 2940
+    },
+    {
+      "path": "experiment/tests/__pycache__/test_tu_utilization.cpython-310.pyc",
+      "bytes": 3021
+    },
+    {
+      "path": "experiment/tests/__pycache__/test_large_model.cpython-310.pyc",
+      "bytes": 1988
+    },
+    {
+      "path": "experiment/ffn_overlap_final_20261111/__pycache__/analyze_native.cpython-310.pyc",
+      "bytes": 3156
+    },
+    {
+      "path": "experiment/ffn_overlap_final_20261111/__pycache__/finalize.cpython-310.pyc",
+      "bytes": 4396
+    },
+    {
+      "path": "experiment/ffn_overlap_final_20261111/__pycache__/write_report.cpython-310.pyc",
+      "bytes": 9664
+    },
+    {
+      "path": "experiment/llama_s1024_h2048_20261109/__pycache__/verify_result.cpython-310.pyc",
+      "bytes": 2345
+    },
+    {
+      "path": "experiment/attention_final_20261111/__pycache__/write_report.cpython-310.pyc",
+      "bytes": 7956
+    },
+    {
+      "path": "experiment/attention_final_20261111/__pycache__/final_compare.cpython-310.pyc",
+      "bytes": 9447
+    },
+    {
+      "path": "experiment/attention_final_20261111/__pycache__/plot_final.cpython-310.pyc",
+      "bytes": 5024
+    },
+    {
+      "path": "experiment/attention_final_20261111/__pycache__/screen_compare.cpython-310.pyc",
+      "bytes": 1602
+    },
+    {
+      "path": "experiment/attention_final_20261111/__pycache__/run_variant.cpython-310.pyc",
+      "bytes": 2307
+    },
+    {
+      "path": "experiment/ffn_input_reuse_20261111/source/experiment/__pycache__/dataflow_plan.cpython-310.pyc",
+      "bytes": 11020
+    },
+    {
+      "path": "experiment/ffn_weight_share_20261111/__pycache__/analyze_candidates.cpython-310.pyc",
+      "bytes": 6086
+    },
+    {
+      "path": "experiment/ffn_schedule_20261117/__pycache__/run_campaign.cpython-310.pyc",
+      "bytes": 4830
+    },
+    {
+      "path": "experiment/network_reference512_20261113/__pycache__/finalize.cpython-310.pyc",
+      "bytes": 8373
+    },
+    {
+      "path": "experiment/network_reference512_20261113/__pycache__/analyze.cpython-310.pyc",
+      "bytes": 2681
+    },
+    {
+      "path": "experiment/network_reference512_20261113/__pycache__/real_config_at_launch.cpython-310.pyc",
+      "bytes": 6110
+    },
+    {
+      "path": "experiment/ltcm_profile/__pycache__/analyze.cpython-310.pyc",
+      "bytes": 4769
+    },
+    {
+      "path": "experiment/prefill_20261110/__pycache__/finalize.cpython-310.pyc",
+      "bytes": 11511
+    },
+    {
+      "path": "experiment/decode_pipeline_20261110/__pycache__/finalize.cpython-310.pyc",
+      "bytes": 16683
+    },
+    {
+      "path": "experiment/decode_pipeline_20261110/__pycache__/ablation_report.cpython-310.pyc",
+      "bytes": 8038
+    },
+    {
+      "path": "experiment/attention_overlap_20261111/__pycache__/finalize.cpython-310.pyc",
+      "bytes": 3214
+    },
+    {
+      "path": "experiment/attention_overlap_20261111/__pycache__/write_report.cpython-310.pyc",
+      "bytes": 8587
+    },
+    {
+      "path": "experiment/attention_overlap_20261111/__pycache__/run_overlap.cpython-310.pyc",
+      "bytes": 1027
+    },
+    {
+      "path": "experiment/attention_overlap_20261111/__pycache__/analyze_down_resources.cpython-310.pyc",
+      "bytes": 2775
+    },
+    {
+      "path": "experiment/attention_overlap_20261111/__pycache__/test_row_drain.cpython-310.pyc",
+      "bytes": 2472
+    },
+    {
+      "path": "experiment/attention_overlap_20261111/__pycache__/analyze_overlap.cpython-310.pyc",
+      "bytes": 6230
+    },
+    {
+      "path": "experiment/attention_overlap_20261111/__pycache__/compare.cpython-310.pyc",
+      "bytes": 2843
+    },
+    {
+      "path": "experiment/attention_overlap_20261111/__pycache__/plot.cpython-310.pyc",
+      "bytes": 3924
+    },
+    {
+      "path": "experiment/attention_overlap_20261111/__pycache__/analyze_regression.cpython-310.pyc",
+      "bytes": 4160
+    },
+    {
+      "path": "experiment/prefill_complete_20261113/__pycache__/progress.cpython-310.pyc",
+      "bytes": 976
+    },
+    {
+      "path": "experiment/prefill_complete_20261113/__pycache__/test_spread.cpython-310.pyc",
+      "bytes": 2047
+    },
+    {
+      "path": "experiment/prefill_complete_20261113/__pycache__/spread_vectors.cpython-310.pyc",
+      "bytes": 895
+    },
+    {
+      "path": "experiment/prefill_complete_20261113/__pycache__/analyze_campaign.cpython-310.pyc",
+      "bytes": 5513
+    },
+    {
+      "path": "experiment/prefill_complete_20261113/__pycache__/run_kstream_direct.cpython-310.pyc",
+      "bytes": 3320
+    },
+    {
+      "path": "experiment/prefill_complete_20261113/__pycache__/run_variant.cpython-310.pyc",
+      "bytes": 1996
+    },
+    {
+      "path": "experiment/prefill_complete_20261113/__pycache__/critical_path.cpython-310.pyc",
+      "bytes": 3258
+    },
+    {
+      "path": "experiment/prefill_complete_20261113/__pycache__/report_campaign.cpython-310.pyc",
+      "bytes": 11265
+    },
+    {
+      "path": "experiment/ltcm_bandwidth_20261113/__pycache__/finalize.cpython-310.pyc",
+      "bytes": 8038
+    },
+    {
+      "path": "experiment/ltcm_bandwidth_20261113/__pycache__/analyze.cpython-310.pyc",
+      "bytes": 6743
+    },
+    {
+      "path": "experiment/ltcm_bandwidth_20261113/__pycache__/real_config_at_launch.cpython-310.pyc",
+      "bytes": 5925
+    },
+    {
+      "path": "experiment/attention_critical_20261111/__pycache__/plot_critical.cpython-310.pyc",
+      "bytes": 7480
+    },
+    {
+      "path": "experiment/attention_critical_20261111/__pycache__/task_path.cpython-310.pyc",
+      "bytes": 5970
+    },
+    {
+      "path": "experiment/attention_critical_20261111/__pycache__/test_diagnosis.cpython-310.pyc",
+      "bytes": 4193
+    },
+    {
+      "path": "experiment/attention_critical_20261111/__pycache__/analyze_detail.cpython-310.pyc",
+      "bytes": 16207
+    },
+    {
+      "path": "experiment/ffn_pipeline_20261111/__pycache__/test_resident_fences.cpython-310.pyc",
+      "bytes": 3406
+    },
+    {
+      "path": "experiment/ffn_pipeline_20261111/__pycache__/tile_producers.cpython-310.pyc",
+      "bytes": 3259
+    },
+    {
+      "path": "experiment/ffn_pipeline_20261111/__pycache__/test_tiles.cpython-310.pyc",
+      "bytes": 3346
+    },
+    {
+      "path": "experiment/attention_followup_20261111/__pycache__/check_band_overlap.cpython-310.pyc",
+      "bytes": 2993
+    },
+    {
+      "path": "experiment/attention_followup_20261111/__pycache__/write_report.cpython-310.pyc",
+      "bytes": 8444
+    },
+    {
+      "path": "experiment/attention_followup_20261111/__pycache__/test_exp_predication.cpython-310.pyc",
+      "bytes": 1815
+    },
+    {
+      "path": "experiment/attention_followup_20261111/__pycache__/compare.cpython-310.pyc",
+      "bytes": 2779
+    },
+    {
+      "path": "experiment/attention_followup_20261111/__pycache__/plot.cpython-310.pyc",
+      "bytes": 2483
+    },
+    {
+      "path": "experiment/attention_followup_20261111/__pycache__/run_candidate.cpython-310.pyc",
+      "bytes": 2695
+    },
+    {
+      "path": "test/attention_cluster_8qk_8pv/__pycache__/sfu_fp16_v5_reference.cpython-310.pyc",
+      "bytes": 2139
+    },
+    {
+      "path": "test/attention_cluster_8qk_8pv/__pycache__/sfu_fp16_v2_reference.cpython-310.pyc",
+      "bytes": 3796
+    },
+    {
+      "path": "test/attention_cluster_8qk_8pv/__pycache__/sfu_fp16_reference.cpython-310.pyc",
+      "bytes": 9102
+    },
+    {
+      "path": "test/attention_cluster_8qk_8pv/__pycache__/sfu_fp16_v4_reference.cpython-310.pyc",
+      "bytes": 2885
+    },
+    {
+      "path": "test/attention_cluster_8qk_8pv/__pycache__/sfu_fp16_v3_reference.cpython-310.pyc",
+      "bytes": 2885
+    },
+    {
+      "path": "test/golem/small/muticore_attention/__pycache__/test_single_port_lut.cpython-310.pyc",
+      "bytes": 3339
+    },
+    {
+      "path": "test/golem/small/muticore_attention/__pycache__/test_decoder_down_fusion.cpython-310.pyc",
+      "bytes": 6441
+    },
+    {
+      "path": "test/golem/small/muticore_attention/__pycache__/test_reuse_window_gm_schedule.cpython-310.pyc",
+      "bytes": 6044
+    },
+    {
+      "path": "test/golem/small/muticore_attention/__pycache__/test_decoder_ffn_panels.cpython-310.pyc",
+      "bytes": 6540
+    },
+    {
+      "path": "test/golem/small/muticore_attention/__pycache__/test_reuse_weight_cohort.cpython-310.pyc",
+      "bytes": 6120
+    },
+    {
+      "path": "test/golem/small/muticore_attention/__pycache__/test_sfu_overlap.cpython-310.pyc",
+      "bytes": 7838
+    },
+    {
+      "path": "test/golem/small/muticore_attention/__pycache__/test_te_input_converter.cpython-310.pyc",
+      "bytes": 5197
+    },
+    {
+      "path": "test/golem/small/muticore_attention/__pycache__/test_decoder_tail.cpython-310.pyc",
+      "bytes": 9815
+    },
+    {
+      "path": "test/golem/small/muticore_attention/__pycache__/test_decoder_stage_chain.cpython-310.pyc",
+      "bytes": 11418
+    },
+    {
+      "path": "test/golem/small/muticore_attention/__pycache__/test_sfu_internal_precision.cpython-310.pyc",
+      "bytes": 18941
+    },
+    {
+      "path": "test/golem/small/muticore_attention/__pycache__/test_decoder_panels.cpython-310.pyc",
+      "bytes": 6478
+    },
+    {
+      "path": "test/golem/small/muticore_attention/__pycache__/test_reuse_window_gemm.cpython-310.pyc",
+      "bytes": 8816
+    },
+    {
+      "path": "test/golem/small/muticore_attention/__pycache__/test_window_bridge.cpython-310.pyc",
+      "bytes": 2195
+    },
+    {
+      "path": "test/golem/small/muticore_attention/__pycache__/test_scatter_wave.cpython-310.pyc",
+      "bytes": 3108
+    },
+    {
+      "path": "test/golem/small/muticore_attention/__pycache__/test_sfu_arithmetic.cpython-310.pyc",
+      "bytes": 2923
+    },
+    {
+      "path": "test/golem/small/muticore_attention/__pycache__/test_ffn_dataflow.cpython-310.pyc",
+      "bytes": 6284
+    },
+    {
+      "path": "test/golem/small/muticore_attention/__pycache__/test_decoder_groups.cpython-310.pyc",
+      "bytes": 6162
+    },
+    {
+      "path": "test/golem/small/muticore_attention/__pycache__/test_sfu_vector_pipeline.cpython-310.pyc",
+      "bytes": 10541
+    },
+    {
+      "path": "test/golem/small/muticore_attention/__pycache__/test_sfu_row_pipeline.cpython-310.pyc",
+      "bytes": 9343
+    },
+    {
+      "path": "test/golem/architecture/__pycache__/noc_builder.cpython-310.pyc",
+      "bytes": 7126
+    },
+    {
+      "path": "build/hybrid-elements/experiment/__pycache__/check.cpython-310.pyc",
+      "bytes": 4883
+    },
+    {
+      "path": "build/hybrid-elements/experiment/__pycache__/build.cpython-310.pyc",
+      "bytes": 1940
+    },
+    {
+      "path": "build/hybrid-elements/experiment/__pycache__/program.cpython-310.pyc",
+      "bytes": 16608
+    },
+    {
+      "path": "build/hybrid-elements/experiment/__pycache__/run.cpython-310.pyc",
+      "bytes": 5227
+    },
+    {
+      "path": "build/hybrid-elements/experiment/__pycache__/sst_config.cpython-310.pyc",
+      "bytes": 1197
+    },
+    {
+      "path": "build/hybrid-elements/experiment/tests/__pycache__/test_program.cpython-310.pyc",
+      "bytes": 2991
+    },
+    {
+      "path": "build/hybrid-elements/test/attention_cluster_8qk_8pv/__pycache__/sfu_fp16_v2_reference.cpython-310.pyc",
+      "bytes": 3796
+    },
+    {
+      "path": "build/hybrid-elements/test/attention_cluster_8qk_8pv/__pycache__/sfu_fp16_reference.cpython-310.pyc",
+      "bytes": 9102
+    },
+    {
+      "path": "build/hybrid-elements/test/attention_cluster_8qk_8pv/__pycache__/sfu_fp16_v4_reference.cpython-310.pyc",
+      "bytes": 2885
+    },
+    {
+      "path": "build/hybrid-elements/test/golem/small/muticore_attention/__pycache__/test_decoder_tail.cpython-310.pyc",
+      "bytes": 10007
+    },
+    {
+      "path": "build/hybrid-elements/test/golem/small/muticore_attention/__pycache__/test_decoder_panels.cpython-310.pyc",
+      "bytes": 6496
+    },
+    {
+      "path": "build/hybrid-elements/test/golem/small/muticore_attention/__pycache__/test_reuse_window_gemm.cpython-310.pyc",
+      "bytes": 8858
+    }
+  ],
+  "file_count": 933,
+  "bytes": 88785802669,
+  "scope": "rebuildable old ad hoc results, explicitly interrupted run, Python caches",
+  "protected": "tracked source/report files and current S256/S512/S1024 evidence"
+}

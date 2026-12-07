@@ -1,0 +1,113 @@
+{
+  "fixed": {
+    "ttft_cycles": 10213672,
+    "bitwise_tensors": 53401,
+    "hbm_read_bytes": 2857089536,
+    "hbm_write_bytes": 84126212,
+    "dependency_edges": 4872011,
+    "plans": {}
+  },
+  "default": {
+    "ttft_cycles": 9373617,
+    "bitwise_tensors": 53401,
+    "hbm_read_bytes": 2699880960,
+    "hbm_write_bytes": 129272324,
+    "dependency_edges": 165585,
+    "plans": {
+      "ltcm_attention_continuations": 7680,
+      "ltcm_ffn_groups": 512,
+      "ltcm_projection_groups": 16,
+      "ltcm_resident_groups": 784,
+      "ltcm_peer_activations": 32,
+      "ltcm_prefill_exchanges": 5343,
+      "ltcm_gemm_input_tiles": 1184
+    },
+    "handoffs": {
+      "same_worker_ltcm": 32
+    },
+    "verified_handoff_tiles": 4096,
+    "c_admissions": {
+      "granted": 32,
+      "denials": {
+        "pages": 72
+      },
+      "max_cycles_from_first_denial_to_grant": 161
+    },
+    "ltcm_peak": {
+      "cycle": 7749632,
+      "claimed_percent": 87.744140625,
+      "c_mib": 5.375
+    },
+    "operator_coverage": {
+      "LM Head": {
+        "tasks": 32
+      },
+      "PV": {
+        "tasks": 8704
+      },
+      "QK": {
+        "tasks": 8704
+      },
+      "down": {
+        "tasks": 32,
+        "tile_plans": 32,
+        "dispatch_before_all_dependencies": 32
+      },
+      "gate": {
+        "tasks": 512,
+        "tile_plans": 512,
+        "direct_a_tasks": 0,
+        "direct_a_tiles": 0,
+        "a_packed_tiles": 0,
+        "a_strided_tiles": 1024,
+        "a_mixed_tiles": 0,
+        "a_retained_tiles": 0
+      },
+      "k": {
+        "tasks": 32,
+        "tile_plans": 32,
+        "direct_a_tasks": 0,
+        "direct_a_tiles": 0,
+        "a_packed_tiles": 0,
+        "a_strided_tiles": 1024,
+        "a_mixed_tiles": 0,
+        "a_retained_tiles": 0
+      },
+      "q": {
+        "tasks": 32,
+        "tile_plans": 32,
+        "direct_a_tasks": 0,
+        "direct_a_tiles": 0,
+        "a_packed_tiles": 0,
+        "a_strided_tiles": 1024,
+        "a_mixed_tiles": 0,
+        "a_retained_tiles": 0
+      },
+      "up": {
+        "tasks": 512,
+        "tile_plans": 512
+      },
+      "v": {
+        "tasks": 32,
+        "tile_plans": 32,
+        "direct_a_tasks": 0,
+        "direct_a_tiles": 0,
+        "a_packed_tiles": 0,
+        "a_strided_tiles": 1024,
+        "a_mixed_tiles": 0,
+        "a_retained_tiles": 0
+      },
+      "wo": {
+        "tasks": 32,
+        "tile_plans": 32,
+        "dispatch_before_all_dependencies": 14,
+        "direct_a_tasks": 32,
+        "direct_a_tiles": 1024,
+        "a_packed_tiles": 94,
+        "a_strided_tiles": 0,
+        "a_mixed_tiles": 0,
+        "a_retained_tiles": 0
+      }
+    }
+  }
+}

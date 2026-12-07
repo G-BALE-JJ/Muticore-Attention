@@ -9,6 +9,29 @@ from program import Program
 from dataflow_plan import REGIONS,memory_views,rectangles_overlap
 
 class DataflowTests(unittest.TestCase):
+    def test_tiled_sfu_handoff_uses_layout_and_readers(self):
+        from dataflow_plan import write_peer_activations
+
+        stride = 8192 * 2
+        base = 4096
+        views = [([], [(base + row * stride + col * 2, 16, 512, stride, 2, 2)])
+                 for row in range(0, 64, 16) for col in range(0, 8192, 512)]
+        reader = len(views)
+        views.append(([(base, 64, 8192, stride, 2, 2)], [(1 << 24, 64, 256, 512, 2, 2)]))
+        tasks = [[0] * 40 for _ in views]
+        for task in tasks[:-1]:
+            task[3], task[16] = 2, 6
+        tasks[reader][3] = 1
+        consumers = [{reader} for _ in tasks[:-1]]
+        with tempfile.TemporaryDirectory() as tmp:
+            def plan():
+                return write_peer_activations(Path(tmp), tasks, views, lambda _: 0, consumers,
+                                              same_worker=True)
+
+            self.assertEqual(plan(), [([reader], list(range(reader)))])
+            consumers[-1].add(reader + 1)
+            self.assertEqual(plan(), [])
+
     def test_prefill_exchange_groups_cropped_readers_and_keeps_kv_backing(self):
         from types import SimpleNamespace
         from dataflow_plan import write_prefill_exchanges

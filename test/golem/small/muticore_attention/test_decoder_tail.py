@@ -21,6 +21,8 @@ enum class AttentionClusterTrafficClass { QkKMatrix, PvVMatrix, SequentialQkInpu
 struct SFUVectorResult {std::vector<double> values; uint64_t readyTick=0; bool completed=false;};
 struct SFUAPI {bool issueVectorOp(const SFUVectorRequest&,SFUVectorResult*) {return false;}};
 struct GlobalMemoryAPI {
+ static constexpr uint64_t DownWeightReadTrace = 0xd06eull << 48;
+ static constexpr uint64_t DownPartialReadTrace = 0xd06full << 48;
  std::map<uint64_t,uint8_t> bytes;
  std::vector<std::pair<uint64_t,size_t>> reads,writes;
  uint64_t getBaseAddr() const {return 0;} uint64_t getSize() const {return 2*1024*1024;}

@@ -27,8 +27,16 @@ public:
     using Acquire=std::function<bool()>;
     using Release=std::function<void()>;
     using InputReady=std::function<bool(uint32_t)>;
+    using InputCaptured=std::function<void(uint32_t,bool)>;
+    struct OperandTiming {
+        uint32_t nt, kt;
+        uint64_t demand, previousMacDone, aRead, bIssue, bWrite, bRead, launch;
+    };
+    using OperandTrace=std::function<void(const OperandTiming&)>;
     using Admission=std::function<bool(uint32_t,uint32_t)>;
     using Fetch=std::function<void(uint64_t,uint64_t,std::function<void(bool)>)>;
+    using StageInput=std::function<bool(uint32_t,uint64_t,bool,std::function<bool()>,std::function<bool()>,
+                                       std::function<void(uint64_t)>)>;
     ReuseWindowGemm(GlobalMemoryAPI* gm,TileEngineAPI* te):gm_(gm),te_(te) {}
     bool active() const {return active_;}
     uint32_t kWindow() const {return kWindow_;}
@@ -37,6 +45,10 @@ public:
     uint64_t hbmReadBytes() const{return hbmRead_;}
     uint64_t windows() const{return windows_;}
     uint64_t launches() const{return launches_;}
+    uint64_t firstLaunchCycle() const {return firstLaunchCycle_;}
+    uint64_t inputReadyWait() const {return inputReadyWait_;}
+    uint64_t stagedInputTiles() const {return stagedInputTiles_;}
+    uint64_t legacyInputTiles() const {return legacyInputTiles_;}
     uint64_t prefetchRequests() const{return prefetchRequests_;}
     uint64_t prefetchHits() const{return prefetchHits_;}
     uint64_t cReadBytes() const{return cRead_;}
@@ -74,6 +86,10 @@ public:
             core,epoch,stage,name,boundaryLease_?1u:0u,(unsigned long long)preparationWait_,
             (unsigned long long)admissionWait_,(unsigned long long)heldIdle_,
             (unsigned long long)retainedInputWait_,(unsigned long long)inputParks_);
+        if(operandTrace_){
+            std::printf("[PREFILL_DOWN_C] worker=%u task=%u private_read=%llu private_write=%llu\n",
+                core,epoch,(unsigned long long)privateCRead_,(unsigned long long)privateCWrite_);
+        }
         uint32_t inputLive=0;for(const auto& s:inputSlots_)if(s.valid)++inputLive;
         uint32_t weightLive=0;for(const auto& s:slots_)if(s.valid)++weightLive;
         std::printf("[GEMM_WINDOW_BRIDGE] core=%u epoch=%u stage=%u operator=%s enabled=%u slots=%u seam_prefetches=%llu live_at_finish=%u capacity_added=0\n",
@@ -103,7 +119,9 @@ public:
                std::function<uint64_t(uint32_t)> inputAddress={},bool independentOutput=false,Fetch fetch={},
                Acquire acquire={},Release release={},uint32_t gmLookaheadOverride=0,bool demandOrder=false,
                InputReady inputReady={},bool boundaryLease=false,Admission admission={},Semantics semantics=Semantics::Projection,uint32_t finalBytes=2,
-               bool mappedScratch=false) {
+               bool mappedScratch=false,InputCaptured inputCaptured={},bool streamScratch=false,
+               StageInput stageInput={},Release releaseInput={},bool consumeKWindow=false,
+               OperandTrace operandTrace={},bool privatePartialC=false) {
         if(finalBytes!=2&&finalBytes!=4)throw std::invalid_argument("GEMM final width");finalBytes_=finalBytes;
         semantics_=semantics;
         rows_=rows;kTiles_=kTiles;tiles_=std::move(tiles);aBase_=aScratch;bBase_=bScratch;cBase_=cScratch;
@@ -111,7 +129,17 @@ public:
         done_=std::move(done);initial_=std::move(initial);
         inputAddress_=std::move(inputAddress);
         fetch_=std::move(fetch);acquire_=std::move(acquire);release_=std::move(release);leaseHeld_=false;leaseWait_=0;
-        inputAvailable_=std::move(inputReady);parkedC_=false;inputParks_=inputReadyWait_=0;
+        inputAvailable_=std::move(inputReady);inputCaptured_=std::move(inputCaptured);
+        streamScratch_=streamScratch && !inputAddress_;
+        stageInput_=std::move(stageInput);
+        releaseInput_=std::move(releaseInput);
+        consumeKWindow_=consumeKWindow;
+        operandTrace_=std::move(operandTrace);
+        operandDemand_=previousMacDone_=inputReadCycle_=0;
+        stagedInputTiles_=legacyInputTiles_=0;
+        fillingA_=writingA_=false;
+        fillA_.clear();
+        parkedC_=false;inputParks_=inputReadyWait_=firstLaunchCycle_=0;
         boundaryLease_=boundaryLease;admission_=std::move(admission);
         preparationWait_=admissionWait_=heldIdle_=retainedInputWait_=0;
         kWindow_=option("GOLEM_REUSE_WINDOW_K_TILES",32,1,32);
@@ -128,7 +156,7 @@ public:
         // Keep the first K window in the original A region. Other K windows
         // stream through the otherwise unused gap before B. Both allocations
         // use existing LTCM and must fit without touching B/C or residency.
-        pinFirstA_=semantics_==Semantics::Projection && !inputAddress_ &&
+        pinFirstA_=semantics_==Semantics::Projection && !inputAddress_ && !consumeKWindow_ &&
             kTiles_>kWindow_ && tiles_.size()>4 &&
             (mappedScratch || (bBase_>=aBase_ && aWindowBytes_<=(bBase_-aBase_)/2)) &&
             option("GOLEM_REUSE_WINDOW_PIN_FIRST_A_WINDOW",0,0,1);
@@ -136,7 +164,8 @@ public:
         aWindowLoaded_=false;
         inputSlots_={};inputHighWater_=inputHits_=0;
         gmDeferred_=0;
-        demandOrder_=demandOrder;headBypassAdmissions_=headBypassCycles_=0;
+        demandOrder_=demandOrder;
+        headBypassAdmissions_=headBypassCycles_=0;
         // Experimental software-only scheduling, restricted to the accepted
         // full-K FFN producer/Down shapes. Other projections retain defaults.
         const bool ffnSchedule=semantics_==Semantics::Projection && rows==64 &&
@@ -158,7 +187,8 @@ public:
         detachOutput_=independentOutput && !initial_ && option("GOLEM_REUSE_WINDOW_OUTPUT_OVERLAP",0,0,1);
         arrays_.resize(rows);for(uint32_t i=0;i<rows;++i)arrays_[i]=i;
         const uint64_t aBytes=aWindowBytes_*(pinFirstA_?2:1);
-        const uint64_t bBytes=slotCount_*8192,cBytes=uint64_t(std::min<size_t>(4,tiles_.size()))*rows_*256;
+        const uint64_t bBytes=slotCount_*8192;
+        const uint64_t cBytes=(consumeKWindow_?tiles_.size():std::min<size_t>(4,tiles_.size()))*rows_*256;
         auto fits=[this,mappedScratch](uint64_t addr,uint64_t bytes){
             if (mappedScratch) return gm_->localRangeValid(addr, bytes);
             return gm_->getSize() >= 64 && addr >= gm_->getBaseAddr() &&
@@ -169,6 +199,9 @@ public:
         if(!rows || rows>64 || !kTiles || tiles_.empty() || !fits(aBase_,aBytes) || !fits(bBase_,bBytes) ||
            !fits(cBase_,cBytes) || overlaps(aBase_,aBytes,bBase_,bBytes) || overlaps(aBase_,aBytes,cBase_,cBytes) ||
            overlaps(bBase_,bBytes,cBase_,cBytes)) {done_(false);return;}
+        preferPrivateC_=privatePartialC;
+        privateCTiles_=0;
+        privateCRead_=privateCWrite_=continuationReadyCycle_=0;
         active_=true;pending_=false;outputWaiting_=false;nBase_=kBase_=n_=k_=0;cReadyCycle_=0;
         localRead_=localWrite_=hbmRead_=windows_=launches_=0;
         prefetchRequests_=prefetchHits_=cRead_=cWrite_=drains_=restores_=0;
@@ -224,10 +257,17 @@ public:
         }
         if(bypass)++headBypassCycles_;
         if(!active_)return;
+        if(fillingA_){
+            if(stageInput_)pumpStagedInput();
+            else pumpScratchA();
+        }
         if(!aFirst_)pumpInput();
         if(!active_)return;
         if((remaining_[0] || remaining_[1]) && transfer)++transferOverlap_;
-        if(next_ && !pending_){auto f=std::move(next_);next_={};f();}
+        if(next_ && !pending_ && cycle_>=continuationReadyCycle_){
+            continuationReadyCycle_=0;
+            auto f=std::move(next_);next_={};f();
+        }
     }
     void resumeOutput(){
         if(!outputWaiting_)return;outputWaiting_=false;
@@ -237,9 +277,15 @@ public:
     }
     void delayUntil(uint64_t cycle){cReadyCycle_=std::max(cReadyCycle_,cycle);}
 private:
-    struct WeightSlot {bool valid=false,dma=false,reading=false,pending=false,ready=false;uint32_t seq=0;size_t offset=0;std::vector<uint8_t> bytes;};
+    struct WeightSlot {
+        bool valid=false,dma=false,reading=false,pending=false,ready=false;
+        uint32_t seq=0;
+        size_t offset=0;
+        uint64_t issueCycle=0,writeCycle=0,readCycle=0;
+        std::vector<uint8_t> bytes;
+    };
     struct InputSlot {bool valid=false,pending=false,ready=false;uint32_t seq=0;size_t offset=0;
-        uint64_t address=0;std::vector<uint8_t> bytes;Values values;};
+        uint64_t address=0,readCycle=0;std::vector<uint8_t> bytes;Values values;};
     static uint32_t option(const char* name,uint32_t fallback,uint32_t lo,uint32_t hi){
         const char* s=std::getenv(name);if(!s)return fallback;char* end=nullptr;auto v=std::strtoul(s,&end,10);
         if(!*s || *end || v<lo || v>hi)throw std::invalid_argument(name);return v;
@@ -249,6 +295,10 @@ private:
         // More than one timed request may already be in flight when one ACK
         // fails. Complete the owner once and ignore subsequent failure ACKs.
         if(!active_)return;
+        if(privateCTiles_){
+            te_->endProjectionPartialBuffer();
+            privateCTiles_=0;
+        }
         active_=false;next_={};pending_=false;auto f=std::move(done_);if(f)f(ok);
     }
     static std::vector<uint8_t> pack(const Values& values,uint32_t bytes){
@@ -260,17 +310,58 @@ private:
         Values v(raw.size()/bytes);for(size_t i=0;i<v.size();++i){if(bytes==2){uint16_t h;std::memcpy(&h,raw.data()+i*2,2);v[i]=golem_fp16_to_float(h);}
             else{float f;std::memcpy(&f,raw.data()+i*4,4);v[i]=f;}}return v;
     }
-    void read(uint64_t addr,size_t bytes,std::function<void(const std::vector<uint8_t>&)> cb){
-        ioAddr_=addr;io_.assign(bytes,0);offset_=0;readDone_=std::move(cb);schedule([this]{readChunk();});
+    void readPartialC(std::function<void(const std::vector<uint8_t>&)> cb){
+        const size_t bytes=size_t(rows_)*256;
+        const uint64_t offset=uint64_t(n_)*bytes;
+        cRead_+=bytes;
+        if(n_<privateCTiles_){
+            if(!te_->readProjectionPartial(offset,bytes,cycle_,io_,continuationReadyCycle_)){
+                finish(false);
+                return;
+            }
+            privateCRead_+=bytes;
+            schedule([this,cb=std::move(cb)]{auto data=std::move(io_);cb(data);});
+            return;
+        }
+        ioAddr_=cBase_+offset;io_.assign(bytes,0);offset_=0;
+        readDone_=std::move(cb);schedule([this]{readChunk();});
     }
     void readChunk(){
         size_t len=std::min(gm_->localMaxRequestBytes(),io_.size()-offset_);pending_=true;
-        if(!gm_->localReadAsync(ioAddr_+offset_,len,LocalMemoryClient::RoCC,++tag_,
+        const uint64_t tag=++tag_ | (operandTrace_?GlobalMemoryAPI::DownPartialReadTrace:0);
+        if(!gm_->localReadAsync(ioAddr_+offset_,len,LocalMemoryClient::RoCC,tag,
             [this,len](bool ok,uint64_t,const std::vector<uint8_t>& b){pending_=false;
                 if(!ok || b.size()!=len){finish(false);return;}std::copy(b.begin(),b.end(),io_.begin()+offset_);
                 offset_+=len;localRead_+=len;if(offset_<io_.size())schedule([this]{readChunk();});
                 else{auto cb=std::move(readDone_);auto b=std::move(io_);cb(b);}})){
             pending_=false;schedule([this]{readChunk();});}
+    }
+    void writePartialC(std::vector<uint8_t> bytes,std::function<void()> cb){
+        if(preferPrivateC_){
+            // Make the claim after the drain callback has exited. If the
+            // existing SRAM is in use, leave all C tiles in LTCM.
+            preferPrivateC_=false;
+            schedule([this,bytes=std::move(bytes),cb=std::move(cb)]() mutable {
+                constexpr size_t privateCBytes=64*1024;
+                const auto tiles=std::min<size_t>(nCount_,privateCBytes/bytes.size());
+                if(tiles && te_->beginProjectionPartialBuffer(tiles*bytes.size()))
+                    privateCTiles_=tiles;
+                writePartialC(std::move(bytes),std::move(cb));
+            });
+            return;
+        }
+        const uint64_t offset=uint64_t(n_)*bytes.size();
+        cWrite_+=bytes.size();
+        if(n_<privateCTiles_){
+            if(!te_->writeProjectionPartial(offset,bytes,cycle_,continuationReadyCycle_)){
+                finish(false);
+                return;
+            }
+            privateCWrite_+=bytes.size();
+            schedule(std::move(cb));
+            return;
+        }
+        write(cBase_+offset,std::move(bytes),std::move(cb));
     }
     void write(uint64_t addr,std::vector<uint8_t> bytes,std::function<void()> cb){
         ioAddr_=addr;io_=std::move(bytes);offset_=0;writeDone_=std::move(cb);schedule([this]{writeChunk();});
@@ -286,12 +377,22 @@ private:
     void beginWindow(){
         if(outputWaiting_){phase_=7;++waitOutput_;schedule([this]{beginWindow();});return;}
         phase_=0;
-        ++windows_;nCount_=std::min<uint32_t>(4,tiles_.size()-nBase_);kCount_=std::min(kWindow_,kTiles_-kBase_);
+        ++windows_;
+        nCount_=consumeKWindow_?tiles_.size():std::min<size_t>(4,tiles_.size()-nBase_);
+        kCount_=std::min(kWindow_,kTiles_-kBase_);
         n_=k_=loadedA_=0;preparedSeq_=~uint32_t(0);
         if(!bridgeWeights_ || !nBase_){nextPrefetch_=0;for(auto& slot:slots_)slot=WeightSlot{};}
         const bool pinnedReady=pinFirstA_ && kBase_==0 && firstAReady_;
         if(pinnedReady)++pinnedAReuses_;
-        fillPrefetch();schedule((inputAddress_ || (retainA_ && aWindowLoaded_) || pinnedReady)?
+        const bool existingA=inputAddress_ || (retainA_ && aWindowLoaded_) || pinnedReady;
+        fillingA_=streamScratch_ && !existingA;
+        if(fillingA_){
+            fillAOffset_=0;
+            submittedA_=0;
+            legacyA_=false;
+            if(stageInput_)stagedAddresses().fill(0);
+        }
+        fillPrefetch();schedule((existingA || fillingA_)?
             std::function<void()>([this]{restoreC();}):std::function<void()>([this]{loadA();}));
     }
     void fillPrefetch(){
@@ -300,17 +401,29 @@ private:
             if(bridgeWeights_ && s.seq>=(nBase_+nCount_)*kCount_)++bridgePrefetches_;
             uint32_t n=s.seq/kCount_,k=s.seq%kCount_;if(!fetch_)hbmRead_+=8192;++prefetchRequests_;
             const uint64_t source=weight_(tiles_[bridgeWeights_?n:nBase_+n],kBase_+k),destination=bBase_+uint64_t(index)*8192;
-            const auto done=[this,index](bool ok){if(!ok){finish(false);return;}slots_[index].dma=false;slots_[index].reading=true;};
+            if(operandTrace_)s.issueCycle=cycle_;
+            const auto done=[this,index](bool ok){
+                if(!ok){finish(false);return;}
+                auto& slot=slots_[index];
+                slot.dma=false;
+                slot.reading=true;
+                if(operandTrace_)slot.writeCycle=cycle_;
+            };
             if(fetch_)fetch_(source,destination,done);
             else gm_->dma_read_from_host_to_globalmem(source,8192,destination,done);
         }
     }
     bool pumpWeight(uint32_t index){auto& s=slots_[index];if(!s.valid || !s.reading || s.pending)return false;
         const size_t len=std::min(gm_->localMaxRequestBytes(),8192-s.offset);s.pending=true;
-        const bool accepted=gm_->localReadAsync(bBase_+uint64_t(index)*8192+s.offset,len,LocalMemoryClient::RoCC,++tag_,
+        const uint64_t tag=++tag_ | (operandTrace_?GlobalMemoryAPI::DownWeightReadTrace:0);
+        const bool accepted=gm_->localReadAsync(bBase_+uint64_t(index)*8192+s.offset,len,LocalMemoryClient::RoCC,tag,
             [this,index,len](bool ok,uint64_t,const std::vector<uint8_t>& b){auto& s=slots_[index];s.pending=false;
                 if(!ok || b.size()!=len){finish(false);return;}std::copy(b.begin(),b.end(),s.bytes.begin()+s.offset);
-                s.offset+=len;localRead_+=len;if(s.offset==8192){s.reading=false;s.ready=true;}});
+                s.offset+=len;localRead_+=len;
+                if(s.offset==8192){
+                    s.reading=false;s.ready=true;
+                    if(operandTrace_)s.readCycle=cycle_;
+                }});
         if(!accepted)s.pending=false;
         return accepted;
     }
@@ -321,10 +434,75 @@ private:
                 aWindowLoaded_=true;if(pinFirstA_ && kBase_==0)firstAReady_=true;
                 schedule([this]{restoreC();});}});});
     }
+    bool inputTileReady(uint32_t k) const {
+        return (!fillingA_ || k<loadedA_) && (!inputAvailable_ || inputAvailable_(kBase_+k));
+    }
+    void completeStagedInput(uint32_t tile,uint64_t address){
+        stagedAddresses()[tile]=address;
+        while(loadedA_<kCount_ && stagedAddresses()[loadedA_])++loadedA_;
+        if(loadedA_==kCount_)finishScratchA();
+    }
+    void pumpStagedInput(){
+        if(legacyA_){pumpScratchA();return;}
+        while(submittedA_<std::min(kCount_,k_+2)){
+            const uint32_t tile=submittedA_;
+            if(inputAvailable_ && !inputAvailable_(kBase_+tile))return;
+            const auto destination=aStorageBase()+uint64_t(tile)*rows_*128;
+            ++submittedA_;
+            if(stageInput_(kBase_+tile,destination,tile==loadedA_,[this,tile]{return tile<=k_;},
+                [this,tile]{return tile && !stagedAddresses()[tile-1];},
+                [this,tile](uint64_t address){completeStagedInput(tile,address);})){
+                ++stagedInputTiles_;
+                continue;
+            }
+            --submittedA_;
+            if(tile!=loadedA_)return;
+            legacyA_=true;
+            ++legacyInputTiles_;
+            pumpScratchA();
+            return;
+        }
+    }
+    void finishScratchA(){
+        fillingA_=false;
+        aWindowLoaded_=true;
+        if(pinFirstA_ && kBase_==0)firstAReady_=true;
+    }
+    void pumpScratchA() {
+        if(writingA_)return;
+        if(fillA_.empty()){
+            if(loadedA_>k_+1 || (inputAvailable_ && !inputAvailable_(kBase_+loadedA_)))return;
+            writingA_=true;
+            input_(kBase_+loadedA_,[this](bool ok,const Values& values){
+                writingA_=false;
+                if(!ok || values.size()!=rows_*64){finish(false);return;}
+                fillA_=pack(values,2);
+            });
+            return;
+        }
+        const size_t len=std::min(gm_->localMaxRequestBytes(),fillA_.size()-fillAOffset_);
+        const auto address=aStorageBase()+uint64_t(loadedA_)*rows_*128+fillAOffset_;
+        std::vector<uint8_t> bytes(fillA_.begin()+fillAOffset_,fillA_.begin()+fillAOffset_+len);
+        writingA_=gm_->localWriteAsync(address,bytes,LocalMemoryClient::RoCC,++tag_,
+            [this,len](bool ok,uint64_t){
+                writingA_=false;
+                if(!ok){finish(false);return;}
+                fillAOffset_+=len;
+                localWrite_+=len;
+                if(fillAOffset_!=fillA_.size())return;
+                fillA_.clear();
+                fillAOffset_=0;
+                if(stageInput_){
+                    const uint32_t tile=submittedA_++;
+                    legacyA_=false;
+                    completeStagedInput(tile,aStorageBase()+uint64_t(tile)*rows_*128);
+                }else if(++loadedA_==kCount_)finishScratchA();
+            });
+    }
     bool acquireArrays(){
         // Do not reserve the physical C context while the producer's GM
         // write is unacknowledged. All input snapshots obey the same gate.
-        if(inputAvailable_ && !inputAvailable_(kBase_+k_)){++inputReadyWait_;return false;}
+        if(!inputTileReady(k_)){++inputReadyWait_;return false;}
         if(acquire_ && !leaseHeld_){
             if(earlyA_)prepareInput(n_*kCount_+k_);
             if(boundaryLease_){
@@ -347,7 +525,7 @@ private:
         if(lateLease_ && acquire_ && earlyA_)prepareInput(n_*kCount_+k_);
         if(!lateLease_ && !acquireArrays()){schedule([this]{restoreC();});return;}
         if(remaining_[0] || remaining_[1]){++waitArray_;schedule([this]{restoreC();});return;}
-        if(kBase_ || parkedC_){parkedC_=false;cRead_+=uint64_t(rows_)*256;read(cBase_+uint64_t(n_)*rows_*256,rows_*256,
+        if(kBase_ || parkedC_){parkedC_=false;readPartialC(
             [this](const std::vector<uint8_t>& b){result_=unpack(b,4);schedule([this]{programC();});});}
         else if(initial_){pending_=true;initial_(tiles_[nBase_+n_],[this](bool ok,const Values& v){pending_=false;
             if(!ok || v.size()!=rows_*64){finish(false);return;}result_=v;schedule([this]{programC();});});}
@@ -362,7 +540,8 @@ private:
     }
     void acquireTile(){
         phase_=2;
-        if(boundaryLease_ && inputAvailable_ && !inputAvailable_(kBase_+k_)){
+        if(operandTrace_ && !operandDemand_)operandDemand_=cycle_;
+        if((boundaryLease_ || !acquire_) && !inputTileReady(k_)){
             ++inputReadyWait_;if(leaseHeld_)++retainedInputWait_;
             schedule([this]{acquireTile();});return;
         }
@@ -374,25 +553,36 @@ private:
         schedule([this]{programB();});
     }
     void prepareInput(uint32_t seq){
-        if(inputAvailable_ && !inputAvailable_(kBase_+seq%kCount_))return;
+        if(!inputTileReady(seq%kCount_))return;
         if(preparedSeq_==seq)return;preparedSeq_=seq;
         if(inputPrefetch_){
             auto& current=inputSlots_[seq%2];
             if(current.valid && current.seq==seq && current.ready)++inputHits_;
             for(uint32_t next=seq;next<std::min(seq+2,sequenceLimit());++next){
-                if(inputAvailable_ && !inputAvailable_(kBase_+next%kCount_))continue;
-                auto& s=inputSlots_[next%2];
-                if(s.valid){if(s.seq!=next){finish(false);return;}continue;}
-                s=InputSlot{};s.valid=true;s.seq=next;
-                const uint32_t k=next%kCount_;
-                s.address=inputAddress_?inputAddress_(kBase_+k):aStorageBase()+uint64_t(k)*rows_*128;
-                s.bytes.resize(rows_*128);
+                if(!prepareInputSlot(next))return;
             }
-            uint64_t live=0;for(const auto& s:inputSlots_)if(s.valid)++live;
-            inputHighWater_=std::max(inputHighWater_,live);return;
+            return;
         }
         inputOffset_=0;inputPending_=inputReady_=false;inputReading_=true;inputBytes_.assign(rows_*128,0);
-        inputReadAddress_=inputAddress_?inputAddress_(kBase_+k_):aStorageBase()+uint64_t(k_)*rows_*128;
+        inputReadAddress_=inputTileAddress(k_);
+    }
+    bool prepareInputSlot(uint32_t sequence){
+        const auto k=sequence%kCount_;
+        if(!inputTileReady(k))return true;
+        auto& slot=inputSlots_[sequence%2];
+        if(slot.valid){
+            if(slot.seq==sequence)return true;
+            finish(false);
+            return false;
+        }
+        slot=InputSlot{};
+        slot.valid=true;
+        slot.seq=sequence;
+        slot.address=inputTileAddress(k);
+        slot.bytes.resize(rows_*128);
+        const uint64_t live=inputSlots_[0].valid+inputSlots_[1].valid;
+        inputHighWater_=std::max(inputHighWater_,live);
+        return true;
     }
     void pumpInput(){
         if(inputPrefetch_){
@@ -408,7 +598,9 @@ private:
             [this,len](bool ok,uint64_t,const std::vector<uint8_t>& b){inputPending_=false;
                 if(!ok || b.size()!=len){finish(false);return;}std::copy(b.begin(),b.end(),inputBytes_.begin()+inputOffset_);
                 inputOffset_+=len;localRead_+=len;if(inputOffset_==inputBytes_.size()){
-                    inputReading_=false;inputReady_=true;inputValues_=unpack(inputBytes_,2);inputBytes_.clear();}}))inputPending_=false;
+                    inputReading_=false;inputReady_=true;inputValues_=unpack(inputBytes_,2);inputBytes_.clear();
+                    if(operandTrace_)inputReadCycle_=cycle_;
+                    reportInputCapture(k_,nBase_+n_);}}))inputPending_=false;
     }
     void pumpInputSlot(uint32_t index){
         auto& s=inputSlots_[index];if(!s.valid || s.ready || s.pending)return;
@@ -417,8 +609,13 @@ private:
             [this,index,len](bool ok,uint64_t,const std::vector<uint8_t>& b){auto& s=inputSlots_[index];s.pending=false;
                 if(!ok || b.size()!=len){finish(false);return;}
                 std::copy(b.begin(),b.end(),s.bytes.begin()+s.offset);s.offset+=len;localRead_+=len;
-                if(s.offset==s.bytes.size()){s.ready=true;s.values=unpack(s.bytes,2);s.bytes.clear();}
+                if(s.offset==s.bytes.size()){s.ready=true;s.values=unpack(s.bytes,2);s.bytes.clear();
+                    if(operandTrace_)s.readCycle=cycle_;
+                    reportInputCapture(s.seq%kCount_,(bridgeWeights_?0:nBase_)+s.seq/kCount_);}
             }))s.pending=false;
+    }
+    void reportInputCapture(uint32_t k,uint32_t n) {
+        if(inputCaptured_)inputCaptured_(kBase_+k,n+1==tiles_.size());
     }
     std::vector<uint32_t> groupArrays() const {
         uint32_t begin=groups_==2?group_*32:0,end=groups_==2?std::min(begin+32,rows_):rows_;
@@ -452,16 +649,32 @@ private:
         phase_=5;
         auto ids=groupArrays();uint32_t group=group_,rows=ids.size();remaining_[group]=rows;const uint64_t launched=cycle_;
         if(!te_->launchGemmArrayGroupActiveBank(ids,0,(kBase_+k_ || initial_)?1:0,64,cycle_,
-            [this,group,rows,launched](uint32_t,uint64_t){if(!--remaining_[group])groupCompute_+=(cycle_-launched)*rows;})){
+            [this,group,rows,launched](uint32_t,uint64_t){
+                if(!--remaining_[group]){
+                    groupCompute_+=(cycle_-launched)*rows;
+                    if(operandTrace_ && !computing())previousMacDone_=cycle_;
+                }
+            })){
             remaining_[group]=0;schedule([this]{launch();});return;}
+        if(operandTrace_ && group==0){
+            const auto& b=slots_[currentSequence()%slotCount_];
+            const auto aRead=inputPrefetch_?inputSlots_[preparedSeq_%2].readCycle:inputReadCycle_;
+            operandTrace_({tiles_[nBase_+n_],kBase_+k_,operandDemand_,previousMacDone_,aRead,
+                           b.issueCycle,b.writeCycle,b.readCycle,cycle_});
+        }
+        if(!groupLaunches_)firstLaunchCycle_=cycle_;
         ++groupLaunches_;
         if(scatterWave_ && group==0)secondGroupReady_=cycle_+scatterDelay_;
         if(++group_<groups_){schedule([this]{if(scatterWave_)programA();else programB();});return;}
-        ++launches_;matrix_.clear();inputValues_.clear();
+        ++launches_;matrix_.clear();inputValues_.clear();operandDemand_=0;
+        if(releaseInput_ && nBase_+n_+1==tiles_.size() && kBase_+k_+1==kTiles_){
+            auto release=std::move(releaseInput_);
+            release();
+        }
         if(inputPrefetch_)inputSlots_[preparedSeq_%2]=InputSlot{};
         slots_[currentSequence()%slotCount_]=WeightSlot{};fillPrefetch();
         if(++k_<kCount_){
-            if(!boundaryLease_ && inputAvailable_ && !inputAvailable_(kBase_+k_))schedule([this]{parkForInput();});
+            if(!boundaryLease_ && acquire_ && inputAvailable_ && !inputAvailable_(kBase_+k_))schedule([this]{parkForInput();});
             else schedule([this]{acquireTile();});
         }else schedule([this]{drain();});
     }
@@ -475,8 +688,7 @@ private:
                 if(!ok || v.size()!=rows_*64){finish(false);return;}
                 ++drains_;++inputParks_;
                 if(leaseHeld_){leaseHeld_=false;release_();}
-                auto raw=pack(v,4);cWrite_+=raw.size();
-                write(cBase_+uint64_t(n_)*rows_*256,std::move(raw),[this]{
+                writePartialC(pack(v,4),[this]{
                     parkedC_=true;schedule([this]{restoreC();});});
             })){pending_=false;schedule([this]{parkForInput();});}
     }
@@ -491,8 +703,8 @@ private:
                 // C is now in the acknowledged read snapshot; no array state
                 // remains live until restoreC acquires the next tile lease.
                 if(leaseHeld_){leaseHeld_=false;release_();}
-                if(kBase_+kCount_<kTiles_){auto bytes=pack(v,4);cWrite_+=bytes.size();
-                    write(cBase_+uint64_t(n_)*rows_*256,std::move(bytes),[this]{advanceN();});}
+                if(kBase_+kCount_<kTiles_){
+                    writePartialC(pack(v,4),[this]{advanceN();});}
                 else{result_=v;outputWaiting_=true;outputAdvanced_=detachOutput_;phase_=7;
                     output_(tiles_[nBase_+n_],result_);
                     if(detachOutput_){result_.clear();advanceN();}}})){
@@ -507,6 +719,12 @@ private:
     void waitFinish(){phase_=8;if(outputWaiting_){++waitOutput_;schedule([this]{waitFinish();});return;}finish(true);}
     uint32_t finalBytes_=2;Semantics semantics_=Semantics::Projection;
     uint64_t aStorageBase()const{return aBase_+(pinFirstA_ && kBase_!=0?aWindowBytes_:0);}
+    std::array<uint64_t,32>& stagedAddresses(){return stagedA_[pinFirstA_ && kBase_!=0];}
+    uint64_t inputTileAddress(uint32_t tile){
+        if(inputAddress_)return inputAddress_(kBase_+tile);
+        if(stageInput_)return stagedAddresses()[tile];
+        return aStorageBase()+uint64_t(tile)*rows_*128;
+    }
     bool pinFirstA_=false,firstAReady_=false;
     uint64_t aWindowBytes_=0,pinnedAReuses_=0;
     GlobalMemoryAPI* gm_;TileEngineAPI* te_;
@@ -538,7 +756,24 @@ private:
     Input input_;Initial initial_;Output output_;std::function<uint64_t(uint32_t,uint32_t)> weight_;
     std::function<uint64_t(uint32_t)> inputAddress_;
     Fetch fetch_;Acquire acquire_;Release release_;bool leaseHeld_=false;uint64_t leaseWait_=0;
-    InputReady inputAvailable_;bool parkedC_=false;uint64_t inputParks_=0,inputReadyWait_=0;
+    InputReady inputAvailable_;
+    InputCaptured inputCaptured_;
+    StageInput stageInput_;
+    Release releaseInput_;
+    std::array<std::array<uint64_t,32>,2> stagedA_{};
+    uint32_t submittedA_=0;
+    uint64_t stagedInputTiles_=0,legacyInputTiles_=0;
+    bool legacyA_=false;
+    bool streamScratch_=false,fillingA_=false,writingA_=false;
+    bool consumeKWindow_=false;
+    OperandTrace operandTrace_;
+    uint64_t operandDemand_=0,previousMacDone_=0,inputReadCycle_=0;
+    size_t fillAOffset_=0;
+    std::vector<uint8_t> fillA_;
+    bool parkedC_=false,preferPrivateC_=false;
+    size_t privateCTiles_=0;
+    uint64_t privateCRead_=0,privateCWrite_=0,continuationReadyCycle_=0;
+    uint64_t inputParks_=0,inputReadyWait_=0,firstLaunchCycle_=0;
     bool boundaryLease_=false;Admission admission_;
     uint64_t preparationWait_=0,admissionWait_=0,heldIdle_=0,retainedInputWait_=0;
     bool inputReading_=false,inputPending_=false,inputReady_=false;

@@ -2,7 +2,7 @@
 
 2026-11-25。SST 的全地址动态分配通过功能与数值验收，标准形状的性能门槛未通过。S256、S512 和 S1024 的 TTFT 分别增加 1.82%、1.35% 和 25.96%。本次将动态模式作为显式实验策略交付。
 
-性能表由 `scripts/ltcm_profile/evaluate.py` 从各运行的验证、性能、原生 TU 事件、分配器计数及库哈希生成。归档汇总在 `experiment/results/ltcm_dynamic_20261125/`，完整运行目录和原始 trace 在 `/data/jjgong/.ltcm-eval.a0JKrX`。
+性能表由 `scripts/ltcm_profile/evaluate.py` 从各运行的验证、性能、原生 TU 事件、分配器计数及库哈希生成。实验结论和指标汇总已归档，原始运行目录已清理。[完整汇总](../experiment/results/ltcm_dynamic_20261125/summary.json) · [S256 页所有权汇总](../experiment/results/ltcm_dynamic_20261125/ownership_s256.json)
 
 ## 实现
 

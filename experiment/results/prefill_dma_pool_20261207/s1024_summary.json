@@ -1,0 +1,140 @@
+{
+  "baseline": {
+    "ttft_cycles": 9070233,
+    "tu_percent": 21.765526861327597,
+    "tu_busy_cycles": 2021564416.0,
+    "bitwise_tensors": 53401,
+    "hbm_read_bytes": 2659224064,
+    "hbm_write_bytes": 89819652,
+    "hbm_total_bytes": 2749043716,
+    "mean_allocated_percent": 44.21584708931634,
+    "mean_published_percent": 22.382784850102183,
+    "peak_worker_pages": 511,
+    "peak_worker_directory": 64,
+    "local_down_pairs": 32,
+    "hbm_down_pairs": 0,
+    "local_down_readers": 32,
+    "down_worker_service_cycles": 22056382,
+    "down_first_a_to_launch_p50": 1308666.0,
+    "operands": {
+      "launches": 131072,
+      "a_late": 128,
+      "b_late": 19307,
+      "a_or_b_late": 19307,
+      "a_after_mac_cycles": 8610,
+      "b_after_mac_cycles": 1712905,
+      "operand_after_mac_cycles": 1712905,
+      "b_landing_after_mac_cycles": 979733,
+      "b_post_landing_late_cycles": 733172
+    },
+    "admission": {
+      "peer_a_lookahead:pages": 16,
+      "peer_a_lookahead:granted": 96,
+      "peer_window_c:granted": 32,
+      "peer_window_c:pages": 53
+    },
+    "dma": {
+      "busy_cycles": 2541902,
+      "directory_cycles": 5109,
+      "page_cycles": 0,
+      "segment_cycles": 0,
+      "allocations": 798914,
+      "reuses": 654621,
+      "idle_page_cycles": 655866,
+      "pooled_transfers": 0,
+      "single_page_allocations": 0,
+      "peak_pool_objects": 0,
+      "peak_pool_pages": 0,
+      "queued_demand_spans": 497372,
+      "sum_queued_demand_cycles": 2039486,
+      "peak_allocated_dma_handles": 21,
+      "mean_allocated_dma_handles_per_worker": 2.1661992792798155
+    },
+    "attention": {
+      "directory_rejects": 236,
+      "page_rejects": 0,
+      "segment_rejects": 0,
+      "consumer_hbm_bytes": 1933312,
+      "consumer_read_cycles": 594742,
+      "handoffs": 7680,
+      "local_handoffs": 7444
+    },
+    "admission_rejections": {
+      "outputs:directory": 416,
+      "ffn_joint:pages": 574,
+      "outputs:pages": 568,
+      "ffn_joint:segments": 1,
+      "peer_a_lookahead:pages": 16,
+      "workspace:directory": 71,
+      "kv:directory": 3,
+      "peer_window_c:pages": 53
+    }
+  },
+  "pool": {
+    "ttft_cycles": 9074050,
+    "tu_percent": 21.756371190372548,
+    "tu_busy_cycles": 2021564416.0,
+    "bitwise_tensors": 53401,
+    "hbm_read_bytes": 2655504896,
+    "hbm_write_bytes": 85289476,
+    "hbm_total_bytes": 2740794372,
+    "mean_allocated_percent": 44.26768644917937,
+    "mean_published_percent": 22.36235596239887,
+    "peak_worker_pages": 508,
+    "peak_worker_directory": 56,
+    "local_down_pairs": 32,
+    "hbm_down_pairs": 0,
+    "local_down_readers": 32,
+    "down_worker_service_cycles": 21977560,
+    "down_first_a_to_launch_p50": 1309957.0,
+    "operands": {
+      "launches": 131072,
+      "a_late": 131,
+      "b_late": 18379,
+      "a_or_b_late": 18382,
+      "a_after_mac_cycles": 8851,
+      "b_after_mac_cycles": 1639635,
+      "operand_after_mac_cycles": 1639658,
+      "b_landing_after_mac_cycles": 936958,
+      "b_post_landing_late_cycles": 702677
+    },
+    "admission": {
+      "peer_a_lookahead:pages": 16,
+      "peer_a_lookahead:granted": 96,
+      "peer_window_c:granted": 32,
+      "peer_window_c:pages": 67
+    },
+    "dma": {
+      "busy_cycles": 1139758,
+      "directory_cycles": 0,
+      "page_cycles": 0,
+      "segment_cycles": 0,
+      "allocations": 106219,
+      "reuses": 1091449,
+      "idle_page_cycles": 92964835,
+      "pooled_transfers": 1455446,
+      "single_page_allocations": 0,
+      "peak_pool_objects": 4,
+      "peak_pool_pages": 16,
+      "queued_demand_spans": 42338,
+      "sum_queued_demand_cycles": 706644,
+      "peak_allocated_dma_handles": 5,
+      "mean_allocated_dma_handles_per_worker": 0.7104480152192241
+    },
+    "attention": {
+      "directory_rejects": 0,
+      "page_rejects": 0,
+      "segment_rejects": 0,
+      "consumer_hbm_bytes": 0,
+      "consumer_read_cycles": 564560,
+      "handoffs": 7680,
+      "local_handoffs": 7680
+    },
+    "admission_rejections": {
+      "ffn_joint:pages": 576,
+      "outputs:pages": 568,
+      "peer_a_lookahead:pages": 16,
+      "peer_window_c:pages": 67
+    }
+  }
+}

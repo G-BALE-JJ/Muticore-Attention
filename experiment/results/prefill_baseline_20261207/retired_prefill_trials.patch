@@ -1,0 +1,1069 @@
+--- a/src/sst/elements/golem/hybrid/hybridRuntime.cc
++++ b/src/sst/elements/golem/hybrid/hybridRuntime.cc
+@@ -87,10 +87,11 @@
+  std::vector<PeerActivation> peerActivations;
+  std::vector<size_t> peerByProducer, peerByReader;
+  std::vector<std::vector<size_t>> peerDownPrerequisiteGroups;
+- bool streamPeerDown=false;
++ bool streamPeerDown=false,releasePeerSegments=false;
+  bool windowPeerA=false,deferWindowC=false;
+- bool retryDownWindow=false, downTrace=false;
++ bool retryDownWindow=false, downPrefetch=false, downTrace=false;
+  bool downBReadOrder=false, downPrivateC=false;
++ bool directPrefillGemvWeight=false;
+  struct GemmInputTiles {
+   std::vector<uint32_t> pendingWriters;
+   uint32_t barriers=0;
+@@ -400,17 +401,21 @@
+     if(p.find<int>("ltcm_peer_activations",0))
+      loadPeerActivations(dir+"/ltcm_peer_activations.bin");
+     streamPeerDown=p.find<int>("ltcm_peer_down_stream",0)!=0;
+-    retryDownWindow=p.find<int>("ltcm_prefill_retry_down_window",0)!=0;
++    const bool downRelease=p.find<int>("ltcm_down_release",0)!=0;
++    retryDownWindow=downRelease || p.find<int>("ltcm_prefill_retry_down_window",0)!=0;
++    directPrefillGemvWeight=p.find<int>("ltcm_prefill_direct_gemv_weight",0)!=0;
++    downPrefetch=p.find<int>("ltcm_down_prefetch",0)!=0;
+     downTrace=p.find<int>("ltcm_down_trace",0)!=0;
+     downBReadOrder=p.find<int>("ltcm_down_b_read_order",0)!=0;
+     downPrivateC=p.find<int>("ltcm_down_private_c",0)!=0;
++    releasePeerSegments=downRelease || p.find<int>("ltcm_peer_down_segment_release",0)!=0;
+     windowPeerA=p.find<int>("ltcm_prefill_a_window",0)!=0;
+     deferWindowC=p.find<int>("ltcm_prefill_defer_window_c",0)!=0;
+     require(!deferWindowC || windowPeerA,"deferred C requires Prefill A windows");
+     require(!windowPeerA || (streamPeerDown && reuseSetting("GOLEM_REUSE_WINDOW_K_TILES",32,32)==peerSegmentTiles &&
+             std::none_of(tasks.begin(),tasks.end(),[](const Task& task){return task[2]!=0;})),
+             "Prefill A windows require pure Prefill streaming with 32 K tiles");
+-    require(!(retryDownWindow || downTrace || downBReadOrder || downPrivateC) || streamPeerDown,
++    require(!(releasePeerSegments || retryDownWindow || downPrefetch || downTrace || downBReadOrder || downPrivateC) || streamPeerDown,
+             "Peer Down policies require streaming");
+     if(streamPeerDown){
+      require(!peerByReader.empty() && concurrent && deep && ffnProducerPipeline,
+@@ -1487,40 +1492,58 @@
+ 
+  void loadResidentGroups(const std::string& path) {
+   std::ifstream input(path,std::ios::binary);
+-  require(input.good() && readReuseWord(input)==1,"invalid resident group metadata");
++  require(input.good(),"missing resident group metadata");
++  const auto version=readReuseWord(input);
++  require(version==1 || (version==2 && prefillResidency),"invalid resident group metadata");
+   const auto count=readReuseWord(input);
+   require(count<=tasks.size()/2,"invalid resident group count");
+   residentGroupByProducer.assign(tasks.size(),SIZE_MAX);
+   residentGroups.resize(count);
+   for(size_t group=0;group<count;++group){
+    const auto reader=readReuseWord(input), members=readReuseWord(input);
+-   require(reader<tasks.size() && members>=2 && members<=4 && tasks[reader][2]==0,
++   const auto readerMode=version==2?readReuseWord(input):0;
++   require(reader<tasks.size() && members>=2 && members<=4 && tasks[reader][2]==0 && readerMode<=1,
+        "invalid resident group reader");
++   const bool independentReaders=readerMode==1;
++   uint64_t firstReader=tasks.size(), earliestLastReader=tasks.size(), lastProducer=0;
+    const auto& inputs=dynamicConsumers[reader];
+    const ResidentTensor* prior=nullptr;
+    const std::vector<uint64_t>* readers=nullptr;
+    for(size_t i=0;i<members;++i){
+     const auto producer=readReuseWord(input);
+-    require(producer<reader && residentGroupByProducer[producer]==SIZE_MAX &&
++    require(producer<tasks.size() && (independentReaders || producer<reader) &&
++        residentGroupByProducer[producer]==SIZE_MAX &&
+         tasks[producer][1]==tasks[reader][1] && tasks[producer][2]==0 &&
+         dynamicByProducer[producer].size()==1, "invalid resident group producer");
+     const auto index=dynamicByProducer[producer].front();
+     const auto& output=dynamicOutputs[index];
+     const auto& view=output.record->second;
+-    if(prefillResidency){
++    if(independentReaders){
++     const auto& current=attentionOutputReaders[index];
++     require(current.size()>1 && (tasks[producer][3]==2 || tasks[producer][3]==9) &&
++             (tasks[current.back()][3]==2 || tasks[current.back()][3]==9) &&
++             (!prior || producer>lastProducer) && view.cols*view.elem==view.rs,
++             "invalid resident tile lifetime");
++     firstReader=std::min(firstReader,current.front());
++     earliestLastReader=std::min(earliestLastReader,current.back());
++     lastProducer=producer;
++    }else if(prefillResidency){
+      const auto& current=attentionOutputReaders[index];
+      require(current.front()==reader && (!readers || *readers==current),"mismatched resident group readers");
+      readers=&current;
+     }else require(output.readers==1,"invalid SwiGLU group reader count");
+-    require(std::find(inputs.begin(),inputs.end(),index)!=inputs.end() &&
++    require((independentReaders || std::find(inputs.begin(),inputs.end(),index)!=inputs.end()) &&
+         view.size()>0 && view.size()%LTCMManager::pageBytes==0 &&
+-        (!prior || ((prior->address+prior->cols*prior->elem==view.address ||
+-                     prior->address+prior->rows*prior->rs==view.address) &&
+-                    prior->rows==view.rows && prior->rs==view.rs && prior->cs==view.cs &&
+-                    prior->cols==view.cols && prior->elem==view.elem)), "invalid resident group output");
++        (!prior || (prior->rows==view.rows && prior->rs==view.rs && prior->cs==view.cs &&
++                    prior->cols==view.cols && prior->elem==view.elem &&
++                    (independentReaders?prior->address+prior->rows*prior->rs<=view.address:
++                     prior->address+prior->cols*prior->elem==view.address ||
++                     prior->address+prior->rows*prior->rs==view.address))), "invalid resident group output");
+     residentGroupByProducer[producer]=group;
+     prior=&view;
+    }
++   require(!independentReaders || (firstReader==reader && lastProducer<earliestLastReader),
++           "inconsistent resident tile lifetime");
+   }
+   require(input.peek()==std::ifstream::traits_type::eof(),"trailing resident group metadata");
+  }
+@@ -1638,8 +1661,9 @@
+      workspace.erase(std::remove_if(workspace.begin(),workspace.end(),[](const auto& entry){
+       return entry.first==&TaskStorage::c;
+      }),workspace.end());
+-    const size_t bytes=destination.windowed?peerInputBytes/peerSegments:peerInputBytes;
+-    std::vector<Manager::Request> requests{{bytes,Manager::Use::Output}};
++    const size_t segments=releasePeerSegments && !destination.windowed?peerSegments:1;
++    const size_t bytes=destination.windowed?peerInputBytes/peerSegments:peerInputBytes/segments;
++    std::vector<Manager::Request> requests(segments,{bytes,Manager::Use::Output});
+     for(const auto& item:workspace)requests.push_back(item.second);
+     std::vector<uint64_t> handles;
+     uint64_t grant=cycle;
+@@ -1657,12 +1681,12 @@
+      group.state=PeerActivation::HBM;
+      return true;
+     }
+-    destination.handles.front()=handles.front();
++    std::copy_n(handles.begin(),segments,group.destinations[side].handles.begin());
+     auto& storage=group.workspace[side];
+     storage.task=reader;
+     storage.grant=grant;
+     for(size_t slot=0;slot<workspace.size();++slot)
+-     storage.*workspace[slot].first=handles[slot+1];
++     storage.*workspace[slot].first=handles[slot+segments];
+     group.grant=std::max(group.grant,grant);
+    }
+    group.state=PeerActivation::Local;
+@@ -2206,7 +2230,7 @@
+  }
+ 
+  size_t peerTileSegment(const PeerDestination& destination,uint32_t kt) const {
+-  return destination.windowed?kt/peerSegmentTiles:0;
++  return releasePeerSegments || destination.windowed?kt/peerSegmentTiles:0;
+  }
+ 
+  uint64_t peerTileAddress(const PeerDestination& destination,uint32_t kt) const {
+@@ -3167,7 +3191,7 @@
+    auto& destination=group->destinations[side];
+    require(group->transferBytes==peerInputBytes && destination.handles.front(),
+            "incomplete peer activation at reader close");
+-   if(destination.windowed)
++   if(releasePeerSegments || destination.windowed)
+     require(std::all_of(destination.closeCycles.begin(),destination.closeCycles.end(),
+                         [](uint64_t closed){return closed!=0;}),"peer Down segment missing its final read");
+    else {
+@@ -3794,10 +3818,36 @@
+   };
+  }
+ 
++ bool readPackedPrefillGemvWeight(uint32_t worker,const Task& task,uint32_t nt,uint32_t kt,
++                                  uint32_t tiles,uint64_t destination,const ParallelNGemv::Loaded& done) {
++  if(!directPrefillGemvWeight || task[2] || !task[38] || !(task[31]&4) ||
++     (nt+tiles)*64>task[8] || (kt+1)*64>task[9])return false;
++  constexpr uint64_t tileBytes=8192;
++  const uint64_t source=task[5]+uint64_t(nt)*64*task[13]+uint64_t(kt)*tileBytes;
++  const uint64_t stride=64*task[13];
++  const uint64_t bytes=tiles*tileBytes;
++  Memory::checkH(source+(tiles-1)*stride,tileBytes);
++  auto& w=*workers[worker];
++  const uint64_t submitted=cycle;
++  taskTraffic[task[39]].first+=bytes;
++  w.network->readRowsInto(source,tiles,tileBytes,stride,localAddress(worker,destination),
++   []{return true;},[]{return false;},[this,worker,id=task[39],nt,kt,destination,bytes,submitted,done]{
++    const uint64_t visible=lastProgress=cycle;
++    localRead(worker,destination,bytes,[this,worker,id,nt,kt,bytes,submitted,visible,done](const Bytes& data){
++     std::printf("[PREFILL_GEMV_WEIGHT] worker=%u task=%llu nt=%u kt=%u bytes=%llu submit=%llu landed=%llu read=%llu\n",
++                 worker,(unsigned long long)id,nt,kt,(unsigned long long)bytes,
++                 (unsigned long long)submitted,(unsigned long long)visible,(unsigned long long)cycle);
++     done(unpack(data,2));
++    });
++   });
++  return true;
++ }
++
+  void parallelGemv(uint32_t i,const Task&t){
+   require(t[2]<=1&&t[7]==1&&t[16]==0&&t[26]==2&&t[8]<=4096,"invalid parallel N task");
+   auto&w=*workers[i];
+   ParallelNGemv::WeightBatch batchWeight=[this,i,t](uint32_t nt,uint32_t tiles,uint32_t kt,ParallelNGemv::Loaded cb){
++    if(readPackedPrefillGemvWeight(i,t,nt,kt,tiles,scratchB(i),cb))return;
+     uint64_t nr=std::min<uint64_t>(tiles*64,t[8]-nt*64),kr=std::min<uint64_t>(64,t[9]-kt*64);
+     readWeight(i,t,nt,kt,tiles,
+      [this,i,nr,kr,tiles,cb](const Bytes& b){
+@@ -3817,6 +3867,7 @@
+    },
+    [this,i,t](uint32_t nt,uint32_t kt,uint32_t slot,ParallelNGemv::Loaded cb){
+     const auto destination=scratchB(i)+slot*8192;
++    if(readPackedPrefillGemvWeight(i,t,nt,kt,1,destination,cb))return;
+     uint64_t nr=std::min<uint64_t>(64,t[8]-nt*64),kr=std::min<uint64_t>(64,t[9]-kt*64);
+     readWeight(i,t,nt,kt,1,
+      [this,i,nr,kr,destination,cb](const Bytes& b){
+@@ -3974,14 +4025,19 @@
+    directInput=[this,peerDestination](uint32_t kt){return peerTileAddress(*peerDestination,kt);};
+    if(streamPeerDown)
+     inputReady=[peerDestination](uint32_t kt){return peerDestination->written.at(kt)==peerTileRowsReady;};
+-   if(!timeline.empty() || consumeKWindow)
++   if(!timeline.empty() || releasePeerSegments || consumeKWindow)
+     inputCaptured=[this,i,peerDestination](uint32_t kt,bool last){
+      require(peerDestination->written.at(kt)==peerTileRowsReady,"Down read an incomplete activation tile");
+      peerDestination->lastTileRead[kt]=cycle;
+-     if(peerDestination->windowed && last){
++     if((releasePeerSegments || peerDestination->windowed) && last){
+       const auto segment=peerTileSegment(*peerDestination,kt);
+-      if(++peerDestination->finalReads[segment]==peerSegmentTiles)
+-       advancePeerInput(i,*peerDestination,segment);
++      if(++peerDestination->finalReads[segment]==peerSegmentTiles){
++       if(peerDestination->windowed)advancePeerInput(i,*peerDestination,segment);
++       else{
++        workers[i]->allocator->close(peerDestination->handles[segment]);
++        peerDestination->closeCycles[segment]=cycle;
++       }
++      }
+      }
+     };
+   }
+@@ -4102,7 +4158,7 @@
+       localWrite(i,offsetAddress(i,dst),packed,[cb]{cb(true);});});
+    },{},{},0,downBReadOrder && peerDestination,std::move(inputReady),false,{},ReuseWindowGemm::Semantics(t[16]),(t[33]&1)?4:2,dynamicLtcm,
+    std::move(inputCaptured),streamScratch,std::move(stageInput),std::move(releaseInput),consumeKWindow,
+-   std::move(operandTrace),downPrivateC && peerDestination);
++   downPrefetch && peerDestination,std::move(operandTrace),downPrivateC && peerDestination);
+  }
+  void softmax(uint32_t i,const Task&t){
+   if(t[2]==0&&t[38])for(const auto& r:residentLive[i]){
+--- a/src/sst/elements/golem/attention/reuseWindowGemm.h
++++ b/src/sst/elements/golem/attention/reuseWindowGemm.h
+@@ -121,7 +121,7 @@
+                InputReady inputReady={},bool boundaryLease=false,Admission admission={},Semantics semantics=Semantics::Projection,uint32_t finalBytes=2,
+                bool mappedScratch=false,InputCaptured inputCaptured={},bool streamScratch=false,
+                StageInput stageInput={},Release releaseInput={},bool consumeKWindow=false,
+-               OperandTrace operandTrace={},bool privatePartialC=false) {
++               bool inputLookahead=false,OperandTrace operandTrace={},bool privatePartialC=false) {
+         if(finalBytes!=2&&finalBytes!=4)throw std::invalid_argument("GEMM final width");finalBytes_=finalBytes;
+         semantics_=semantics;
+         rows_=rows;kTiles_=kTiles;tiles_=std::move(tiles);aBase_=aScratch;bBase_=bScratch;cBase_=cScratch;
+@@ -134,6 +134,7 @@
+         stageInput_=std::move(stageInput);
+         releaseInput_=std::move(releaseInput);
+         consumeKWindow_=consumeKWindow;
++        inputLookahead_=inputLookahead;
+         operandTrace_=std::move(operandTrace);
+         operandDemand_=previousMacDone_=inputReadCycle_=0;
+         stagedInputTiles_=legacyInputTiles_=0;
+@@ -164,7 +165,11 @@
+         aWindowLoaded_=false;
+         inputSlots_={};inputHighWater_=inputHits_=0;
+         gmDeferred_=0;
+-        demandOrder_=demandOrder;
++        demandOrder_=demandOrder || inputLookahead_;
++        if(inputLookahead_){
++            gmLookahead_=std::min(gmLookahead_,2u);
++            aFirst_=true;
++        }
+         headBypassAdmissions_=headBypassCycles_=0;
+         // Experimental software-only scheduling, restricted to the accepted
+         // full-K FFN producer/Down shapes. Other projections retain defaults.
+@@ -235,6 +240,12 @@
+         if(outputWaiting_){++outputPendingCycles_;if(remaining_[0] || remaining_[1])++outputComputeOverlap_;}
+         if(remaining_[0] && remaining_[1])++groupOverlap_;
+         bool transfer=false;
++        if(inputLookahead_ && inputPrefetch_ && preparedSeq_!=~uint32_t(0) &&
++           inputSlots_[preparedSeq_%2].valid && preparedSeq_+1<sequenceLimit()){
++            // The producer may publish the next A after preparation of this tile.
++            // Refresh only the existing second snapshot within this K window.
++            prepareInputSlot(preparedSeq_+1);
++        }
+         if(aFirst_)pumpInput();
+         if(!active_)return;
+         bool bypass=false;
+@@ -765,7 +776,7 @@
+     uint64_t stagedInputTiles_=0,legacyInputTiles_=0;
+     bool legacyA_=false;
+     bool streamScratch_=false,fillingA_=false,writingA_=false;
+-    bool consumeKWindow_=false;
++    bool consumeKWindow_=false,inputLookahead_=false;
+     OperandTrace operandTrace_;
+     uint64_t operandDemand_=0,previousMacDone_=0,inputReadCycle_=0;
+     size_t fillAOffset_=0;
+--- a/experiment/dataflow_plan.py
++++ b/experiment/dataflow_plan.py
+@@ -183,9 +183,10 @@
+     return len(groups)
+ 
+ 
+-def write_resident_groups(path, tasks, resident, readers, checks, tensor):
+-    """Share entries for adjacent views with identical local reader sets."""
++def write_resident_groups(path, tasks, resident, readers, checks, tensor, *, group_tiles=False):
++    """Share entries for compatible views and retain each view's reader list."""
+     candidates = defaultdict(dict)
++    row_tiles = defaultdict(list)
+     outputs = defaultdict(int)
+     for producer, _ in resident:
+         outputs[producer] += 1
+@@ -204,6 +205,11 @@
+         row, col = divmod(address - storage.address, rs)
+         if col + cols * elem <= rs:
+             candidates[(worker, users, name, rs, elem)][(row, col)] = (producer, rows, cols)
++        # These writers and final readers are ordered by the worker's SFU lane.
++        # Group full-row views whose lifetimes overlap on that lane.
++        if (group_tiles and col == 0 and cols * elem == rs and len(users) > 1 and
++                tasks[producer][3] in (2, 9) and tasks[users[-1]][3] in (2, 9)):
++            row_tiles[worker, name, rows, rs, elem].append((row, producer, users))
+ 
+     groups = []
+     for (_, users, _, _, elem), views in candidates.items():
+@@ -222,14 +228,41 @@
+                     group.append(neighbor[0])
+                     positions.append((row, col))
+                 if len(group) > 1:
+-                    groups.append((users[0], group))
++                    groups.append((users[0], group, False))
+                     for position in positions:
+                         del views[position]
+ 
++    already_grouped = {producer for _, producers, _ in groups for producer in producers}
++    for (_, _, rows, _, _), tiles in row_tiles.items():
++        members = []
++        last_row = -rows
++        last_producer = -1
++        first_release = len(tasks)
++        for row, producer, users in sorted(tiles):
++            if producer in already_grouped:
++                continue
++            if (len(members) == 4 or row < last_row + rows or producer <= last_producer or
++                    producer >= first_release or (members and users[-1] <= last_producer)):
++                if len(members) > 1:
++                    groups.append((min(users[0] for _, users in members),
++                                   [member for member, _ in members], True))
++                members = []
++                first_release = len(tasks)
++            members.append((producer, users))
++            last_row, last_producer = row, producer
++            first_release = min(first_release, users[-1])
++        if len(members) > 1:
++            groups.append((min(users[0] for _, users in members),
++                           [member for member, _ in members], True))
++
+     with (path / 'ltcm_resident_groups.bin').open('wb') as stream:
+-        stream.write(struct.pack('<2Q', 1, len(groups)))
+-        for first_reader, producers in sorted(groups):
+-            stream.write(struct.pack(f'<{len(producers) + 2}Q', first_reader, len(producers), *producers))
++        stream.write(struct.pack('<2Q', 2 if group_tiles else 1, len(groups)))
++        for first_reader, producers, independent_readers in sorted(groups):
++            fields = [first_reader, len(producers)]
++            if group_tiles:
++                fields.append(int(independent_readers))
++            fields.extend(producers)
++            stream.write(struct.pack(f'<{len(fields)}Q', *fields))
+     return len(groups)
+ 
+ 
+@@ -708,7 +741,8 @@
+             path, tasks, resident, dynamic_readers, checks, tensor)
+     if dynamic and program.config.get('ltcm_prefill_residency', False):
+         fusion_groups['ltcm_resident_groups'] = write_resident_groups(
+-            path, tasks, resident, dynamic_readers, checks, tensor)
++            path, tasks, resident, dynamic_readers, checks, tensor,
++            group_tiles=program.config.get('ltcm_group_resident_tiles', False))
+     if dynamic and (program.config.get('ltcm_required_residency', False)
+                     or program.config.get('ltcm_window_residency', False)):
+         fusion_groups['ltcm_required_residency'] = write_required_residency(
+--- a/experiment/real_config.py
++++ b/experiment/real_config.py
+@@ -51,9 +51,12 @@
+              'ltcm_window_residency':int(config.get('ltcm_window_residency',False)),
+              'ltcm_peer_activations':int(config.get('ltcm_peer_activations',False)),
+              'ltcm_peer_down_stream':int(config.get('ltcm_peer_down_stream',False)),
++             'ltcm_down_release':int(config.get('ltcm_down_release',False)),
++             'ltcm_down_prefetch':int(config.get('ltcm_down_prefetch',False)),
+              'ltcm_down_trace':int(config.get('ltcm_down_trace',False)),
+              'ltcm_down_b_read_order':int(config.get('ltcm_down_b_read_order',False)),
+              'ltcm_down_private_c':int(config.get('ltcm_down_private_c',False)),
++             'ltcm_prefill_direct_gemv_weight':int(config.get('ltcm_prefill_direct_gemv_weight',False)),
+              'ltcm_prefill_retry_down_window':int(config.get('ltcm_prefill_retry_down_window',False)),
+              'ltcm_prefill_tile_stream':int(config.get('ltcm_prefill_tile_stream',False)),
+              'ltcm_prefill_track_a_tiles':int(config.get('ltcm_prefill_track_a_tiles',False)),
+@@ -64,6 +67,7 @@
+              'ltcm_prefill_defer_window_c':int(config.get('ltcm_prefill_defer_window_c',False)),
+              'ltcm_prefill_kv_release':int(config.get('ltcm_prefill_kv_release',False)),
+              'ltcm_prefill_early_release':int(config.get('ltcm_prefill_early_release',False)),
++             'ltcm_peer_down_segment_release':int(config.get('ltcm_peer_down_segment_release',False)),
+              'ltcm_prefill_exchanges':int(config.get('ltcm_prefill_exchanges',False)),
+              'ltcm_prefill_protect':int(config.get('ltcm_prefill_protect',False)),
+              'ltcm_prefill_delayed_exchanges':int(config.get('ltcm_prefill_delayed_exchanges',False)),
+--- a/experiment/architecture.py
++++ b/experiment/architecture.py
+@@ -149,4 +149,9 @@
+     'ltcm_prefill_timed_kv': True,
+     'ltcm_down_b_read_order': True,
+     'ltcm_down_private_c': True,
++    'ltcm_prefill_direct_gemv_weight': False,
++    'ltcm_group_resident_tiles': False,
++    'ltcm_down_release': False,
++    'ltcm_down_prefetch': False,
++    'ltcm_peer_down_segment_release': False,
+ }
+--- a/experiment/prefill_experiment.py
++++ b/experiment/prefill_experiment.py
+@@ -7,26 +7,45 @@
+ 
+ 
+ def add_arguments(parser):
+-    parser.add_argument('--prefill-memory-policy',
+-                        choices=('control', 'reclaim', 'reuse', 'reuse-reclaim', 'reuse-reclaim-kv'),
+-                        default='reuse-reclaim-kv', help='Choose a historical Prefill control')
++    parser.add_argument('--prefill-memory-policy', choices=('control', 'direct', 'reclaim', 'coordinated', 'reuse',
++                                 'reuse-reclaim', 'reuse-reclaim-kv'),
++                        help='Choose a historical Prefill memory policy')
++    parser.add_argument('--group-resident-tiles', action='store_true',
++                        help='Share LTCM directory entries for compatible same-worker output tiles')
++    parser.add_argument('--down-release', action='store_true',
++                        help='Try segment release and retry the next Down window after physical reclaim')
++    parser.add_argument('--down-prefetch', action='store_true',
++                        help='Try ordering Down operand reads around the next consumer tile')
++    parser.add_argument('--down-b-read-order', action='store_true',
++                        help='Submit Down weight reads in tile consumption order')
++    parser.add_argument('--down-private-c', action='store_true',
++                        help='Spill Down partial sums into the existing TE SRAM when available')
+ 
+ 
+ def select_policy(parser, args, pure_prefill):
+-    policy = args.prefill_memory_policy
+-    if not pure_prefill and policy not in ('control', 'reuse-reclaim-kv'):
+-        parser.error('Historical Prefill memory controls require pure Prefill')
+-    reuse = policy.startswith('reuse')
+-    return dict(
++    down_experiment = args.down_release or args.down_prefetch
++    if not pure_prefill and (args.prefill_memory_policy not in (None, 'control') or
++                             down_experiment or args.group_resident_tiles or
++                             args.down_b_read_order or args.down_private_c):
++        parser.error('Historical Prefill experiment settings require pure Prefill')
++    policy = args.prefill_memory_policy or ('reuse-reclaim-kv' if not down_experiment else 'control')
++    reuse = policy in ('reuse', 'reuse-reclaim', 'reuse-reclaim-kv')
++    config = dict(
+         prefill_memory_policy=policy,
+-        ltcm_prefill_retry_down_window=policy in ('reclaim', 'reuse-reclaim', 'reuse-reclaim-kv'),
+-        ltcm_prefill_norm_tiles=reuse,
+-        ltcm_prefill_track_a_tiles=reuse,
+-        ltcm_prefill_graph_a_reuse=reuse,
+-        ltcm_prefill_timed_kv=policy == 'reuse-reclaim-kv',
+-        ltcm_down_b_read_order=False,
+-        ltcm_down_private_c=False,
++        ltcm_prefill_direct_gemv_weight=policy in ('direct', 'coordinated'),
++        ltcm_prefill_retry_down_window=policy in ('reclaim', 'coordinated', 'reuse-reclaim', 'reuse-reclaim-kv'),
++        ltcm_group_resident_tiles=args.group_resident_tiles,
++        ltcm_down_release=args.down_release,
++        ltcm_down_prefetch=args.down_prefetch,
++        ltcm_down_b_read_order=args.down_b_read_order,
++        ltcm_down_private_c=args.down_private_c,
+     )
++    if reuse:
++        config.update(ltcm_prefill_norm_tiles=True, ltcm_prefill_track_a_tiles=True,
++                      ltcm_prefill_graph_a_reuse=True)
++    if policy == 'reuse-reclaim-kv':
++        config['ltcm_prefill_timed_kv'] = True
++    return config
+ 
+ 
+ def main(argv=None):
+--- a/experiment/tests/test_dataflow_plan.py
++++ b/experiment/tests/test_dataflow_plan.py
+@@ -9,6 +9,40 @@
+ from dataflow_plan import REGIONS,memory_views,rectangles_overlap
+ 
+ class DataflowTests(unittest.TestCase):
++    def test_resident_tile_groups_preserve_distinct_readers(self):
++        from types import SimpleNamespace
++        from dataflow_plan import write_resident_groups
++
++        base, stride = 4096, 4096
++        checks = [('output', SimpleNamespace(address=base, rs=stride))]
++        tasks = [[0] * 40 for _ in range(8)]
++        for task in tasks:
++            task[3] = 2
++        first = (base, 1, 2048, stride, 2, 2)
++        next_row_on_worker = (base + 2 * stride, 1, 2048, stride, 2, 2)
++        resident = {(0, 0): (0, 5, first), (2, 0): (0, 6, next_row_on_worker)}
++        readers = {(0, 0): [1, 5], (2, 0): [3, 6]}
++
++        with tempfile.TemporaryDirectory() as tmp:
++            path = Path(tmp)
++
++            def groups(enabled):
++                write_resident_groups(path, tasks, resident, readers, checks,
++                                      lambda _: 0, group_tiles=enabled)
++                return tuple(value for value, in struct.iter_unpack(
++                    '<Q', (path / 'ltcm_resident_groups.bin').read_bytes()))
++
++            self.assertEqual(groups(False), (1, 0))
++            self.assertEqual(groups(True), (2, 1, 1, 2, 1, 0, 2))
++            # A producer after the other tile's final use cannot save a live entry.
++            resident[7, 0] = resident.pop((2, 0))
++            readers[7, 0] = readers.pop((2, 0))
++            tasks.extend([[0] * 40 for _ in range(2)])
++            tasks[8][3] = tasks[9][3] = 2
++            readers[7, 0] = [8, 9]
++            self.assertEqual(groups(True), (2, 0))
++
++
+     def test_tiled_sfu_handoff_uses_layout_and_readers(self):
+         from dataflow_plan import write_peer_activations
+ 
+diff --git a/experiment/results/prefill_dma_pool_20261207/run_campaign.py b/experiment/results/prefill_dma_pool_20261207/run_campaign.py
+new file mode 100644
+index 0000000..be5a0ce
+--- /dev/null
++++ b/experiment/results/prefill_dma_pool_20261207/run_campaign.py
+@@ -0,0 +1,71 @@
++"""Run the Prefill DMA landing pool experiment with one SST build."""
++
++import argparse
++from concurrent.futures import ThreadPoolExecutor
++import os
++from pathlib import Path
++import subprocess
++import sys
++
++HERE = Path(__file__).resolve().parent
++ROOT = HERE.parents[2]
++RESULTS = HERE.parent
++BASELINE = ('--prefill-memory-policy', 'reuse-reclaim-kv',
++            '--down-b-read-order', '--down-private-c', '--group-resident-tiles')
++POLICIES = {'baseline': (), 'pool': ('--pool-dma-landings',)}
++CASES = {f's{size}-{name}': (size, BASELINE + options)
++         for size in (512, 1024) for name, options in POLICIES.items()}
++
++ENTRY = """
++import run
++from pathlib import Path
++network = Path('build/hybrid-elements/src/sst/elements').resolve()
++run.network_libraries = lambda: [network / name / '.libs' for name in ('merlin', 'memHierarchy')]
++import prefill_optimized
++prefill_optimized.main()
++"""
++
++
++def launch(name, workspace, env):
++    size, options = CASES[name]
++    out = workspace / name
++    image = RESULTS / f'ltcm_exchange_window_20261129/s{size}-reused/program.bin'
++    source = RESULTS / f'ltcm_prefill_only_20261127/s{size}-source'
++    print(f'{name} started', flush=True)
++    with (workspace / f'{name}.log').open('w') as log:
++        result = subprocess.run(
++            [sys.executable, '-c', ENTRY, '--prompt', str(size), '--decode', '0',
++             '--source', str(source), '--out', str(out), '--ltcm-timeline',
++             '--ltcm-profile', 'events', '--down-trace', '--compact-artifacts', *options],
++            cwd=ROOT, env=dict(env, HYBRID_REPLAY_IMAGE=str(image)),
++            stdout=log, stderr=subprocess.STDOUT,
++        )
++    print(f'{name} exited {result.returncode}', flush=True)
++    return result.returncode
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument('cases', metavar='CASE', nargs='*')
++    parser.add_argument('--jobs', type=int, default=4)
++    parser.add_argument('--workspace', type=Path, default=HERE / 'runs')
++    args = parser.parse_args()
++    names = args.cases or tuple(CASES)
++    workspace = args.workspace.resolve()
++    workspace.mkdir(parents=True, exist_ok=True)
++    for name in names:
++        if name not in CASES:
++            parser.error(f'unknown case {name}')
++        if (workspace / name).exists():
++            parser.error(f'output already exists for {name}')
++    libraries = ['/local/packages/dramsim3', os.environ.get('LD_LIBRARY_PATH')]
++    env = dict(os.environ, HYBRID_BUILD_DIRECTORY=str(HERE / 'build'),
++               PYTHONPATH=str(ROOT / 'experiment'), GOLEM_LTCM_SAMPLE_OCCUPANCY='1',
++               LD_LIBRARY_PATH=':'.join(value for value in libraries if value))
++    subprocess.run([sys.executable, 'experiment/build.py'], cwd=ROOT, env=env, check=True)
++    with ThreadPoolExecutor(max_workers=args.jobs) as workers:
++        return int(any(list(workers.map(lambda name: launch(name, workspace, env), names))))
++
++
++if __name__ == '__main__':
++    raise SystemExit(main())
+diff --git a/experiment/results/prefill_down_memory_20261206/run_campaign.py b/experiment/results/prefill_down_memory_20261206/run_campaign.py
+new file mode 100644
+index 0000000..e3adeeb
+--- /dev/null
++++ b/experiment/results/prefill_down_memory_20261206/run_campaign.py
+@@ -0,0 +1,75 @@
++"""Run the two-by-two Down memory experiment with one SST build."""
++
++import argparse
++from concurrent.futures import ThreadPoolExecutor
++import os
++from pathlib import Path
++import subprocess
++import sys
++
++HERE = Path(__file__).resolve().parent
++ROOT = HERE.parents[2]
++RESULTS = HERE.parent
++POLICIES = {
++    'control': (),
++    'release': ('--down-release',),
++    'prefetch': ('--down-prefetch',),
++    'both': ('--down-release', '--down-prefetch'),
++}
++CASES = {f's{size}-{name}': (size, options)
++         for size in (512, 1024) for name, options in POLICIES.items()}
++
++ENTRY = """
++import run
++from pathlib import Path
++network = Path('build/hybrid-elements/src/sst/elements').resolve()
++run.network_libraries = lambda: [network / name / '.libs' for name in ('merlin', 'memHierarchy')]
++import prefill_experiment as prefill_optimized
++prefill_optimized.main()
++"""
++
++
++def launch(name, workspace, env):
++    size, options = CASES[name]
++    out = workspace / name
++    image = RESULTS / f'ltcm_exchange_window_20261129/s{size}-reused/program.bin'
++    source = RESULTS / f'ltcm_prefill_only_20261127/s{size}-source'
++    print(f'{name} started', flush=True)
++    with (workspace / f'{name}.log').open('w') as log:
++        result = subprocess.run(
++            [sys.executable, '-c', ENTRY, '--prompt', str(size), '--decode', '0',
++             '--source', str(source), '--out', str(out), '--ltcm-timeline',
++             '--ltcm-profile', 'events', '--prefill-memory-policy', 'control',
++             '--down-trace', '--compact-artifacts', *options],
++            cwd=ROOT, env=dict(env, HYBRID_REPLAY_IMAGE=str(image)),
++            stdout=log, stderr=subprocess.STDOUT,
++        )
++    print(f'{name} exited {result.returncode}', flush=True)
++    return result.returncode
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument('cases', metavar='CASE', nargs='*')
++    parser.add_argument('--jobs', type=int, default=4)
++    parser.add_argument('--workspace', type=Path, default=HERE / 'runs')
++    args = parser.parse_args()
++    names = args.cases or tuple(CASES)
++    workspace = args.workspace.resolve()
++    workspace.mkdir(parents=True, exist_ok=True)
++    for name in names:
++        if name not in CASES:
++            parser.error(f'unknown case {name}')
++        if (workspace / name).exists():
++            parser.error(f'output already exists for {name}')
++    libraries = ['/local/packages/dramsim3', os.environ.get('LD_LIBRARY_PATH')]
++    env = dict(os.environ, HYBRID_BUILD_DIRECTORY=str(HERE / 'build'),
++               PYTHONPATH=str(ROOT / 'experiment'), GOLEM_LTCM_SAMPLE_OCCUPANCY='1',
++               LD_LIBRARY_PATH=':'.join(value for value in libraries if value))
++    subprocess.run([sys.executable, 'experiment/build.py'], cwd=ROOT, env=env, check=True)
++    with ThreadPoolExecutor(max_workers=args.jobs) as workers:
++        return int(any(list(workers.map(lambda name: launch(name, workspace, env), names))))
++
++
++if __name__ == '__main__':
++    raise SystemExit(main())
+diff --git a/experiment/results/prefill_down_read_c_20261206/run_campaign.py b/experiment/results/prefill_down_read_c_20261206/run_campaign.py
+new file mode 100644
+index 0000000..bcaeb56
+--- /dev/null
++++ b/experiment/results/prefill_down_read_c_20261206/run_campaign.py
+@@ -0,0 +1,75 @@
++"""Run the Down operand ordering and private-C Prefill experiment with one SST build."""
++
++import argparse
++from concurrent.futures import ThreadPoolExecutor
++import os
++from pathlib import Path
++import subprocess
++import sys
++
++HERE = Path(__file__).resolve().parent
++ROOT = HERE.parents[2]
++RESULTS = HERE.parent
++BASELINE = ('--prefill-memory-policy', 'reuse-reclaim-kv')
++POLICIES = {
++    'baseline': (),
++    'b-order': ('--down-b-read-order',),
++    'private-c': ('--down-private-c',),
++    'both': ('--down-b-read-order', '--down-private-c'),
++}
++CASES = {f's{size}-{name}': (size, BASELINE + options)
++         for size in (512, 1024) for name, options in POLICIES.items()}
++
++ENTRY = """
++import run
++from pathlib import Path
++network = Path('build/hybrid-elements/src/sst/elements').resolve()
++run.network_libraries = lambda: [network / name / '.libs' for name in ('merlin', 'memHierarchy')]
++import prefill_experiment as prefill_optimized
++prefill_optimized.main()
++"""
++
++
++def launch(name, workspace, env):
++    size, options = CASES[name]
++    out = workspace / name
++    image = RESULTS / f'ltcm_exchange_window_20261129/s{size}-reused/program.bin'
++    source = RESULTS / f'ltcm_prefill_only_20261127/s{size}-source'
++    print(f'{name} started', flush=True)
++    with (workspace / f'{name}.log').open('w') as log:
++        result = subprocess.run(
++            [sys.executable, '-c', ENTRY, '--prompt', str(size), '--decode', '0',
++             '--source', str(source), '--out', str(out), '--ltcm-timeline',
++             '--ltcm-profile', 'events', '--down-trace', '--compact-artifacts', *options],
++            cwd=ROOT, env=dict(env, HYBRID_REPLAY_IMAGE=str(image)),
++            stdout=log, stderr=subprocess.STDOUT,
++        )
++    print(f'{name} exited {result.returncode}', flush=True)
++    return result.returncode
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument('cases', metavar='CASE', nargs='*')
++    parser.add_argument('--jobs', type=int, default=4)
++    parser.add_argument('--workspace', type=Path, default=HERE / 'runs')
++    args = parser.parse_args()
++    names = args.cases or tuple(CASES)
++    workspace = args.workspace.resolve()
++    workspace.mkdir(parents=True, exist_ok=True)
++    for name in names:
++        if name not in CASES:
++            parser.error(f'unknown case {name}')
++        if (workspace / name).exists():
++            parser.error(f'output already exists for {name}')
++    libraries = ['/local/packages/dramsim3', os.environ.get('LD_LIBRARY_PATH')]
++    env = dict(os.environ, HYBRID_BUILD_DIRECTORY=str(HERE / 'build'),
++               PYTHONPATH=str(ROOT / 'experiment'), GOLEM_LTCM_SAMPLE_OCCUPANCY='1',
++               LD_LIBRARY_PATH=':'.join(value for value in libraries if value))
++    subprocess.run([sys.executable, 'experiment/build.py'], cwd=ROOT, env=env, check=True)
++    with ThreadPoolExecutor(max_workers=args.jobs) as workers:
++        return int(any(list(workers.map(lambda name: launch(name, workspace, env), names))))
++
++
++if __name__ == '__main__':
++    raise SystemExit(main())
+diff --git a/experiment/results/prefill_resident_tiles_20261207/run_campaign.py b/experiment/results/prefill_resident_tiles_20261207/run_campaign.py
+new file mode 100644
+index 0000000..451fec8
+--- /dev/null
++++ b/experiment/results/prefill_resident_tiles_20261207/run_campaign.py
+@@ -0,0 +1,71 @@
++"""Run the Prefill resident tile grouping experiment with one SST build."""
++
++import argparse
++from concurrent.futures import ThreadPoolExecutor
++import os
++from pathlib import Path
++import subprocess
++import sys
++
++HERE = Path(__file__).resolve().parent
++ROOT = HERE.parents[2]
++RESULTS = HERE.parent
++BASELINE = ('--prefill-memory-policy', 'reuse-reclaim-kv',
++            '--down-b-read-order', '--down-private-c')
++POLICIES = {'baseline': (), 'grouped': ('--group-resident-tiles',)}
++CASES = {f's{size}-{name}': (size, BASELINE + options)
++         for size in (512, 1024) for name, options in POLICIES.items()}
++
++ENTRY = """
++import run
++from pathlib import Path
++network = Path('build/hybrid-elements/src/sst/elements').resolve()
++run.network_libraries = lambda: [network / name / '.libs' for name in ('merlin', 'memHierarchy')]
++import prefill_experiment as prefill_optimized
++prefill_optimized.main()
++"""
++
++
++def launch(name, workspace, env):
++    size, options = CASES[name]
++    out = workspace / name
++    image = RESULTS / f'ltcm_exchange_window_20261129/s{size}-reused/program.bin'
++    source = RESULTS / f'ltcm_prefill_only_20261127/s{size}-source'
++    print(f'{name} started', flush=True)
++    with (workspace / f'{name}.log').open('w') as log:
++        result = subprocess.run(
++            [sys.executable, '-c', ENTRY, '--prompt', str(size), '--decode', '0',
++             '--source', str(source), '--out', str(out), '--ltcm-timeline',
++             '--ltcm-profile', 'events', '--down-trace', '--compact-artifacts', *options],
++            cwd=ROOT, env=dict(env, HYBRID_REPLAY_IMAGE=str(image)),
++            stdout=log, stderr=subprocess.STDOUT,
++        )
++    print(f'{name} exited {result.returncode}', flush=True)
++    return result.returncode
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument('cases', metavar='CASE', nargs='*')
++    parser.add_argument('--jobs', type=int, default=4)
++    parser.add_argument('--workspace', type=Path, default=HERE / 'runs')
++    args = parser.parse_args()
++    names = args.cases or tuple(CASES)
++    workspace = args.workspace.resolve()
++    workspace.mkdir(parents=True, exist_ok=True)
++    for name in names:
++        if name not in CASES:
++            parser.error(f'unknown case {name}')
++        if (workspace / name).exists():
++            parser.error(f'output already exists for {name}')
++    libraries = ['/local/packages/dramsim3', os.environ.get('LD_LIBRARY_PATH')]
++    env = dict(os.environ, HYBRID_BUILD_DIRECTORY=str(HERE / 'build'),
++               PYTHONPATH=str(ROOT / 'experiment'), GOLEM_LTCM_SAMPLE_OCCUPANCY='1',
++               LD_LIBRARY_PATH=':'.join(value for value in libraries if value))
++    subprocess.run([sys.executable, 'experiment/build.py'], cwd=ROOT, env=env, check=True)
++    with ThreadPoolExecutor(max_workers=args.jobs) as workers:
++        return int(any(list(workers.map(lambda name: launch(name, workspace, env), names))))
++
++
++if __name__ == '__main__':
++    raise SystemExit(main())
+diff --git a/experiment/results/prefill_memory_policy_20261206/run_campaign.py b/experiment/results/prefill_memory_policy_20261206/run_campaign.py
+new file mode 100644
+index 0000000..99b2f9e
+--- /dev/null
++++ b/experiment/results/prefill_memory_policy_20261206/run_campaign.py
+@@ -0,0 +1,77 @@
++"""Run the Prefill memory policy experiment with one SST build."""
++
++import argparse
++from concurrent.futures import ThreadPoolExecutor
++import os
++from pathlib import Path
++import subprocess
++import sys
++
++HERE = Path(__file__).resolve().parent
++ROOT = HERE.parents[2]
++RESULTS = HERE.parent
++POLICIES = {
++    'control': ('--prefill-memory-policy', 'control'),
++    'direct': ('--prefill-memory-policy', 'direct'),
++    'reclaim': ('--prefill-memory-policy', 'reclaim'),
++    'coordinated': ('--prefill-memory-policy', 'coordinated'),
++    'reuse': ('--prefill-memory-policy', 'reuse'),
++    'reuse-reclaim': ('--prefill-memory-policy', 'reuse-reclaim'),
++    'reuse-reclaim-kv': ('--prefill-memory-policy', 'reuse-reclaim-kv'),
++}
++CASES = {f's{size}-{name}': (size, options)
++         for size in (512, 1024) for name, options in POLICIES.items()}
++
++ENTRY = """
++import run
++from pathlib import Path
++network = Path('build/hybrid-elements/src/sst/elements').resolve()
++run.network_libraries = lambda: [network / name / '.libs' for name in ('merlin', 'memHierarchy')]
++import prefill_experiment as prefill_optimized
++prefill_optimized.main()
++"""
++
++
++def launch(name, workspace, env):
++    size, options = CASES[name]
++    out = workspace / name
++    image = RESULTS / f'ltcm_exchange_window_20261129/s{size}-reused/program.bin'
++    source = RESULTS / f'ltcm_prefill_only_20261127/s{size}-source'
++    print(f'{name} started', flush=True)
++    with (workspace / f'{name}.log').open('w') as log:
++        result = subprocess.run(
++            [sys.executable, '-c', ENTRY, '--prompt', str(size), '--decode', '0',
++             '--source', str(source), '--out', str(out), '--ltcm-timeline',
++             '--ltcm-profile', 'events', '--down-trace', '--compact-artifacts', *options],
++            cwd=ROOT, env=dict(env, HYBRID_REPLAY_IMAGE=str(image)),
++            stdout=log, stderr=subprocess.STDOUT,
++        )
++    print(f'{name} exited {result.returncode}', flush=True)
++    return result.returncode
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument('cases', metavar='CASE', nargs='*')
++    parser.add_argument('--jobs', type=int, default=4)
++    parser.add_argument('--workspace', type=Path, default=HERE / 'runs')
++    args = parser.parse_args()
++    names = args.cases or tuple(CASES)
++    workspace = args.workspace.resolve()
++    workspace.mkdir(parents=True, exist_ok=True)
++    for name in names:
++        if name not in CASES:
++            parser.error(f'unknown case {name}')
++        if (workspace / name).exists():
++            parser.error(f'output already exists for {name}')
++    libraries = ['/local/packages/dramsim3', os.environ.get('LD_LIBRARY_PATH')]
++    env = dict(os.environ, HYBRID_BUILD_DIRECTORY=str(HERE / 'build'),
++               PYTHONPATH=str(ROOT / 'experiment'), GOLEM_LTCM_SAMPLE_OCCUPANCY='1',
++               LD_LIBRARY_PATH=':'.join(value for value in libraries if value))
++    subprocess.run([sys.executable, 'experiment/build.py'], cwd=ROOT, env=env, check=True)
++    with ThreadPoolExecutor(max_workers=args.jobs) as workers:
++        return int(any(list(workers.map(lambda name: launch(name, workspace, env), names))))
++
++
++if __name__ == '__main__':
++    raise SystemExit(main())
+diff --git a/experiment/results/prefill_down_read_c_20261206/resource_profiles/replay.py b/experiment/results/prefill_down_read_c_20261206/resource_profiles/replay.py
+new file mode 100644
+index 0000000..d1fe950
+--- /dev/null
++++ b/experiment/results/prefill_down_read_c_20261206/resource_profiles/replay.py
+@@ -0,0 +1,37 @@
++"""Replay the selected Down policy with the completed-HBM-payload sampler."""
++
++from concurrent.futures import ThreadPoolExecutor
++import os
++from pathlib import Path
++import subprocess
++import sys
++
++HERE = Path(__file__).resolve().parent
++sys.path.insert(0, str(HERE.parent))
++import run_campaign
++
++
++def main():
++    backend = HERE / 'network/src/sst/elements/memHierarchy/.libs'
++    subprocess.run(['bash', str(HERE / 'build_profile_backend.sh')], check=True)
++    # The original Merlin, Hybrid runtime and golem DSOs are reused.
++    run_campaign.ENTRY = run_campaign.ENTRY.replace(
++        "[network / name / '.libs' for name in ('merlin', 'memHierarchy')]",
++        f"[network / 'merlin/.libs', Path({str(backend)!r})]",
++    )
++    workspace = HERE / 'runs'
++    workspace.mkdir(exist_ok=True)
++    paths = ['/local/packages/dramsim3', os.environ.get('LD_LIBRARY_PATH')]
++    env = dict(os.environ, HYBRID_BUILD_DIRECTORY=str(HERE.parent / 'build'),
++               PYTHONPATH=str(run_campaign.ROOT / 'experiment'),
++               GOLEM_LTCM_SAMPLE_OCCUPANCY='1',
++               LD_LIBRARY_PATH=':'.join(path for path in paths if path))
++    cases = ('s512-both', 's1024-both')
++    if any((workspace / case).exists() for case in cases):
++        raise FileExistsError('Profile output already exists')
++    with ThreadPoolExecutor(max_workers=2) as workers:
++        return int(any(list(workers.map(lambda case: run_campaign.launch(case, workspace, env), cases))))
++
++
++if __name__ == '__main__':
++    raise SystemExit(main())
+diff --git a/experiment/results/prefill_down_read_c_20261206/resource_profiles/build_profile_backend.sh b/experiment/results/prefill_down_read_c_20261206/resource_profiles/build_profile_backend.sh
+new file mode 100644
+index 0000000..22327bb
+--- /dev/null
++++ b/experiment/results/prefill_down_read_c_20261206/resource_profiles/build_profile_backend.sh
+@@ -0,0 +1,32 @@
++#!/usr/bin/env bash
++set -eu
++root=$(cd "$(dirname "$0")/../../../.." && pwd)
++out="$root/experiment/results/prefill_down_read_c_20261206/resource_profiles"
++tree="$out/network"
++mkdir -p "$tree"
++cp -a --reflink=auto "$root/build/hybrid-elements/." "$tree/"
++python3 - "$tree" <<'PY'
++from pathlib import Path
++import sys
++
++file = Path(sys.argv[1])/'src/sst/elements/memHierarchy/membackend/ramulator2Backend.cc'
++source = file.read_text()
++source = source.replace('#include <cinttypes>', '#include <cinttypes>\n#include <cstdio>')
++method = source.index('bool ramulator2Memory::clock(Cycle_t cycle)')
++source = source[:method] + source[method:].replace(
++    '    completeReadyRequests();\n    return false;',
++    '''    completeReadyRequests();
++    // Snapshot completed payload at the last model tick before each
++    // 4,096-cycle boundary of the 1 GHz accelerator.
++    constexpr uint64_t sampleTicks = 4096000, backendTick = 800;
++    const auto tick = getCurrentSimCycle();
++    if ((tick + backendTick) % sampleTicks == 0) {
++        std::printf("HBM_PAYLOAD_SAMPLE node=%u tick=%" PRIu64 " read_bytes=%" PRIu64
++                    " write_bytes=%" PRIu64 "\\n", backendId_, tick + backendTick,
++                    completedReadBytes_, completedWriteBytes_);
++    }
++    return false;''', 1)
++assert 'HBM_PAYLOAD_SAMPLE' in source
++file.write_text(source)
++PY
++make -C "$tree/src/sst/elements/memHierarchy" -j6
+diff --git a/experiment/results/prefill_tile_stream_20261201/run_campaign.py b/experiment/results/prefill_tile_stream_20261201/run_campaign.py
+new file mode 100644
+index 0000000..ee79c00
+--- /dev/null
++++ b/experiment/results/prefill_tile_stream_20261201/run_campaign.py
+@@ -0,0 +1,74 @@
++"""Compare Prefill tile readiness and segment release on archived request images."""
++from concurrent.futures import ThreadPoolExecutor
++from pathlib import Path
++import os
++import subprocess
++import sys
++
++HERE = Path(__file__).resolve().parent
++ROOT = HERE.parents[2]
++REFERENCE = HERE.parent / 'ltcm_exchange_window_20261129'
++SOURCE = HERE.parent / 'ltcm_prefill_only_20261127'
++RETENTION = HERE.parent / 'prefill_global_overlap_20261130'
++LIBRARIES = ROOT / 'build/hybrid-elements/src/sst/elements'
++RUNNER = """
++import sys
++from pathlib import Path
++import run
++libraries = Path(sys.argv.pop(1))
++run.network_libraries = lambda: [
++    libraries / name / '.libs' for name in ('merlin', 'memHierarchy')
++]
++import prefill_experiment as prefill_optimized
++prefill_optimized.main()
++"""
++
++
++def launch(case, env):
++    shape, policy = case.split('-')
++    name = f's{case}'
++    env = dict(env, HYBRID_REPLAY_IMAGE=str(REFERENCE / f's{shape}-reused/program.bin'))
++    target = HERE / name
++    options = ['--ltcm-peer-down-stream']
++    if policy in ('tiles', 'release'):
++        options.append('--ltcm-prefill-tile-stream')
++    if policy == 'release':
++        options.append('--ltcm-peer-down-segment-release')
++    command = [
++        sys.executable, '-c', RUNNER, str(LIBRARIES),
++        '--prompt', shape, '--decode', '0', '--source', str(SOURCE / f's{shape}-source'), '--out', str(target),
++        '--ltcm-preset', 'unified', '--ltcm-prefill-residency', '--ltcm-dma-landing-reuse',
++        '--compact-artifacts', '--ltcm-prefill-exchanges', '--ltcm-prefill-protect',
++        '--ltcm-prefill-delayed-exchanges', '--ltcm-prefill-exchange-window', 'reused',
++        '--ltcm-profile', 'events', *options,
++    ]
++    print(f'{name} started', flush=True)
++    with (HERE / f'{name}.log').open('w') as log:
++        completed = subprocess.run(command, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
++    if completed.returncode == 0:
++        sys.path.insert(0, str(RETENTION))
++        from retain import compress, retain
++        retain(target)
++        for trace in sorted(target.glob('trace.csv.ltcm.w*.csv')):
++            compress(trace)
++    print(f'{name} exited {completed.returncode}', flush=True)
++    return completed.returncode
++
++
++def main():
++    available = ['512-control', '512-tiles', '512-release', '1024-control', '1024-tiles']
++    cases = sys.argv[1:] or available
++    for case in cases:
++        if case not in available or (HERE / f's{case}').exists():
++            raise SystemExit(f'Invalid or existing case {case}')
++    libs = ['/local/packages/dramsim3', os.environ.get('LD_LIBRARY_PATH')]
++    env = dict(os.environ, HYBRID_BUILD_DIRECTORY=str(HERE / 'build'),
++               PYTHONPATH=str(ROOT / 'experiment'),
++               LD_LIBRARY_PATH=':'.join(value for value in libs if value))
++    subprocess.run([sys.executable, 'experiment/build.py'], cwd=ROOT, env=env, check=True)
++    with ThreadPoolExecutor(max_workers=2) as pool:
++        return int(any(list(pool.map(lambda case: launch(case, env), cases))))
++
++
++if __name__ == '__main__':
++    raise SystemExit(main())

@@ -1,5 +1,7 @@
 # LTCM 纯 Prefill 配对实验
 
+本页记录 2026-11 的消融实验，命令对应当时的 runner。当前标准纯 Prefill 入口固定采用 2026-12-04 验收的配置。 [当前实验入口](../experiment/README.md) · [全图验收](../experiment/results/prefill_default_20261204/REPORT_ZH.md)
+
 S512 与 S1024 均使用 `--decode 0`。程序镜像只含 Prefill 任务，从输入 prompt 开始，到 Prefill LM head 输出首 token，再完成期末 SRAM 回收。TTFT 计到首 token 的写入与 manager 确认。最后的 LTCM 排空周期单独统计。HBM 流量和 TU 利用率按 Prefill 窗口统计。
 
 两种形状均使用 16 workers、H2048、两层和真实 Merlin/Ramulator2。各形状以独立的纯 Prefill 数值 oracle 验证。生成 oracle 时沿用前一轮的 KV 容量 `prompt + 4`，从而保持 KV 地址布局。重放优化前，每种形状的 Prefill 指令描述符均与上一轮对应描述符逐字节相同。

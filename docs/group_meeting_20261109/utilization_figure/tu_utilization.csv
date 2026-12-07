@@ -1,4 +1,0 @@
-phase,peak_spatial_utilization_percent,average_tu_compute_utilization_percent,peak_simultaneous_tus,total_tus
-Prefill,40.625,4.431297740594459,416,1024
-Decode,12.5,0.10796952776018025,128,1024
-End-to-end,40.625,3.568091206190356,416,1024

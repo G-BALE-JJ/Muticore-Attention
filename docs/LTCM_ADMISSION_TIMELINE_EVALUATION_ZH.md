@@ -15,16 +15,7 @@
 
 ## 同构建扫描
 
-S512 和 S1024，标准模型、16 workers、两层、Prefill + 1 Decode。固定布局和动态 FFN `joint` 作为两组基线。动态组扫描目录余量 24、20、16 项，其中 24 项及零重试等价于 `joint`。在余量 16 项下分别测试零重试和最多 16、32、64 cycles。等待条件沿用已有可回收条目检查。以下命令示例复现余量 20 的单组。
-
-```bash
-export HYBRID_BUILD_DIRECTORY="$PWD/experiment/results/ltcm_timeline_20261127/build"
-python3 experiment/run.py --prompt 1024 --decode 1 \
-  --source /data/jjgong/.ltcm-eval.a0JKrX/s1024-fixed_source \
-  --out /tmp/ltcm-s1024-h20 --ltcm segmented --ltcm-ffn-admission joint \
-  --ltcm-attention-admission headroom --ltcm-attention-directory-headroom 20 \
-  --ltcm-timeline
-```
+S512 和 S1024，标准模型、16 workers、两层、Prefill + 1 Decode。固定布局和动态 FFN `joint` 作为两组基线。动态组扫描目录余量 24、20、16 项，其中 24 项及零重试等价于 `joint`。在余量 16 项下分别测试零重试和最多 16、32、64 cycles。等待条件沿用已有可回收条目检查。原复现命令使用的输入已随 2026-11-25 运行目录清理。实验汇总仍可查阅。[准入时间线汇总](../experiment/results/ltcm_timeline_20261127/summary.json)
 
 ## 目录拒绝时的实际占用
 

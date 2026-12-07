@@ -1,0 +1,402 @@
+{
+  "512-control": {
+    "ttft_cycles": 4759914,
+    "hbm_read_bytes": 1630467584,
+    "hbm_write_bytes": 72993284,
+    "average_ltcm_claimed_percent": 43.727150032084296,
+    "tu_busy_cycles": 996057088.0,
+    "bitwise_tensors": 14489,
+    "gemm_by_operator": {
+      "q": {
+        "tasks": 32,
+        "phase_load_cycles": 668476,
+        "worker_cycles": 3547343
+      },
+      "k": {
+        "tasks": 32,
+        "phase_load_cycles": 855721,
+        "worker_cycles": 1710544
+      },
+      "v": {
+        "tasks": 32,
+        "phase_load_cycles": 839601,
+        "worker_cycles": 1564336
+      },
+      "wo": {
+        "tasks": 32,
+        "phase_load_cycles": 499952,
+        "worker_cycles": 3136971
+      },
+      "gate": {
+        "tasks": 256,
+        "phase_load_cycles": 488231,
+        "worker_cycles": 12331429
+      },
+      "up": {
+        "tasks": 256,
+        "phase_load_cycles": 768,
+        "worker_cycles": 11693384
+      },
+      "down": {
+        "tasks": 32,
+        "phase_load_cycles": 544,
+        "worker_cycles": 10870914
+      }
+    },
+    "first_mac_lead_over_last_dag_predecessor_cycles": {},
+    "peer_release": {
+      "segments": 32,
+      "last_read_to_close": {
+        "count": 32,
+        "min": 647,
+        "median": 1088.0,
+        "max": 1885
+      },
+      "last_read_to_first_page_free": {
+        "count": 32,
+        "min": 647,
+        "median": 1088.0,
+        "max": 1885
+      },
+      "last_read_to_last_page_free": {
+        "count": 32,
+        "min": 902,
+        "median": 1343.0,
+        "max": 2140
+      },
+      "page_free_to_reallocation": {
+        "count": 4072,
+        "min": 246111,
+        "median": 987882.0,
+        "max": 1565641
+      },
+      "pages_freed_before_down_retired": 0,
+      "pages_reallocated_before_down_retired": 0
+    }
+  },
+  "512-tiles": {
+    "ttft_cycles": 4887178,
+    "hbm_read_bytes": 1643673088,
+    "hbm_write_bytes": 70199812,
+    "average_ltcm_claimed_percent": 40.75084998522243,
+    "tu_busy_cycles": 996057088.0,
+    "bitwise_tensors": 14489,
+    "gemm_by_operator": {
+      "q": {
+        "activation_wait_cycles": 597717,
+        "early_dispatches": 0,
+        "tasks": 32,
+        "phase_load_cycles": 160,
+        "worker_cycles": 3446493
+      },
+      "k": {
+        "activation_wait_cycles": 700719,
+        "early_dispatches": 0,
+        "tasks": 32,
+        "phase_load_cycles": 64,
+        "worker_cycles": 1514831
+      },
+      "v": {
+        "activation_wait_cycles": 706195,
+        "early_dispatches": 0,
+        "tasks": 32,
+        "phase_load_cycles": 64,
+        "worker_cycles": 1431555
+      },
+      "wo": {
+        "activation_wait_cycles": 490270,
+        "early_dispatches": 12,
+        "tasks": 32,
+        "phase_load_cycles": 160,
+        "worker_cycles": 3090957
+      },
+      "gate": {
+        "activation_wait_cycles": 490010,
+        "early_dispatches": 0,
+        "tasks": 256,
+        "phase_load_cycles": 768,
+        "worker_cycles": 12036876
+      },
+      "up": {
+        "activation_wait_cycles": 0,
+        "early_dispatches": 0,
+        "tasks": 256,
+        "phase_load_cycles": 768,
+        "worker_cycles": 11349697
+      },
+      "down": {
+        "activation_wait_cycles": 1366292,
+        "early_dispatches": 22,
+        "tasks": 32,
+        "phase_load_cycles": 544,
+        "worker_cycles": 13143977
+      }
+    },
+    "first_mac_lead_over_last_dag_predecessor_cycles": {
+      "wo": {
+        "count": 6,
+        "min": 436,
+        "median": 547.0,
+        "max": 7107
+      },
+      "down": {
+        "count": 20,
+        "min": 13049,
+        "median": 13892.5,
+        "max": 15098
+      }
+    },
+    "peer_release": {
+      "segments": 26,
+      "last_read_to_close": {
+        "count": 26,
+        "min": 680,
+        "median": 1050.0,
+        "max": 1679
+      },
+      "last_read_to_first_page_free": {
+        "count": 26,
+        "min": 680,
+        "median": 1050.0,
+        "max": 1679
+      },
+      "last_read_to_last_page_free": {
+        "count": 26,
+        "min": 935,
+        "median": 1305.0,
+        "max": 1934
+      },
+      "page_free_to_reallocation": {
+        "count": 2554,
+        "min": 247469,
+        "median": 977414.5,
+        "max": 1135074
+      },
+      "pages_freed_before_down_retired": 0,
+      "pages_reallocated_before_down_retired": 0
+    }
+  },
+  "512-release": {
+    "ttft_cycles": 4923524,
+    "hbm_read_bytes": 1640217600,
+    "hbm_write_bytes": 71174660,
+    "average_ltcm_claimed_percent": 40.568186590495735,
+    "tu_busy_cycles": 996057088.0,
+    "bitwise_tensors": 14489,
+    "gemm_by_operator": {
+      "q": {
+        "activation_wait_cycles": 633743,
+        "early_dispatches": 0,
+        "tasks": 32,
+        "phase_load_cycles": 160,
+        "worker_cycles": 3496686
+      },
+      "k": {
+        "activation_wait_cycles": 744228,
+        "early_dispatches": 0,
+        "tasks": 32,
+        "phase_load_cycles": 64,
+        "worker_cycles": 1537658
+      },
+      "v": {
+        "activation_wait_cycles": 754770,
+        "early_dispatches": 0,
+        "tasks": 32,
+        "phase_load_cycles": 64,
+        "worker_cycles": 1481117
+      },
+      "wo": {
+        "activation_wait_cycles": 491636,
+        "early_dispatches": 13,
+        "tasks": 32,
+        "phase_load_cycles": 160,
+        "worker_cycles": 3082972
+      },
+      "gate": {
+        "activation_wait_cycles": 505361,
+        "early_dispatches": 0,
+        "tasks": 256,
+        "phase_load_cycles": 768,
+        "worker_cycles": 12112678
+      },
+      "up": {
+        "activation_wait_cycles": 0,
+        "early_dispatches": 0,
+        "tasks": 256,
+        "phase_load_cycles": 768,
+        "worker_cycles": 11476740
+      },
+      "down": {
+        "activation_wait_cycles": 922810,
+        "early_dispatches": 26,
+        "tasks": 32,
+        "phase_load_cycles": 544,
+        "worker_cycles": 12419976
+      }
+    },
+    "first_mac_lead_over_last_dag_predecessor_cycles": {
+      "wo": {
+        "count": 6,
+        "min": 436,
+        "median": 547.0,
+        "max": 7107
+      },
+      "down": {
+        "count": 24,
+        "min": 12883,
+        "median": 13844.5,
+        "max": 15372
+      }
+    },
+    "peer_release": {
+      "segments": 112,
+      "last_read_to_close": {
+        "count": 112,
+        "min": 0,
+        "median": 0.0,
+        "max": 0
+      },
+      "last_read_to_first_page_free": {
+        "count": 112,
+        "min": 1,
+        "median": 1.0,
+        "max": 1
+      },
+      "last_read_to_last_page_free": {
+        "count": 112,
+        "min": 64,
+        "median": 64.0,
+        "max": 64
+      },
+      "page_free_to_reallocation": {
+        "count": 3066,
+        "min": 298684,
+        "median": 1065308.5,
+        "max": 1650177
+      },
+      "pages_freed_before_down_retired": 7168,
+      "pages_reallocated_before_down_retired": 0
+    }
+  },
+  "1024-control": {
+    "ttft_cycles": 10095597,
+    "hbm_read_bytes": 2760976896,
+    "hbm_write_bytes": 124652036,
+    "average_ltcm_claimed_percent": 50.604877506373015,
+    "tu_busy_cycles": 2021564416.0,
+    "bitwise_tensors": 53401,
+    "gemm_by_operator": {
+      "q": {
+        "tasks": 32,
+        "phase_load_cycles": 249839,
+        "worker_cycles": 5299016
+      },
+      "k": {
+        "tasks": 32,
+        "phase_load_cycles": 268900,
+        "worker_cycles": 1594965
+      },
+      "v": {
+        "tasks": 32,
+        "phase_load_cycles": 269279,
+        "worker_cycles": 1598577
+      },
+      "wo": {
+        "tasks": 32,
+        "phase_load_cycles": 488770,
+        "worker_cycles": 5553251
+      },
+      "gate": {
+        "tasks": 512,
+        "phase_load_cycles": 251367,
+        "worker_cycles": 23346295
+      },
+      "up": {
+        "tasks": 512,
+        "phase_load_cycles": 1536,
+        "worker_cycles": 22443236
+      },
+      "down": {
+        "tasks": 32,
+        "phase_load_cycles": 10978420,
+        "worker_cycles": 33582965
+      }
+    },
+    "first_mac_lead_over_last_dag_predecessor_cycles": {},
+    "peer_release": {}
+  },
+  "1024-tiles": {
+    "ttft_cycles": 10079257,
+    "hbm_read_bytes": 2782571008,
+    "hbm_write_bytes": 136784388,
+    "average_ltcm_claimed_percent": 49.13160506352319,
+    "tu_busy_cycles": 2021564416.0,
+    "bitwise_tensors": 53401,
+    "gemm_by_operator": {
+      "q": {
+        "activation_wait_cycles": 188468,
+        "early_dispatches": 0,
+        "tasks": 32,
+        "phase_load_cycles": 288,
+        "worker_cycles": 5291236
+      },
+      "k": {
+        "activation_wait_cycles": 208062,
+        "early_dispatches": 0,
+        "tasks": 32,
+        "phase_load_cycles": 96,
+        "worker_cycles": 1599355
+      },
+      "v": {
+        "activation_wait_cycles": 211733,
+        "early_dispatches": 0,
+        "tasks": 32,
+        "phase_load_cycles": 96,
+        "worker_cycles": 1598971
+      },
+      "wo": {
+        "activation_wait_cycles": 466036,
+        "early_dispatches": 13,
+        "tasks": 32,
+        "phase_load_cycles": 288,
+        "worker_cycles": 5494074
+      },
+      "gate": {
+        "activation_wait_cycles": 188397,
+        "early_dispatches": 0,
+        "tasks": 512,
+        "phase_load_cycles": 1536,
+        "worker_cycles": 23340790
+      },
+      "up": {
+        "activation_wait_cycles": 0,
+        "early_dispatches": 0,
+        "tasks": 512,
+        "phase_load_cycles": 1536,
+        "worker_cycles": 22438776
+      },
+      "down": {
+        "activation_wait_cycles": 9931791,
+        "early_dispatches": 32,
+        "tasks": 32,
+        "phase_load_cycles": 1056,
+        "worker_cycles": 33772770
+      }
+    },
+    "first_mac_lead_over_last_dag_predecessor_cycles": {
+      "wo": {
+        "count": 4,
+        "min": 399,
+        "median": 1566.0,
+        "max": 2592
+      },
+      "down": {
+        "count": 32,
+        "min": 14344,
+        "median": 16553.0,
+        "max": 19229
+      }
+    },
+    "peer_release": {}
+  }
+}

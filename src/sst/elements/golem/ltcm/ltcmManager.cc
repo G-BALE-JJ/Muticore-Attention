@@ -353,6 +353,7 @@ void LTCMPageManager::tick(uint64_t cycle)
                    << ',' << frame << ",1,0," << cycle_ << '\n';
         }
         --occupied_;
+        ++reclaimedFrames_;
         --roleFrames_[static_cast<size_t>(object.use)];
         const size_t payload = (object.requestedRemaining - 1) % pageBytes + 1;
         object.requestedRemaining -= payload;
@@ -412,6 +413,11 @@ void LTCMPageManager::directorySnapshot(std::ostream& out) const
         out << separator << (handleBit | ((object.generation * slots + index) << offsetBits));
         separator = "|";
     }
+}
+
+void LTCMPageManager::frameSnapshot(std::ostream& out) const
+{
+    for (const auto frames : roleFrames_) out << ',' << frames;
 }
 
 }

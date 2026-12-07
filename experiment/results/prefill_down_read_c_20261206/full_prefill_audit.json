@@ -1,0 +1,1330 @@
+{
+  "512": {
+    "baseline": {
+      "ttft_cycles": 4667501,
+      "tasks": 16849,
+      "descriptor_edges": 57041,
+      "streamed_before_descriptor_predecessors_retired": {
+        "L0 Q": 16,
+        "L0 Wo": 7,
+        "L0 Gate": 16,
+        "L0 Down": 16,
+        "L1 Q": 14,
+        "L1 Wo": 6,
+        "L1 Gate": 16,
+        "L1 Down": 16
+      },
+      "milestones": {
+        "Embedding": {
+          "first_dispatch": 0,
+          "last_retire": 16966
+        },
+        "L0 RMSNorm 1": {
+          "first_dispatch": 13310,
+          "last_retire": 148028
+        },
+        "L0 Q": {
+          "first_dispatch": 142604,
+          "last_retire": 256151
+        },
+        "L0 RoPE Q": {
+          "first_dispatch": 249169,
+          "last_retire": 325356
+        },
+        "L0 K": {
+          "first_dispatch": 248122,
+          "last_retire": 280301
+        },
+        "L0 V": {
+          "first_dispatch": 272796,
+          "last_retire": 304685
+        },
+        "L0 RoPE K": {
+          "first_dispatch": 312317,
+          "last_retire": 342762
+        },
+        "L0 KV copy K": {
+          "first_dispatch": 319825,
+          "last_retire": 345173
+        },
+        "L0 KV copy V": {
+          "first_dispatch": 320309,
+          "last_retire": 345966
+        },
+        "L0 KV commit": {
+          "first_dispatch": 326523,
+          "last_retire": 346002
+        },
+        "L0 QK": {
+          "first_dispatch": 336647,
+          "last_retire": 519253
+        },
+        "L0 Softmax": {
+          "first_dispatch": 337818,
+          "last_retire": 521399
+        },
+        "L0 Attention scale": {
+          "first_dispatch": 340760,
+          "last_retire": 522445
+        },
+        "L0 PV": {
+          "first_dispatch": 339408,
+          "last_retire": 521986
+        },
+        "L0 Attention add": {
+          "first_dispatch": 342702,
+          "last_retire": 523441
+        },
+        "L0 Attention head copy": {
+          "first_dispatch": 511882,
+          "last_retire": 594470
+        },
+        "L0 Attention join": {
+          "first_dispatch": 520965,
+          "last_retire": 602826
+        },
+        "L0 Wo": {
+          "first_dispatch": 595207,
+          "last_retire": 708475
+        },
+        "L0 Residual 1": {
+          "first_dispatch": 701068,
+          "last_retire": 721571
+        },
+        "L0 RMSNorm 2": {
+          "first_dispatch": 703057,
+          "last_retire": 851873
+        },
+        "L0 Gate": {
+          "first_dispatch": 840500,
+          "last_retire": 1583285
+        },
+        "L0 Up": {
+          "first_dispatch": 897899,
+          "last_retire": 1631571
+        },
+        "L0 SwiGLU": {
+          "first_dispatch": 938416,
+          "last_retire": 1646798
+        },
+        "L0 Down": {
+          "first_dispatch": 1592069,
+          "last_retire": 1972940
+        },
+        "L0 Residual 2": {
+          "first_dispatch": 1933571,
+          "last_retire": 1985774
+        },
+        "L1 RMSNorm 1": {
+          "first_dispatch": 1935491,
+          "last_retire": 2115150
+        },
+        "L1 Q": {
+          "first_dispatch": 2075067,
+          "last_retire": 2238785
+        },
+        "L1 RoPE Q": {
+          "first_dispatch": 2184882,
+          "last_retire": 2300086
+        },
+        "L1 K": {
+          "first_dispatch": 2179518,
+          "last_retire": 2261058
+        },
+        "L1 V": {
+          "first_dispatch": 2203332,
+          "last_retire": 2283087
+        },
+        "L1 RoPE K": {
+          "first_dispatch": 2241282,
+          "last_retire": 2316478
+        },
+        "L1 KV copy K": {
+          "first_dispatch": 2245292,
+          "last_retire": 2318567
+        },
+        "L1 KV copy V": {
+          "first_dispatch": 2246116,
+          "last_retire": 2319673
+        },
+        "L1 KV commit": {
+          "first_dispatch": 2303437,
+          "last_retire": 2319709
+        },
+        "L1 QK": {
+          "first_dispatch": 2311140,
+          "last_retire": 2496089
+        },
+        "L1 Softmax": {
+          "first_dispatch": 2312272,
+          "last_retire": 2498255
+        },
+        "L1 PV": {
+          "first_dispatch": 2313862,
+          "last_retire": 2498846
+        },
+        "L1 Attention scale": {
+          "first_dispatch": 2315311,
+          "last_retire": 2499378
+        },
+        "L1 Attention add": {
+          "first_dispatch": 2316302,
+          "last_retire": 2500242
+        },
+        "L1 Attention head copy": {
+          "first_dispatch": 2484532,
+          "last_retire": 2564209
+        },
+        "L1 Attention join": {
+          "first_dispatch": 2490131,
+          "last_retire": 2568357
+        },
+        "L1 Wo": {
+          "first_dispatch": 2565671,
+          "last_retire": 2675785
+        },
+        "L1 Residual 1": {
+          "first_dispatch": 2668389,
+          "last_retire": 2687803
+        },
+        "L1 RMSNorm 2": {
+          "first_dispatch": 2670313,
+          "last_retire": 2818640
+        },
+        "L1 Gate": {
+          "first_dispatch": 2807529,
+          "last_retire": 3545052
+        },
+        "L1 Up": {
+          "first_dispatch": 2866205,
+          "last_retire": 3592026
+        },
+        "L1 SwiGLU": {
+          "first_dispatch": 2906483,
+          "last_retire": 3607636
+        },
+        "L1 Down": {
+          "first_dispatch": 3559009,
+          "last_retire": 3934505
+        },
+        "L1 Residual 2": {
+          "first_dispatch": 3901972,
+          "last_retire": 3946703
+        },
+        "Final RMSNorm": {
+          "first_dispatch": 3904061,
+          "last_retire": 4107256
+        },
+        "LM Head": {
+          "first_dispatch": 4038686,
+          "last_retire": 4666254
+        },
+        "Argmax": {
+          "first_dispatch": 4666254,
+          "last_retire": 4667501
+        }
+      },
+      "lm_head": {
+        "head_tasks": 32,
+        "serial_same_worker_pairs": 16,
+        "tail_worker": 4,
+        "tail_task": 16836,
+        "prior_stripe": 16820,
+        "input_norm_task": 16815,
+        "norm_retires": 4038664,
+        "prior_stripe_retires": 4405929,
+        "final_stripe_retires": 4666254,
+        "norm_to_prior_stripe_retire": 367265,
+        "tail_ready_to_dispatch": 23,
+        "tail_worker_service": 260286,
+        "ready_to_dispatch_median": 22.0
+      },
+      "attention_add_to_scale": {
+        "handoffs": 1792,
+        "local": 1787,
+        "directory_rejects": 5,
+        "page_rejects": 0,
+        "segment_rejects": 0,
+        "busy_deferrals": 7160,
+        "consumer_hbm_bytes": 40960
+      },
+      "hbm_logical_read_bytes": 1619879424,
+      "hbm_logical_write_bytes": 70461956
+    },
+    "both": {
+      "ttft_cycles": 4660832,
+      "tasks": 16849,
+      "descriptor_edges": 57041,
+      "streamed_before_descriptor_predecessors_retired": {
+        "L0 Q": 16,
+        "L0 Wo": 7,
+        "L0 Gate": 16,
+        "L0 Down": 16,
+        "L1 Q": 12,
+        "L1 Wo": 6,
+        "L1 Gate": 16,
+        "L1 Down": 16
+      },
+      "milestones": {
+        "Embedding": {
+          "first_dispatch": 0,
+          "last_retire": 16966
+        },
+        "L0 RMSNorm 1": {
+          "first_dispatch": 13310,
+          "last_retire": 148028
+        },
+        "L0 Q": {
+          "first_dispatch": 142604,
+          "last_retire": 256151
+        },
+        "L0 RoPE Q": {
+          "first_dispatch": 249169,
+          "last_retire": 325356
+        },
+        "L0 K": {
+          "first_dispatch": 248122,
+          "last_retire": 280301
+        },
+        "L0 V": {
+          "first_dispatch": 272796,
+          "last_retire": 304685
+        },
+        "L0 RoPE K": {
+          "first_dispatch": 312317,
+          "last_retire": 342762
+        },
+        "L0 KV copy K": {
+          "first_dispatch": 319825,
+          "last_retire": 345173
+        },
+        "L0 KV copy V": {
+          "first_dispatch": 320309,
+          "last_retire": 345966
+        },
+        "L0 KV commit": {
+          "first_dispatch": 326523,
+          "last_retire": 346002
+        },
+        "L0 QK": {
+          "first_dispatch": 336647,
+          "last_retire": 519253
+        },
+        "L0 Softmax": {
+          "first_dispatch": 337818,
+          "last_retire": 521399
+        },
+        "L0 Attention scale": {
+          "first_dispatch": 340760,
+          "last_retire": 522445
+        },
+        "L0 PV": {
+          "first_dispatch": 339408,
+          "last_retire": 521986
+        },
+        "L0 Attention add": {
+          "first_dispatch": 342702,
+          "last_retire": 523441
+        },
+        "L0 Attention head copy": {
+          "first_dispatch": 511882,
+          "last_retire": 594470
+        },
+        "L0 Attention join": {
+          "first_dispatch": 520965,
+          "last_retire": 602826
+        },
+        "L0 Wo": {
+          "first_dispatch": 595207,
+          "last_retire": 708475
+        },
+        "L0 Residual 1": {
+          "first_dispatch": 701068,
+          "last_retire": 721571
+        },
+        "L0 RMSNorm 2": {
+          "first_dispatch": 703057,
+          "last_retire": 851873
+        },
+        "L0 Gate": {
+          "first_dispatch": 840500,
+          "last_retire": 1583285
+        },
+        "L0 Up": {
+          "first_dispatch": 897899,
+          "last_retire": 1631827
+        },
+        "L0 SwiGLU": {
+          "first_dispatch": 938416,
+          "last_retire": 1646706
+        },
+        "L0 Down": {
+          "first_dispatch": 1592069,
+          "last_retire": 1968984
+        },
+        "L0 Residual 2": {
+          "first_dispatch": 1926803,
+          "last_retire": 1981843
+        },
+        "L1 RMSNorm 1": {
+          "first_dispatch": 1929185,
+          "last_retire": 2112269
+        },
+        "L1 Q": {
+          "first_dispatch": 2068947,
+          "last_retire": 2233938
+        },
+        "L1 RoPE Q": {
+          "first_dispatch": 2186985,
+          "last_retire": 2295846
+        },
+        "L1 K": {
+          "first_dispatch": 2169907,
+          "last_retire": 2257917
+        },
+        "L1 V": {
+          "first_dispatch": 2193082,
+          "last_retire": 2280729
+        },
+        "L1 RoPE K": {
+          "first_dispatch": 2240559,
+          "last_retire": 2310807
+        },
+        "L1 KV copy K": {
+          "first_dispatch": 2248124,
+          "last_retire": 2313255
+        },
+        "L1 KV copy V": {
+          "first_dispatch": 2249925,
+          "last_retire": 2313992
+        },
+        "L1 KV commit": {
+          "first_dispatch": 2297954,
+          "last_retire": 2314028
+        },
+        "L1 QK": {
+          "first_dispatch": 2306544,
+          "last_retire": 2488612
+        },
+        "L1 Softmax": {
+          "first_dispatch": 2307203,
+          "last_retire": 2490882
+        },
+        "L1 PV": {
+          "first_dispatch": 2308830,
+          "last_retire": 2491501
+        },
+        "L1 Attention scale": {
+          "first_dispatch": 2310272,
+          "last_retire": 2491906
+        },
+        "L1 Attention add": {
+          "first_dispatch": 2311464,
+          "last_retire": 2493142
+        },
+        "L1 Attention head copy": {
+          "first_dispatch": 2481367,
+          "last_retire": 2558834
+        },
+        "L1 Attention join": {
+          "first_dispatch": 2487562,
+          "last_retire": 2563107
+        },
+        "L1 Wo": {
+          "first_dispatch": 2560381,
+          "last_retire": 2667680
+        },
+        "L1 Residual 1": {
+          "first_dispatch": 2662252,
+          "last_retire": 2679793
+        },
+        "L1 RMSNorm 2": {
+          "first_dispatch": 2664042,
+          "last_retire": 2809275
+        },
+        "L1 Gate": {
+          "first_dispatch": 2801972,
+          "last_retire": 3532283
+        },
+        "L1 Up": {
+          "first_dispatch": 2860586,
+          "last_retire": 3578930
+        },
+        "L1 SwiGLU": {
+          "first_dispatch": 2901343,
+          "last_retire": 3594119
+        },
+        "L1 Down": {
+          "first_dispatch": 3551485,
+          "last_retire": 3914243
+        },
+        "L1 Residual 2": {
+          "first_dispatch": 3887938,
+          "last_retire": 3926576
+        },
+        "Final RMSNorm": {
+          "first_dispatch": 3889870,
+          "last_retire": 4063963
+        },
+        "LM Head": {
+          "first_dispatch": 4026899,
+          "last_retire": 4659584
+        },
+        "Argmax": {
+          "first_dispatch": 4659584,
+          "last_retire": 4660832
+        }
+      },
+      "lm_head": {
+        "head_tasks": 32,
+        "serial_same_worker_pairs": 16,
+        "tail_worker": 8,
+        "tail_task": 16840,
+        "prior_stripe": 16824,
+        "input_norm_task": 16815,
+        "norm_retires": 4026877,
+        "prior_stripe_retires": 4399381,
+        "final_stripe_retires": 4659584,
+        "norm_to_prior_stripe_retire": 372504,
+        "tail_ready_to_dispatch": 23,
+        "tail_worker_service": 260164,
+        "ready_to_dispatch_median": 22.0
+      },
+      "attention_add_to_scale": {
+        "handoffs": 1792,
+        "local": 1784,
+        "directory_rejects": 8,
+        "page_rejects": 0,
+        "segment_rejects": 0,
+        "busy_deferrals": 7634,
+        "consumer_hbm_bytes": 65536
+      },
+      "hbm_logical_read_bytes": 1618257920,
+      "hbm_logical_write_bytes": 69929476
+    },
+    "resource_windows": {
+      "Embedding": {
+        "cycles": 16383,
+        "tu_percent_cycles": 0.0,
+        "ltcm_percent_cycles": 2700.0,
+        "published_byte_cycles": 0,
+        "hbm_completed_bytes": 4618976,
+        "time_percent": 0.35150376585124715,
+        "tu_mean_percent": 0.0,
+        "tu_idle_share_percent": 0.4442100582410551,
+        "ltcm_mean_allocated_percent": 0.16480498077275224,
+        "ltcm_mean_published_percent": 0.0,
+        "hbm_mean_percent": 22.026338277482758
+      },
+      "Norm/Residual": {
+        "cycles": 647168,
+        "tu_percent_cycles": 219690.625,
+        "ltcm_percent_cycles": 2568450.0,
+        "published_byte_cycles": 687563866112,
+        "hbm_completed_bytes": 30569504,
+        "time_percent": 13.885246239298048,
+        "tu_mean_percent": 0.33946459806418117,
+        "tu_idle_share_percent": 17.487801203594245,
+        "ltcm_mean_allocated_percent": 3.9687530903876582,
+        "ltcm_mean_published_percent": 3.1662566752373418,
+        "hbm_mean_percent": 3.690297573427611
+      },
+      "Q/K/V and Wo": {
+        "cycles": 503808,
+        "tu_percent_cycles": 15097306.25,
+        "ltcm_percent_cycles": 11961000.0,
+        "published_byte_cycles": 787891617792,
+        "hbm_completed_bytes": 183842304,
+        "time_percent": 10.809400553377595,
+        "tu_mean_percent": 29.966388485295987,
+        "tu_idle_share_percent": 9.566796565729966,
+        "ltcm_mean_allocated_percent": 23.741187118902438,
+        "ltcm_mean_published_percent": 4.660704077743903,
+        "hbm_mean_percent": 28.5082412347561
+      },
+      "RoPE and KV": {
+        "cycles": 131072,
+        "tu_percent_cycles": 1188856.25,
+        "ltcm_percent_cycles": 1903650.0,
+        "published_byte_cycles": 339906396160,
+        "hbm_completed_bytes": 26155776,
+        "time_percent": 2.812201769984415,
+        "tu_mean_percent": 9.070253372192383,
+        "tu_idle_share_percent": 3.2315498817825885,
+        "ltcm_mean_allocated_percent": 14.523696899414062,
+        "ltcm_mean_published_percent": 7.72857666015625,
+        "hbm_mean_percent": 15.590057373046875
+      },
+      "QK/Softmax/PV": {
+        "cycles": 356352,
+        "tu_percent_cycles": 1829156.25,
+        "ltcm_percent_cycles": 5185400.0,
+        "published_byte_cycles": 971300143104,
+        "hbm_completed_bytes": 24770560,
+        "time_percent": 7.645673562145128,
+        "tu_mean_percent": 5.133004024110991,
+        "tu_idle_share_percent": 9.16619951357331,
+        "ltcm_mean_allocated_percent": 14.551342492816092,
+        "ltcm_mean_published_percent": 8.123147898706897,
+        "hbm_mean_percent": 5.430585488505747
+      },
+      "Attention join": {
+        "cycles": 147456,
+        "tu_percent_cycles": 6843.75,
+        "ltcm_percent_cycles": 460600.0,
+        "published_byte_cycles": 139318001664,
+        "hbm_completed_bytes": 12131840,
+        "time_percent": 3.163726991232467,
+        "tu_mean_percent": 0.046412150065104164,
+        "tu_idle_share_percent": 3.996278930728935,
+        "ltcm_mean_allocated_percent": 3.1236436631944446,
+        "ltcm_mean_published_percent": 2.8157552083333335,
+        "hbm_mean_percent": 6.427680121527778
+      },
+      "FFN": {
+        "cycles": 2224128,
+        "tu_percent_cycles": 78528546.875,
+        "ltcm_percent_cycles": 158020850.0,
+        "published_byte_cycles": 5999331115008,
+        "hbm_completed_bytes": 879976448,
+        "time_percent": 47.71954878442304,
+        "tu_mean_percent": 35.30756632486979,
+        "tu_idle_share_percent": 39.01289901765669,
+        "ltcm_mean_allocated_percent": 71.04845134812385,
+        "ltcm_mean_published_percent": 8.038835894337016,
+        "hbm_mean_percent": 30.91016344383057
+      },
+      "LM Head": {
+        "cycles": 634465,
+        "tu_percent_cycles": 400800.0,
+        "ltcm_percent_cycles": 1907503.0883789062,
+        "published_byte_cycles": 55052623872,
+        "hbm_completed_bytes": 526136352,
+        "time_percent": 13.612698333688062,
+        "tu_mean_percent": 0.6317133332807956,
+        "tu_idle_share_percent": 17.09426482869321,
+        "ltcm_mean_allocated_percent": 3.006474885736654,
+        "ltcm_mean_published_percent": 0.2585952014566406,
+        "hbm_mean_percent": 64.78592593760096
+      }
+    },
+    "last_retire_delta_cycles": {
+      "Embedding": 0,
+      "L0 RMSNorm 1": 0,
+      "L0 Q": 0,
+      "L0 RoPE Q": 0,
+      "L0 K": 0,
+      "L0 V": 0,
+      "L0 RoPE K": 0,
+      "L0 KV copy K": 0,
+      "L0 KV copy V": 0,
+      "L0 KV commit": 0,
+      "L0 QK": 0,
+      "L0 Softmax": 0,
+      "L0 Attention scale": 0,
+      "L0 PV": 0,
+      "L0 Attention add": 0,
+      "L0 Attention head copy": 0,
+      "L0 Attention join": 0,
+      "L0 Wo": 0,
+      "L0 Residual 1": 0,
+      "L0 RMSNorm 2": 0,
+      "L0 Gate": 0,
+      "L0 Up": 256,
+      "L0 SwiGLU": -92,
+      "L0 Down": -3956,
+      "L0 Residual 2": -3931,
+      "L1 RMSNorm 1": -2881,
+      "L1 Q": -4847,
+      "L1 RoPE Q": -4240,
+      "L1 K": -3141,
+      "L1 V": -2358,
+      "L1 RoPE K": -5671,
+      "L1 KV copy K": -5312,
+      "L1 KV copy V": -5681,
+      "L1 KV commit": -5681,
+      "L1 QK": -7477,
+      "L1 Softmax": -7373,
+      "L1 PV": -7345,
+      "L1 Attention scale": -7472,
+      "L1 Attention add": -7100,
+      "L1 Attention head copy": -5375,
+      "L1 Attention join": -5250,
+      "L1 Wo": -8105,
+      "L1 Residual 1": -8010,
+      "L1 RMSNorm 2": -9365,
+      "L1 Gate": -12769,
+      "L1 Up": -13096,
+      "L1 SwiGLU": -13517,
+      "L1 Down": -20262,
+      "L1 Residual 2": -20127,
+      "Final RMSNorm": -43293,
+      "LM Head": -6670,
+      "Argmax": -6669
+    }
+  },
+  "1024": {
+    "baseline": {
+      "ttft_cycles": 9153396,
+      "tasks": 53969,
+      "descriptor_edges": 165585,
+      "streamed_before_descriptor_predecessors_retired": {
+        "L0 Q": 11,
+        "L0 Wo": 7,
+        "L0 Gate": 16,
+        "L0 Down": 16,
+        "L1 Q": 16,
+        "L1 Wo": 7,
+        "L1 Gate": 16,
+        "L1 Down": 16
+      },
+      "milestones": {
+        "Embedding": {
+          "first_dispatch": 0,
+          "last_retire": 30632
+        },
+        "L0 RMSNorm 1": {
+          "first_dispatch": 27192,
+          "last_retire": 287750
+        },
+        "L0 Q": {
+          "first_dispatch": 283629,
+          "last_retire": 450609
+        },
+        "L0 RoPE Q": {
+          "first_dispatch": 447738,
+          "last_retire": 576867
+        },
+        "L0 K": {
+          "first_dispatch": 447854,
+          "last_retire": 492768
+        },
+        "L0 V": {
+          "first_dispatch": 489930,
+          "last_retire": 535165
+        },
+        "L0 RoPE K": {
+          "first_dispatch": 549009,
+          "last_retire": 600019
+        },
+        "L0 KV copy K": {
+          "first_dispatch": 551089,
+          "last_retire": 600512
+        },
+        "L0 KV copy V": {
+          "first_dispatch": 551291,
+          "last_retire": 601702
+        },
+        "L0 KV commit": {
+          "first_dispatch": 579771,
+          "last_retire": 601738
+        },
+        "L0 QK": {
+          "first_dispatch": 590696,
+          "last_retire": 1260008
+        },
+        "L0 Softmax": {
+          "first_dispatch": 591766,
+          "last_retire": 1262271
+        },
+        "L0 PV": {
+          "first_dispatch": 593366,
+          "last_retire": 1262883
+        },
+        "L0 Attention scale": {
+          "first_dispatch": 594818,
+          "last_retire": 1263425
+        },
+        "L0 Attention add": {
+          "first_dispatch": 595782,
+          "last_retire": 1264425
+        },
+        "L0 Attention head copy": {
+          "first_dispatch": 1239665,
+          "last_retire": 1525289
+        },
+        "L0 Attention join": {
+          "first_dispatch": 1250189,
+          "last_retire": 1541879
+        },
+        "L0 Wo": {
+          "first_dispatch": 1526960,
+          "last_retire": 1724676
+        },
+        "L0 Residual 1": {
+          "first_dispatch": 1706300,
+          "last_retire": 1735858
+        },
+        "L0 RMSNorm 2": {
+          "first_dispatch": 1717319,
+          "last_retire": 1991003
+        },
+        "L0 Gate": {
+          "first_dispatch": 1972146,
+          "last_retire": 3358487
+        },
+        "L0 Up": {
+          "first_dispatch": 2018967,
+          "last_retire": 3407754
+        },
+        "L0 SwiGLU": {
+          "first_dispatch": 2058598,
+          "last_retire": 3818384
+        },
+        "L0 Down": {
+          "first_dispatch": 3359817,
+          "last_retire": 4098302
+        },
+        "L0 Residual 2": {
+          "first_dispatch": 4048941,
+          "last_retire": 4109414
+        },
+        "L1 RMSNorm 1": {
+          "first_dispatch": 4060768,
+          "last_retire": 4363538
+        },
+        "L1 Q": {
+          "first_dispatch": 4314151,
+          "last_retire": 4532170
+        },
+        "L1 RoPE Q": {
+          "first_dispatch": 4479423,
+          "last_retire": 4657048
+        },
+        "L1 K": {
+          "first_dispatch": 4479463,
+          "last_retire": 4574048
+        },
+        "L1 V": {
+          "first_dispatch": 4521601,
+          "last_retire": 4616846
+        },
+        "L1 RoPE K": {
+          "first_dispatch": 4593461,
+          "last_retire": 4682834
+        },
+        "L1 KV copy K": {
+          "first_dispatch": 4595654,
+          "last_retire": 4683737
+        },
+        "L1 KV copy V": {
+          "first_dispatch": 4596234,
+          "last_retire": 4684492
+        },
+        "L1 KV commit": {
+          "first_dispatch": 4660115,
+          "last_retire": 4684528
+        },
+        "L1 QK": {
+          "first_dispatch": 4672922,
+          "last_retire": 5421424
+        },
+        "L1 Softmax": {
+          "first_dispatch": 4673581,
+          "last_retire": 5424036
+        },
+        "L1 PV": {
+          "first_dispatch": 4675184,
+          "last_retire": 5424617
+        },
+        "L1 Attention scale": {
+          "first_dispatch": 4676632,
+          "last_retire": 5425077
+        },
+        "L1 Attention add": {
+          "first_dispatch": 4677614,
+          "last_retire": 5426057
+        },
+        "L1 Attention head copy": {
+          "first_dispatch": 5392912,
+          "last_retire": 5684959
+        },
+        "L1 Attention join": {
+          "first_dispatch": 5410378,
+          "last_retire": 5691879
+        },
+        "L1 Wo": {
+          "first_dispatch": 5686123,
+          "last_retire": 5872105
+        },
+        "L1 Residual 1": {
+          "first_dispatch": 5863363,
+          "last_retire": 5881298
+        },
+        "L1 RMSNorm 2": {
+          "first_dispatch": 5872683,
+          "last_retire": 6136429
+        },
+        "L1 Gate": {
+          "first_dispatch": 6126561,
+          "last_retire": 7481810
+        },
+        "L1 Up": {
+          "first_dispatch": 6173690,
+          "last_retire": 7528820
+        },
+        "L1 SwiGLU": {
+          "first_dispatch": 6213345,
+          "last_retire": 7942382
+        },
+        "L1 Down": {
+          "first_dispatch": 7499145,
+          "last_retire": 8220131
+        },
+        "L1 Residual 2": {
+          "first_dispatch": 8185775,
+          "last_retire": 8231163
+        },
+        "Final RMSNorm": {
+          "first_dispatch": 8194675,
+          "last_retire": 8503158
+        },
+        "LM Head": {
+          "first_dispatch": 8467028,
+          "last_retire": 9152138
+        },
+        "Argmax": {
+          "first_dispatch": 9152138,
+          "last_retire": 9153396
+        }
+      },
+      "lm_head": {
+        "head_tasks": 32,
+        "serial_same_worker_pairs": 16,
+        "tail_worker": 0,
+        "tail_task": 53952,
+        "prior_stripe": 53936,
+        "input_norm_task": 53935,
+        "norm_retires": 8467006,
+        "prior_stripe_retires": 8828137,
+        "final_stripe_retires": 9152138,
+        "norm_to_prior_stripe_retire": 361131,
+        "tail_ready_to_dispatch": 34,
+        "tail_worker_service": 323951,
+        "ready_to_dispatch_median": 22.0
+      },
+      "attention_add_to_scale": {
+        "handoffs": 7680,
+        "local": 6893,
+        "directory_rejects": 787,
+        "page_rejects": 0,
+        "segment_rejects": 0,
+        "busy_deferrals": 72030,
+        "consumer_hbm_bytes": 6447104
+      },
+      "hbm_logical_read_bytes": 2704108032,
+      "hbm_logical_write_bytes": 134244868
+    },
+    "both": {
+      "ttft_cycles": 9129660,
+      "tasks": 53969,
+      "descriptor_edges": 165585,
+      "streamed_before_descriptor_predecessors_retired": {
+        "L0 Q": 11,
+        "L0 Wo": 7,
+        "L0 Gate": 16,
+        "L0 Down": 16,
+        "L1 Q": 16,
+        "L1 Wo": 7,
+        "L1 Gate": 16,
+        "L1 Down": 16
+      },
+      "milestones": {
+        "Embedding": {
+          "first_dispatch": 0,
+          "last_retire": 30632
+        },
+        "L0 RMSNorm 1": {
+          "first_dispatch": 27192,
+          "last_retire": 287750
+        },
+        "L0 Q": {
+          "first_dispatch": 283629,
+          "last_retire": 450609
+        },
+        "L0 RoPE Q": {
+          "first_dispatch": 447738,
+          "last_retire": 576867
+        },
+        "L0 K": {
+          "first_dispatch": 447854,
+          "last_retire": 492768
+        },
+        "L0 V": {
+          "first_dispatch": 489930,
+          "last_retire": 535165
+        },
+        "L0 RoPE K": {
+          "first_dispatch": 549009,
+          "last_retire": 600019
+        },
+        "L0 KV copy K": {
+          "first_dispatch": 551089,
+          "last_retire": 600512
+        },
+        "L0 KV copy V": {
+          "first_dispatch": 551291,
+          "last_retire": 601702
+        },
+        "L0 KV commit": {
+          "first_dispatch": 579771,
+          "last_retire": 601738
+        },
+        "L0 QK": {
+          "first_dispatch": 590696,
+          "last_retire": 1260008
+        },
+        "L0 Softmax": {
+          "first_dispatch": 591766,
+          "last_retire": 1262271
+        },
+        "L0 PV": {
+          "first_dispatch": 593366,
+          "last_retire": 1262883
+        },
+        "L0 Attention scale": {
+          "first_dispatch": 594818,
+          "last_retire": 1263425
+        },
+        "L0 Attention add": {
+          "first_dispatch": 595782,
+          "last_retire": 1264425
+        },
+        "L0 Attention head copy": {
+          "first_dispatch": 1239665,
+          "last_retire": 1525289
+        },
+        "L0 Attention join": {
+          "first_dispatch": 1250189,
+          "last_retire": 1541879
+        },
+        "L0 Wo": {
+          "first_dispatch": 1526960,
+          "last_retire": 1724676
+        },
+        "L0 Residual 1": {
+          "first_dispatch": 1706300,
+          "last_retire": 1735858
+        },
+        "L0 RMSNorm 2": {
+          "first_dispatch": 1717319,
+          "last_retire": 1991003
+        },
+        "L0 Gate": {
+          "first_dispatch": 1972146,
+          "last_retire": 3358487
+        },
+        "L0 Up": {
+          "first_dispatch": 2018967,
+          "last_retire": 3407489
+        },
+        "L0 SwiGLU": {
+          "first_dispatch": 2058598,
+          "last_retire": 3818805
+        },
+        "L0 Down": {
+          "first_dispatch": 3359817,
+          "last_retire": 4099971
+        },
+        "L0 Residual 2": {
+          "first_dispatch": 4050107,
+          "last_retire": 4111011
+        },
+        "L1 RMSNorm 1": {
+          "first_dispatch": 4061758,
+          "last_retire": 4365185
+        },
+        "L1 Q": {
+          "first_dispatch": 4314861,
+          "last_retire": 4532531
+        },
+        "L1 RoPE Q": {
+          "first_dispatch": 4480995,
+          "last_retire": 4655711
+        },
+        "L1 K": {
+          "first_dispatch": 4481035,
+          "last_retire": 4575049
+        },
+        "L1 V": {
+          "first_dispatch": 4522792,
+          "last_retire": 4617165
+        },
+        "L1 RoPE K": {
+          "first_dispatch": 4594796,
+          "last_retire": 4682169
+        },
+        "L1 KV copy K": {
+          "first_dispatch": 4597002,
+          "last_retire": 4682712
+        },
+        "L1 KV copy V": {
+          "first_dispatch": 4597552,
+          "last_retire": 4683354
+        },
+        "L1 KV commit": {
+          "first_dispatch": 4658946,
+          "last_retire": 4683390
+        },
+        "L1 QK": {
+          "first_dispatch": 4671631,
+          "last_retire": 5428993
+        },
+        "L1 Softmax": {
+          "first_dispatch": 4672328,
+          "last_retire": 5431074
+        },
+        "L1 PV": {
+          "first_dispatch": 4673942,
+          "last_retire": 5431685
+        },
+        "L1 Attention scale": {
+          "first_dispatch": 4675392,
+          "last_retire": 5432062
+        },
+        "L1 Attention add": {
+          "first_dispatch": 4676412,
+          "last_retire": 5433020
+        },
+        "L1 Attention head copy": {
+          "first_dispatch": 5398618,
+          "last_retire": 5684673
+        },
+        "L1 Attention join": {
+          "first_dispatch": 5411560,
+          "last_retire": 5691250
+        },
+        "L1 Wo": {
+          "first_dispatch": 5685844,
+          "last_retire": 5868993
+        },
+        "L1 Residual 1": {
+          "first_dispatch": 5864466,
+          "last_retire": 5878190
+        },
+        "L1 RMSNorm 2": {
+          "first_dispatch": 5873786,
+          "last_retire": 6133250
+        },
+        "L1 Gate": {
+          "first_dispatch": 6127657,
+          "last_retire": 7499644
+        },
+        "L1 Up": {
+          "first_dispatch": 6174559,
+          "last_retire": 7546899
+        },
+        "L1 SwiGLU": {
+          "first_dispatch": 6214165,
+          "last_retire": 7960560
+        },
+        "L1 Down": {
+          "first_dispatch": 7513560,
+          "last_retire": 8236057
+        },
+        "L1 Residual 2": {
+          "first_dispatch": 8198923,
+          "last_retire": 8247281
+        },
+        "Final RMSNorm": {
+          "first_dispatch": 8207827,
+          "last_retire": 8533168
+        },
+        "LM Head": {
+          "first_dispatch": 8480307,
+          "last_retire": 9128428
+        },
+        "Argmax": {
+          "first_dispatch": 9128428,
+          "last_retire": 9129660
+        }
+      },
+      "lm_head": {
+        "head_tasks": 32,
+        "serial_same_worker_pairs": 16,
+        "tail_worker": 1,
+        "tail_task": 53953,
+        "prior_stripe": 53937,
+        "input_norm_task": 53935,
+        "norm_retires": 8480285,
+        "prior_stripe_retires": 8867446,
+        "final_stripe_retires": 9128428,
+        "norm_to_prior_stripe_retire": 387161,
+        "tail_ready_to_dispatch": 22,
+        "tail_worker_service": 260938,
+        "ready_to_dispatch_median": 22.0
+      },
+      "attention_add_to_scale": {
+        "handoffs": 7680,
+        "local": 6913,
+        "directory_rejects": 767,
+        "page_rejects": 0,
+        "segment_rejects": 0,
+        "busy_deferrals": 74305,
+        "consumer_hbm_bytes": 6283264
+      },
+      "hbm_logical_read_bytes": 2704386560,
+      "hbm_logical_write_bytes": 133310980
+    },
+    "resource_windows": {
+      "Embedding": {
+        "cycles": 28671,
+        "tu_percent_cycles": 0.0,
+        "ltcm_percent_cycles": 4700.0,
+        "published_byte_cycles": 0,
+        "hbm_completed_bytes": 8433600,
+        "time_percent": 0.31404236302337657,
+        "tu_mean_percent": 0.0,
+        "tu_idle_share_percent": 0.40068613185202495,
+        "ltcm_mean_allocated_percent": 0.1639287084510481,
+        "ltcm_mean_published_percent": 0.0,
+        "hbm_mean_percent": 22.980537825677512
+      },
+      "Norm/Residual": {
+        "cycles": 1310720,
+        "tu_percent_cycles": 803306.25,
+        "ltcm_percent_cycles": 21676700.0,
+        "published_byte_cycles": 6272061538304,
+        "hbm_completed_bytes": 28477376,
+        "time_percent": 14.356723032402083,
+        "tu_mean_percent": 0.6128740310668945,
+        "tu_idle_share_percent": 18.205454640613706,
+        "ltcm_mean_allocated_percent": 16.538009643554688,
+        "ltcm_mean_published_percent": 14.261016845703125,
+        "hbm_mean_percent": 1.6973838806152344
+      },
+      "Q/K/V and Wo": {
+        "cycles": 823296,
+        "tu_percent_cycles": 30943603.125,
+        "ltcm_percent_cycles": 37812100.0,
+        "published_byte_cycles": 7437692174336,
+        "hbm_completed_bytes": 332761344,
+        "time_percent": 9.017816654727559,
+        "tu_mean_percent": 37.585027893977376,
+        "tu_idle_share_percent": 7.1813526975703645,
+        "ltcm_mean_allocated_percent": 45.927710082400495,
+        "ltcm_mean_published_percent": 26.92354876010572,
+        "hbm_mean_percent": 31.576711170708954
+      },
+      "RoPE and KV": {
+        "cycles": 192512,
+        "tu_percent_cycles": 1481031.25,
+        "ltcm_percent_cycles": 5805250.0,
+        "published_byte_cycles": 1643630297088,
+        "hbm_completed_bytes": 29826944,
+        "time_percent": 2.108643695384056,
+        "tu_mean_percent": 7.6931892557347075,
+        "tu_idle_share_percent": 2.4834362871177262,
+        "ltcm_mean_allocated_percent": 30.155263048537233,
+        "ltcm_mean_published_percent": 25.44464760638298,
+        "hbm_mean_percent": 12.10433635305851
+      },
+      "QK/Softmax/PV": {
+        "cycles": 1400832,
+        "tu_percent_cycles": 6942287.5,
+        "ltcm_percent_cycles": 30795000.0,
+        "published_byte_cycles": 6419667484672,
+        "hbm_completed_bytes": 200123136,
+        "time_percent": 15.343747740879726,
+        "tu_mean_percent": 4.95583160578856,
+        "tu_idle_share_percent": 18.606856133679994,
+        "ltcm_mean_allocated_percent": 21.983364172149123,
+        "ltcm_mean_published_percent": 13.657669156615498,
+        "hbm_mean_percent": 11.160952919407896
+      },
+      "Attention join": {
+        "cycles": 536576,
+        "tu_percent_cycles": 9600.0,
+        "ltcm_percent_cycles": 4483500.0,
+        "published_byte_cycles": 1479851114496,
+        "hbm_completed_bytes": 25804416,
+        "time_percent": 5.877283491389603,
+        "tu_mean_percent": 0.0178912213740458,
+        "tu_idle_share_percent": 7.497474661364247,
+        "ltcm_mean_allocated_percent": 8.35575948234733,
+        "ltcm_mean_published_percent": 8.219338919370228,
+        "hbm_mean_percent": 3.7571005784828246
+      },
+      "FFN": {
+        "cycles": 4186112,
+        "tu_percent_cycles": 156837771.875,
+        "ltcm_percent_cycles": 299203600.0,
+        "published_byte_cycles": 45079909629952,
+        "hbm_completed_bytes": 1686302336,
+        "time_percent": 45.85178418473415,
+        "tu_mean_percent": 37.466214920909906,
+        "tu_idle_share_percent": 36.58364979842012,
+        "ltcm_mean_allocated_percent": 71.4752973642368,
+        "ltcm_mean_published_percent": 32.09388568676614,
+        "hbm_mean_percent": 31.471296037946427
+      },
+      "LM Head": {
+        "cycles": 650941,
+        "tu_percent_cycles": 400800.0,
+        "ltcm_percent_cycles": 1956462.3413085938,
+        "published_byte_cycles": 54189985792,
+        "hbm_completed_bytes": 525997088,
+        "time_percent": 7.129958837459445,
+        "tu_mean_percent": 0.6157240057086587,
+        "tu_idle_share_percent": 9.041089649381815,
+        "ltcm_mean_allocated_percent": 3.0055908927361985,
+        "ltcm_mean_published_percent": 0.24810043103104776,
+        "hbm_mean_percent": 63.12941188218287
+      }
+    },
+    "last_retire_delta_cycles": {
+      "Embedding": 0,
+      "L0 RMSNorm 1": 0,
+      "L0 Q": 0,
+      "L0 RoPE Q": 0,
+      "L0 K": 0,
+      "L0 V": 0,
+      "L0 RoPE K": 0,
+      "L0 KV copy K": 0,
+      "L0 KV copy V": 0,
+      "L0 KV commit": 0,
+      "L0 QK": 0,
+      "L0 Softmax": 0,
+      "L0 PV": 0,
+      "L0 Attention scale": 0,
+      "L0 Attention add": 0,
+      "L0 Attention head copy": 0,
+      "L0 Attention join": 0,
+      "L0 Wo": 0,
+      "L0 Residual 1": 0,
+      "L0 RMSNorm 2": 0,
+      "L0 Gate": 0,
+      "L0 Up": -265,
+      "L0 SwiGLU": 421,
+      "L0 Down": 1669,
+      "L0 Residual 2": 1597,
+      "L1 RMSNorm 1": 1647,
+      "L1 Q": 361,
+      "L1 RoPE Q": -1337,
+      "L1 K": 1001,
+      "L1 V": 319,
+      "L1 RoPE K": -665,
+      "L1 KV copy K": -1025,
+      "L1 KV copy V": -1138,
+      "L1 KV commit": -1138,
+      "L1 QK": 7569,
+      "L1 Softmax": 7038,
+      "L1 PV": 7068,
+      "L1 Attention scale": 6985,
+      "L1 Attention add": 6963,
+      "L1 Attention head copy": -286,
+      "L1 Attention join": -629,
+      "L1 Wo": -3112,
+      "L1 Residual 1": -3108,
+      "L1 RMSNorm 2": -3179,
+      "L1 Gate": 17834,
+      "L1 Up": 18079,
+      "L1 SwiGLU": 18178,
+      "L1 Down": 15926,
+      "L1 Residual 2": 16118,
+      "Final RMSNorm": 30010,
+      "LM Head": -23710,
+      "Argmax": -23736
+    }
+  }
+}

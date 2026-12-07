@@ -13,6 +13,8 @@ from noc_builder import MeshNoCBuilder
 
 path=Path(os.environ['HYBRID_PROGRAM']).parent
 config=json.loads((path/'manifest.json').read_text())['config']
+if config.get('ltcm_prefill_a_overlap', False):
+    raise ValueError('ltcm_prefill_a_overlap was withdrawn: the extra A gathering buffer had no modeled hardware allocation')
 count=config['managers'];workers=count*4
 node_mib=config.get('hbm_node_mib',128);node_bytes=node_mib<<20
 sst.setProgramOption('timebase','1ps')
@@ -37,6 +39,9 @@ c.addParams({'managers':count,'program':os.environ['HYBRID_PROGRAM'],
              'ltcm_projection_groups':int(config.get('ltcm_projection_groups',False)),
              'ltcm_admission':config.get('ltcm_admission','existing'),
              'ltcm_logits_prefetch':config.get('ltcm_logits_prefetch',0),
+             'ltcm_prefill_global_lookahead':int(config.get('ltcm_prefill_global_lookahead',False)),
+             'ltcm_prefill_timed_weight':int(config.get('ltcm_prefill_timed_weight',False)),
+             'ltcm_prefill_timed_kv':int(config.get('ltcm_prefill_timed_kv',False)),
              'ltcm_overlap_down_reads':int(config.get('ltcm_overlap_down_reads',False)),
              'ltcm_swiglu_groups':int(config.get('ltcm_swiglu_groups',False)),
              'ltcm_prefill_residency':int(config.get('ltcm_prefill_residency',False)),
@@ -45,9 +50,24 @@ c.addParams({'managers':count,'program':os.environ['HYBRID_PROGRAM'],
              'ltcm_required_residency':int(config.get('ltcm_required_residency',False)),
              'ltcm_window_residency':int(config.get('ltcm_window_residency',False)),
              'ltcm_peer_activations':int(config.get('ltcm_peer_activations',False)),
+             'ltcm_peer_down_stream':int(config.get('ltcm_peer_down_stream',False)),
+             'ltcm_down_trace':int(config.get('ltcm_down_trace',False)),
+             'ltcm_down_b_read_order':int(config.get('ltcm_down_b_read_order',False)),
+             'ltcm_down_private_c':int(config.get('ltcm_down_private_c',False)),
+             'ltcm_prefill_retry_down_window':int(config.get('ltcm_prefill_retry_down_window',False)),
+             'ltcm_prefill_tile_stream':int(config.get('ltcm_prefill_tile_stream',False)),
+             'ltcm_prefill_track_a_tiles':int(config.get('ltcm_prefill_track_a_tiles',False)),
+             'ltcm_prefill_graph_a_reuse':int(config.get('ltcm_prefill_graph_a_reuse',False)),
+             'ltcm_prefill_direct_a':int(config.get('ltcm_prefill_direct_a',False)),
+             'ltcm_prefill_precise_a':int(config.get('ltcm_prefill_precise_a',False)),
+             'ltcm_prefill_a_window':int(config.get('ltcm_prefill_a_window',False)),
+             'ltcm_prefill_defer_window_c':int(config.get('ltcm_prefill_defer_window_c',False)),
+             'ltcm_prefill_kv_release':int(config.get('ltcm_prefill_kv_release',False)),
+             'ltcm_prefill_early_release':int(config.get('ltcm_prefill_early_release',False)),
              'ltcm_prefill_exchanges':int(config.get('ltcm_prefill_exchanges',False)),
              'ltcm_prefill_protect':int(config.get('ltcm_prefill_protect',False)),
              'ltcm_prefill_delayed_exchanges':int(config.get('ltcm_prefill_delayed_exchanges',False)),
+             'ltcm_prefill_exchange_window':config.get('ltcm_prefill_exchange_window','off'),
              'ltcm_dma_landing_reuse':int(config.get('ltcm_dma_landing_reuse',False)),
              'ltcm_attention_admission':config.get('ltcm_attention_admission','off'),
              'ltcm_attention_directory_headroom':config.get('ltcm_attention_directory_headroom',16),

@@ -1,0 +1,152 @@
+{
+  "baseline": {
+    "ttft_cycles": 9129660,
+    "tu_percent": 21.623850176238765,
+    "tu_busy_cycles": 2021564416.0,
+    "bitwise_tensors": 53401,
+    "hbm_read_bytes": 2704386560,
+    "hbm_write_bytes": 133310980,
+    "hbm_total_bytes": 2837697540,
+    "mean_allocated_percent": 44.001571517608355,
+    "mean_published_percent": 22.32384872412289,
+    "peak_worker_pages": 511,
+    "peak_worker_directory": 64,
+    "local_down_pairs": 32,
+    "hbm_down_pairs": 0,
+    "local_down_readers": 32,
+    "down_worker_service_cycles": 22010901,
+    "down_first_a_to_launch_p50": 1302610.5,
+    "operands": {
+      "launches": 131072,
+      "a_late": 129,
+      "b_late": 19251,
+      "a_or_b_late": 19252,
+      "a_after_mac_cycles": 8684,
+      "b_after_mac_cycles": 1668006,
+      "operand_after_mac_cycles": 1668021,
+      "b_landing_after_mac_cycles": 937497,
+      "b_post_landing_late_cycles": 730509
+    },
+    "admission": {
+      "peer_a_lookahead:pages": 16,
+      "peer_a_lookahead:granted": 96,
+      "peer_window_c:granted": 32,
+      "peer_window_c:pages": 32
+    },
+    "grouping_by_operator": {
+      "L0 Residual 1": {
+        "groups": 64,
+        "members": 256,
+        "admitted_members": 256,
+        "physical_directory_objects": 256,
+        "saved_entries_at_full_group": 0
+      },
+      "L0 Residual 2": {
+        "groups": 64,
+        "members": 256,
+        "admitted_members": 256,
+        "physical_directory_objects": 256,
+        "saved_entries_at_full_group": 0
+      },
+      "L1 Residual 1": {
+        "groups": 64,
+        "members": 256,
+        "admitted_members": 256,
+        "physical_directory_objects": 256,
+        "saved_entries_at_full_group": 0
+      }
+    },
+    "group_admission_rejections": {},
+    "attention": {
+      "handoffs": 7680,
+      "local": 6913,
+      "directory_rejects": 767,
+      "page_rejects": 0,
+      "segment_rejects": 0,
+      "busy_deferrals": 74305,
+      "consumer_read_cycles": 625727,
+      "consumer_hbm_bytes": 6283264,
+      "directory_limit_workspace": 462,
+      "directory_rejects_L0": 87,
+      "occupied_entries_at_directory_rejection_sum": 47392,
+      "directory_limit_dma": 3,
+      "directory_rejects_L1": 680,
+      "directory_limit_physical": 302
+    }
+  },
+  "grouped": {
+    "ttft_cycles": 9070233,
+    "tu_percent": 21.765526861327597,
+    "tu_busy_cycles": 2021564416.0,
+    "bitwise_tensors": 53401,
+    "hbm_read_bytes": 2659224064,
+    "hbm_write_bytes": 89819652,
+    "hbm_total_bytes": 2749043716,
+    "mean_allocated_percent": 44.21584708931634,
+    "mean_published_percent": 22.382784850102183,
+    "peak_worker_pages": 511,
+    "peak_worker_directory": 64,
+    "local_down_pairs": 32,
+    "hbm_down_pairs": 0,
+    "local_down_readers": 32,
+    "down_worker_service_cycles": 22056382,
+    "down_first_a_to_launch_p50": 1308666.0,
+    "operands": {
+      "launches": 131072,
+      "a_late": 128,
+      "b_late": 19307,
+      "a_or_b_late": 19307,
+      "a_after_mac_cycles": 8610,
+      "b_after_mac_cycles": 1712905,
+      "operand_after_mac_cycles": 1712905,
+      "b_landing_after_mac_cycles": 979733,
+      "b_post_landing_late_cycles": 733172
+    },
+    "admission": {
+      "peer_a_lookahead:pages": 16,
+      "peer_a_lookahead:granted": 96,
+      "peer_window_c:granted": 32,
+      "peer_window_c:pages": 53
+    },
+    "grouping_by_operator": {
+      "L0 Residual 1": {
+        "groups": 64,
+        "members": 256,
+        "admitted_members": 256,
+        "physical_directory_objects": 64,
+        "saved_entries_at_full_group": 192
+      },
+      "L0 Residual 2": {
+        "groups": 64,
+        "members": 256,
+        "admitted_members": 256,
+        "physical_directory_objects": 64,
+        "saved_entries_at_full_group": 192
+      },
+      "L1 Residual 1": {
+        "groups": 64,
+        "members": 256,
+        "admitted_members": 256,
+        "physical_directory_objects": 64,
+        "saved_entries_at_full_group": 192
+      }
+    },
+    "group_admission_rejections": {},
+    "attention": {
+      "handoffs": 7680,
+      "local": 7444,
+      "directory_rejects": 236,
+      "page_rejects": 0,
+      "segment_rejects": 0,
+      "busy_deferrals": 71770,
+      "consumer_read_cycles": 594742,
+      "consumer_hbm_bytes": 1933312,
+      "directory_limit_workspace": 167,
+      "directory_rejects_L0": 87,
+      "occupied_entries_at_directory_rejection_sum": 14571,
+      "directory_limit_dma": 2,
+      "directory_rejects_L1": 149,
+      "directory_limit_physical": 67
+    }
+  }
+}

@@ -885,6 +885,15 @@ void GlobalMemoryImplement::handleLocalAccessEvent(Event* ev)
         attentionGenerationFence_.matches(request.ownerGeneration);
 
     if (request.kind == PendingLocalAccess::Kind::Read) {
+        const uint64_t traceKind = request.tag & DownReadTraceMask;
+        if (!request.cancelled && generationValid &&
+            (traceKind == DownWeightReadTrace || traceKind == DownPartialReadTrace)) {
+            std::printf("[PREFILL_DOWN_GM_READ] worker=%u role=%c submit_tick=%llu start_tick=%llu done_tick=%llu bytes=%zu\n",
+                core_id, traceKind == DownWeightReadTrace ? 'b' : 'c',
+                static_cast<unsigned long long>(request.submitCycle),
+                static_cast<unsigned long long>(request.serviceStartTick),
+                static_cast<unsigned long long>(getCurrentSimCycle()), request.length);
+        }
         if (localReadsInFlight_ > 0) {
             --localReadsInFlight_;
         }
@@ -969,6 +978,10 @@ void GlobalMemoryImplement::completeDmaReadToLocalMemory(
     traceResourceInterval("gm", "dma_read_transport", core_id, op.traceRequest, op.request_id, op.ownerGeneration,
         op.traceSubmitTick, op.first_send_cycle, op.traceArrivalTick, op.traceArrivalTick,
         op.length, op.traceDepth, op.host_addr, -1, static_cast<int64_t>(op.dmaRequestKind));
+    if (data.size() != op.length) {
+        finishDmaReadLanding(op, false);
+        return;
+    }
     const uint64_t landingTag = nextLocalDmaTag_++;
     PendingDmaLanding landing;
     landing.op = std::move(op);
@@ -1055,6 +1068,9 @@ void GlobalMemoryImplement::finishDmaReadLanding(PendingDmaOp& op, bool ok)
         op.traceArrivalTick, op.traceArrivalTick, getCurrentSimCycle(), getCurrentSimCycle(),
         op.length, 0, op.gm_dst_addr, -1, static_cast<int64_t>(op.dmaRequestKind), ok);
     ++dma_read_completion_count;
+    if (op.request_issued) {
+        issue_pending_dma_read_window();
+    }
     if (op.ctx) {
         op.ctx->ok = op.ctx->ok && ok;
         if (op.ctx->remaining > 0) {
@@ -1279,7 +1295,7 @@ void GlobalMemoryImplement::issue_dma_read_chunk(PendingDmaOp& op, const char* r
     try_send_or_queue(req, reason ? reason : "issue_dma_read_chunk");
 }
 
-size_t GlobalMemoryImplement::count_issued_dma_reads() const {
+size_t GlobalMemoryImplement::count_dma_read_credits_in_use() const {
     size_t count = 0;
     for (const auto& entry : dma_pending) {
         const PendingDmaOp& op = entry.second;
@@ -1287,11 +1303,19 @@ size_t GlobalMemoryImplement::count_issued_dma_reads() const {
             count++;
         }
     }
+    // The response keeps its original credit while queued for the local write
+    // port or awaiting its last write acknowledgment. Controller-pushed
+    // responses do not originate from this request window.
+    for (const auto& entry : pendingDmaLandings_) {
+        if (entry.second.op.request_issued) {
+            ++count;
+        }
+    }
     return count;
 }
 
 void GlobalMemoryImplement::issue_pending_dma_read_window() {
-    size_t in_flight = count_issued_dma_reads();
+    size_t in_flight = count_dma_read_credits_in_use();
     if (in_flight >= dma_read_max_inflight) {
         return;
     }

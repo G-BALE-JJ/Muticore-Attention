@@ -13,32 +13,9 @@
 
 每个候选输出必须由同 worker、同 query 的下一 KV tile 作为完整状态读取。planner 只生成生产者与消费者的对应关系。Hybrid manager 在运行时请求页和目录项，分配器从全局空闲页中选址。重试要求分配器可见至少一个已关闭且无访问 pin 的对象。超时后在生产前走 HBM 回退路径。发布和释放沿用真实写入 ACK 和最后一个 reader 的关闭协议。
 
-## 复现
+## 历史记录
 
-在项目根目录执行。为两个形状分别指定已有的独立 oracle 目录。
-
-```bash
-out="$PWD/experiment/results/ltcm_attention_replay"
-mkdir -p "$out"
-export HYBRID_BUILD_DIRECTORY="$out/build"
-python3 experiment/build.py
-
-for prompt in 1024 512; do
-  source_dir="/data/jjgong/.ltcm-eval.a0JKrX/s${prompt}-fixed_source"
-  python3 experiment/run.py --source "$source_dir" --prompt "$prompt" --decode 1 \
-    --ltcm fixed --out "$out/s${prompt}-fixed"
-  for policy in off headroom retry; do
-    name="$policy"
-    if [[ "$policy" == off ]]; then name=joint; fi
-    python3 experiment/run.py --source "$source_dir" --prompt "$prompt" --decode 1 \
-      --ltcm segmented --ltcm-ffn-admission joint --ltcm-attention-admission "$policy" \
-      --out "$out/s${prompt}-$name"
-  done
-done
-
-python3 scripts/ltcm_profile/evaluate.py "$out"/s{1024,512}-{fixed,joint,headroom,retry} \
-  --out "$out/summary.json"
-```
+原复现命令使用的输入已随 2026-11-25 运行目录清理。本文保留实验设置和对照结果。
 
 逐条跨 tile 交接的计数保存在 `trace.csv.ltcm.csv.attention.csv`。消费者读 cycles 从发出对旧 `.out` 的第一笔逻辑读取计至整个操作数可用，涵盖真实 SRAM 或 HBM 请求路径。申请失败出现多次时，每次均计数。目录高水位统计包括所有用途。
 

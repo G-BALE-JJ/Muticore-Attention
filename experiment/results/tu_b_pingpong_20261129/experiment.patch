@@ -1,0 +1,225 @@
+--- a/src/sst/elements/golem/tileunit/tileUnitArrayModel.h
++++ b/src/sst/elements/golem/tileunit/tileUnitArrayModel.h
+@@ -25,6 +25,7 @@
+ #include <algorithm>
+ #include <array>
+ #include <cstring>
++#include <cstdlib>
+ #include <type_traits>
+ #include <filesystem>
+ #include <fstream>
+@@ -52,18 +53,21 @@
+         selfLink->setDefaultTimeBase(*clockTC);
+ 
+         // Initialize vectors   numArrays表示有几个矩阵
+-        const size_t operandContexts = static_cast<size_t>(numArrays);
+-        inputVectors.resize(operandContexts);
++        const char* doubleB = std::getenv("GOLEM_EXPERIMENT_TU_DOUBLE_B");
++        if (doubleB && std::strcmp(doubleB, "1") == 0)
++            operandContextBanks = 2;
++        const size_t operandContexts = static_cast<size_t>(numArrays) * operandContextBanks;
++        inputVectors.resize(numArrays);
+         outputVectors.resize(numArrays);
+         matrixData.resize(operandContexts);
+         outputModes.resize(numArrays, OutputMode::Overwrite);
+         for (size_t i=0;i<numArrays;++i) tileUnits.emplace_back(outputArraySize);
+         activeInputColumns.resize(operandContexts, inputArraySize);
+         projectionFp16Context.resize(operandContexts, false);
+-        for (size_t i = 0; i < operandContexts; i++) {
+-            inputVectors[i].resize(inputArraySize, T());
+-            matrixData[i].resize(inputArraySize * outputArraySize, T());
+-        }
++        for (auto& input : inputVectors)
++            input.resize(inputArraySize, T());
++        for (auto& matrix : matrixData)
++            matrix.resize(inputArraySize * outputArraySize, T());
+         for (uint32_t i = 0; i < numArrays; i++) {
+             outputVectors[i].resize(outputArraySize, T());
+         }
+@@ -75,8 +79,8 @@
+         dumpEnabled = params.find<int>("mvm_dump_enable", 0) != 0;
+         coreId = params.find<int>("core_id", -1);
+         std::printf("[ARRAY_NUMERICAL_DATA] core=%d functional=%d timing_fast_path=%d materialize=%d\n", coreId, int(functionalCompute), int(timingNumericalFastPath), int(requiresNumericalData()));
+-        std::printf("[ARRAY_OPERAND_STORAGE] core=%d arrays=%llu operand_banks=1 matrix_contexts=%zu input_contexts=%zu\n",
+-            coreId, (unsigned long long)numArrays, matrixData.size(), inputVectors.size());
++        std::printf("[ARRAY_OPERAND_STORAGE] core=%d arrays=%llu operand_banks=%u matrix_contexts=%zu input_contexts=%zu\n",
++            coreId, (unsigned long long)numArrays, operandContextBanks, matrixData.size(), inputVectors.size());
+         dumpRootDir = params.find<std::string>("mvm_dump_dir", "mvm_dumps");
+         const std::string dumpMode = params.find<std::string>("mvm_dump_mode", "overwrite");
+         dumpOverwrite = (dumpMode != "append");
+@@ -375,11 +379,10 @@
+             input.size() > inputArraySize || elemBytes == 0) {
+             return false;
+         }
+-        const size_t context = operandIndex(arrayID, operandBank);
+         return enqueueBufferTransfer(
+             input.size() * elemBytes, tag,
+-            [this, context, input, tag, callback = std::move(callback)]() {
+-                if (requiresNumericalData()) std::transform(input.begin(), input.end(), inputVectors[context].begin(),
++            [this, arrayID, input, tag, callback = std::move(callback)]() {
++                if (requiresNumericalData()) std::transform(input.begin(), input.end(), inputVectors[arrayID].begin(),
+                                [](double value) { return static_cast<T>(value); });
+                 if (callback) {
+                     callback(true, tag);
+@@ -420,10 +423,10 @@
+         }
+         return enqueueMatrixBroadcastTransfer(
+             input.size() * elemBytes, arrayIDs.size(), tag,
+-            [this, arrayIDs, operandBank, input, tag,
++            [this, arrayIDs, input, tag,
+              callback = std::move(callback)]() {
+                 for (uint32_t arrayID : arrayIDs) {
+-                    auto& target = inputVectors[operandIndex(arrayID, operandBank)];
++                    auto& target = inputVectors[arrayID];
+                     std::fill(target.begin(), target.end(), T());
+                     if (requiresNumericalData()) std::transform(input.begin(), input.end(), target.begin(),
+                                    [](double value) { return static_cast<T>(value); });
+@@ -446,11 +449,10 @@
+         }
+         return enqueueInputScatterTransfer(
+             inputs.size() * elemBytes, arrayIDs.size(), tag,
+-            [this, arrayIDs, operandBank, inputs, tag,
++            [this, arrayIDs, inputs, tag,
+              callback = std::move(callback)]() {
+                 for (size_t lane = 0; lane < arrayIDs.size(); ++lane) {
+-                    auto& target = inputVectors[
+-                        operandIndex(arrayIDs[lane], operandBank)];
++                    auto& target = inputVectors[arrayIDs[lane]];
+                     const auto begin = inputs.begin() + lane * inputArraySize;
+                     std::transform(
+                         begin, begin + inputArraySize, target.begin(),
+@@ -482,14 +484,13 @@
+             operandBank >= operandContextBanks) {
+             return false;
+         }
+-        const size_t context = operandIndex(arrayID, operandBank);
+         return enqueueBufferTransfer(
+             input.size() * elemBytes, tag,
+-            [this, context, input, tag, callback = std::move(callback)]() {
+-                std::fill(inputVectors[context].begin(),
+-                          inputVectors[context].end(), T());
++            [this, arrayID, input, tag, callback = std::move(callback)]() {
++                std::fill(inputVectors[arrayID].begin(),
++                          inputVectors[arrayID].end(), T());
+                 if (requiresNumericalData()) std::transform(input.begin(), input.end(),
+-                               inputVectors[context].begin(),
++                               inputVectors[arrayID].begin(),
+                                [](double value) { return static_cast<T>(value); });
+                 if (callback) callback(true, tag);
+             });
+@@ -730,7 +731,7 @@
+                     accumulate ? rawOutput[arrayID][row] : 0);
+             return;
+         }
+-        auto& inputVector = inputVectors[context];
++        auto& inputVector = inputVectors[arrayID];
+         auto& outputVector = outputVectors[arrayID];
+         auto& matrix = matrixData[context];
+ 
+@@ -1004,12 +1005,11 @@
+     }
+ 
+     bool validOperandContext(uint32_t arrayID, uint32_t operandBank) const {
+-        return arrayID < numArrays && operandBank == 0;
++        return arrayID < numArrays && operandBank < (precisionEnabled ? 1u : operandContextBanks);
+     }
+ 
+     size_t operandIndex(uint32_t arrayID, uint32_t operandBank) const {
+-        (void)operandBank;  // Nonzero bank IDs are rejected by request validation.
+-        return arrayID;
++        return size_t(operandBank) * numArrays + arrayID;
+     }
+ 
+     void printValue(const T& value) {
+--- a/src/sst/elements/golem/attention/reuseWindowGemm.h
++++ b/src/sst/elements/golem/attention/reuseWindowGemm.h
+@@ -63,6 +63,11 @@
+         return !admission_ || admission_(kBase_,kCount_);
+     }
+     void trace(uint32_t core,uint32_t epoch,uint32_t stage,const char* name) const {
++        if (doubleB_)
++            std::printf("[TU_B_DOUBLE_BUFFER] core=%u task=%u semantics=%u overlap=%llu a_reuse_wait=%llu bank1_launches=%llu group_launches=%llu\n",
++                core, epoch, unsigned(semantics_), (unsigned long long)bProgramOverlap_,
++                (unsigned long long)aReuseWait_, (unsigned long long)bankOneLaunches_,
++                (unsigned long long)groupLaunches_);
+         if(waitDiagnosis_){
+             std::printf("[GEMM_WAIT_DIAG] core=%u task=%u stage=%u acquire_dma_or_forward=%llu acquire_local_ack=%llu acquire_local_not_inflight=%llu acquire_slot_mismatch=%llu acquire_ready_transition=%llu matrix_ack=%llu matrix_array_busy=%llu matrix_lease_or_preparation=%llu matrix_retry_or_transition=%llu\n",
+                 core,epoch,stage,(unsigned long long)acquireReasons_[0],(unsigned long long)acquireReasons_[1],
+@@ -150,6 +155,9 @@
+         groups_=rows_>32?option("GOLEM_REUSE_WINDOW_ARRAY_GROUPS",2,1,2):1;
+         scatterWave_=rows_>32 && option("GOLEM_REUSE_WINDOW_SCATTER_WAVE",0,0,1);
+         if(scatterWave_)groups_=2;
++        doubleB_ = mappedScratch && (scatterWave_ || groups_ == 1) &&
++            option("GOLEM_EXPERIMENT_TU_DOUBLE_B", 0, 0, 1);
++        bProgramOverlap_ = aReuseWait_ = bankOneLaunches_ = 0;
+         earlyA_=option("GOLEM_REUSE_WINDOW_EARLY_A",0,0,1);
+         lateLease_=option("GOLEM_REUSE_WINDOW_LATE_LEASE",0,0,1);
+         if(boundaryLease_){lateLease_=true;earlyA_=true;}
+@@ -192,10 +200,12 @@
+                 s.ready?4:s.dma?0:s.pending?1:2;
+             ++acquireReasons_[reason];
+         }
++        if (doubleB_ && phase_ == 3 && pending_ && (remaining_[0] || remaining_[1]))
++            ++bProgramOverlap_;
+         if(waitDiagnosis_ && phase_==3){
+             const size_t reason=pending_?0:
+                 ((acquire_ && !leaseHeld_)?2:
+-                 ((remaining_[group_] || (scatterWave_ && remaining_[1]))?1:3));
++                 ((!doubleB_ && (remaining_[group_] || (scatterWave_ && remaining_[1])))?1:3));
+             ++matrixReasons_[reason];
+         }
+         if(leaseHeld_ && !computing())++heldIdle_;
+@@ -427,17 +437,28 @@
+     void programB(){
+         phase_=3;
+         if(!acquireArrays()){schedule([this]{programB();});return;}
+-        if(remaining_[group_] || (scatterWave_ && remaining_[1])){++waitArray_;schedule([this]{programB();});return;}pending_=true;
++        if (!doubleB_ && (remaining_[group_] || (scatterWave_ && remaining_[1]))) {
++            ++waitArray_;
++            schedule([this]{programB();});
++            return;
++        }
++        pending_=true;
+         const uint64_t submitted=cycle_;
+         // One broadcast to the existing 64 arrays, followed by two scatter/MAC
+         // waves. No second matrix programming pass or operand context.
+-        if(!te_->programGemmMatrixGroupClassBankAsync(scatterWave_?arrays_:groupArrays(),0,matrix_,2,semantics_==Semantics::Projection?AttentionClusterTrafficClass::ProjectionWeights:
++        if(!te_->programGemmMatrixGroupClassBankAsync(scatterWave_?arrays_:groupArrays(),matrixBank(),matrix_,2,semantics_==Semantics::Projection?AttentionClusterTrafficClass::ProjectionWeights:
+             (semantics_==Semantics::AttentionQk?AttentionClusterTrafficClass::QkKMatrix:AttentionClusterTrafficClass::PvVMatrix),++tag_,cycle_,
+             [this,submitted](bool ok,uint64_t){pending_=false;if(!ok){finish(false);return;}groupProgram_+=cycle_-submitted;schedule([this]{programA();});})){
+             pending_=false;schedule([this]{programB();});}
+     }
+     void programA(){
+         phase_=4;
++        // A and C are shared by both B banks. Preserve each wave's K order.
++        if (doubleB_ && remaining_[group_]) {
++            ++aReuseWait_;
++            schedule([this]{programA();});
++            return;
++        }
+         if(scatterWave_ && group_==1 && cycle_<secondGroupReady_){schedule([this]{programA();});return;}
+         if(!(inputPrefetch_?inputSlots_[preparedSeq_%2].ready:inputReady_)){++waitA_;schedule([this]{programA();});return;}
+         uint32_t begin=groups_==2?group_*32:0,end=groups_==2?std::min(begin+32,rows_):rows_;
+@@ -451,10 +472,11 @@
+     void launch(){
+         phase_=5;
+         auto ids=groupArrays();uint32_t group=group_,rows=ids.size();remaining_[group]=rows;const uint64_t launched=cycle_;
+-        if(!te_->launchGemmArrayGroupActiveBank(ids,0,(kBase_+k_ || initial_)?1:0,64,cycle_,
++        if(!te_->launchGemmArrayGroupActiveBank(ids,matrixBank(),(kBase_+k_ || initial_)?1:0,64,cycle_,
+             [this,group,rows,launched](uint32_t,uint64_t){if(!--remaining_[group])groupCompute_+=(cycle_-launched)*rows;})){
+             remaining_[group]=0;schedule([this]{launch();});return;}
+         ++groupLaunches_;
++        bankOneLaunches_ += matrixBank() != 0;
+         if(scatterWave_ && group==0)secondGroupReady_=cycle_+scatterDelay_;
+         if(++group_<groups_){schedule([this]{if(scatterWave_)programA();else programB();});return;}
+         ++launches_;matrix_.clear();inputValues_.clear();
+@@ -522,6 +544,9 @@
+     uint32_t preparedSeq_=~uint32_t(0),phase_=0;
+     std::array<uint64_t,9> phases_{};
+     bool waitDiagnosis_=false;
++    bool doubleB_ = false;
++    uint64_t bProgramOverlap_ = 0, aReuseWait_ = 0, bankOneLaunches_ = 0;
++    uint32_t matrixBank() const { return doubleB_ ? k_ % 2 : 0; }
+     std::array<uint64_t,5> acquireReasons_{};
+     std::array<uint64_t,4> matrixReasons_{};
+     uint64_t activeCycles_=0,waitDma_=0,waitGm_=0,waitA_=0,waitArray_=0,waitOutput_=0;

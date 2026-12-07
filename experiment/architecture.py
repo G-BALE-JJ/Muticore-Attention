@@ -93,3 +93,60 @@ PREFILL_ENVIRONMENT = {
     'GOLEM_CRITICAL_PATH_TRACE': '1',
     'GOLEM_RESOURCE_TRACE_DOMAINS': 'array',
 }
+
+LTCM_BASE_CONFIG = {
+    'ltcm_policy': 'fixed',
+    'ltcm_segments': 0,
+    'ltcm_ffn_admission': 'off',
+    'ltcm_admission': 'existing',
+    'ltcm_logits_prefetch': 0,
+    'ltcm_overlap_down_reads': False,
+    'ltcm_attention_admission': 'off',
+    'ltcm_attention_directory_headroom': 16,
+    'ltcm_attention_retry_cycles': 64,
+    'ltcm_worker_release': False,
+    'ltcm_deadline_prefetch': False,
+    'ltcm_fast_single_frame': True,
+    'ltcm_balance_vectors': False,
+}
+
+PREFILL_LTCM_CONFIG = {
+    'ltcm_policy': 'segmented',
+    'ltcm_segments': 8,
+    'ltcm_ffn_admission': 'joint',
+    'ltcm_projection_groups': True,
+    'ltcm_admission': 'all',
+    'ltcm_overlap_down_reads': True,
+    'ltcm_attention_admission': 'headroom',
+    'ltcm_prefill_residency': True,
+    'ltcm_prefill_handoff': False,
+    'ltcm_adaptive_handoff': False,
+    'ltcm_peer_activations': True,
+    'ltcm_peer_down_stream': True,
+    'ltcm_prefill_tile_stream': True,
+    'ltcm_prefill_direct_a': True,
+    'ltcm_prefill_precise_a': True,
+    'ltcm_prefill_producer_a': True,
+    'ltcm_prefill_a_window': True,
+    'ltcm_prefill_defer_window_c': True,
+    'ltcm_prefill_kv_release': True,
+    'ltcm_prefill_exchanges': True,
+    'ltcm_prefill_protect': True,
+    'ltcm_prefill_delayed_exchanges': True,
+    'ltcm_prefill_exchange_window': 'reused',
+    'ltcm_dma_landing_reuse': True,
+    'ltcm_timeline': True,
+}
+
+
+# Same-build end-to-end acceptance on S512 and S1024.
+PREFILL_SELECTED_CONFIG = {
+    'prefill_memory_policy': 'reuse-reclaim-kv',
+    'ltcm_prefill_norm_tiles': True,
+    'ltcm_prefill_track_a_tiles': True,
+    'ltcm_prefill_graph_a_reuse': True,
+    'ltcm_prefill_retry_down_window': True,
+    'ltcm_prefill_timed_kv': True,
+    'ltcm_down_b_read_order': True,
+    'ltcm_down_private_c': True,
+}

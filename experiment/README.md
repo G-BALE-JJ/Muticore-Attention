@@ -1,8 +1,8 @@
 # Prefill / Decode Hybrid 实验区
 
-2026-11-17 起标准模型默认入口为 `python3 experiment/run.py --prompt LENGTH --out PATH`，所有长度统一选择 `final_share_scatter`；等价入口 `prefill_optimized.py`。固定 16 workers / H2048 / L2，保留 1 个 Decode 步用于验收，可通过 `--decode` 指定。旧文档中的自定义模型、backend、manager 配置命令须加 `--legacy`。Python `run()` API 行为不变。
+标准模型入口为 `python3 experiment/run.py --prompt LENGTH --out PATH`，配置为 16 workers、H2048、L2，默认执行纯 Prefill。纯 Prefill 基线启用动态 LTCM、按块交接、图级 A 复用、同核 Down 按需回收、按消费时机安排的 K/V 预取，以及成对采用的 Down B 消费顺序和 TE 私有 C。 [统一配置](architecture.py) · [策略审查与验收](results/prefill_baseline_20261207/REPORT_ZH.md)
 
-已验收 S256/S512/S1024；S1024 有 0.83% 性能退化仍保留统一策略。未整除分块的 FFN 尾形状保留原完整 K 路径，尚未做完整数值验收。
+`--decode N` 指定追加的 Decode 步数，标准混合请求使用固定 LTCM 配置和已选的 `parallel_n_prefetch` GEMV。自定义模型、backend 和 manager 数量使用 `--legacy`。`python3 experiment/prefill_experiment.py` 提供历史内存策略对照。已移出的 Prefill 分支使用归档数据复算。GEMM、Attention、GQA 和原生 Prefill 的四阶段测试由各自的 `test/<阶段>/baseline.json` 定义。 [归档说明](results/prefill_baseline_20261207/REPORT_ZH.md)
 
 当前架构为 **TE + SFU v5（2026-11-09）**，已替换旧 TE/SFU 实现。
 标准模型参数、NoC 带宽和 Prefill 调度配置集中在 [architecture.py](architecture.py)。每次运行记录当前源码和加载库的哈希到 `provenance.json`。历史验收和冻结库随带日期的实验目录一起归档。
@@ -23,7 +23,7 @@ RMSNorm → Gate/Up → SiLU×Up → Down/残差 → final RMSNorm → LM head �
 python3 experiment/decode_gemv.py --k 128 --n 16384 --tu-limit 64
 ```
 
-默认 `parallel_n_prefetch`、真实 NoC/HBM。`--tu-limit 1..64` 控制每 worker 的软件 TU 分配预算，物理资源保持 64 TU。运行 `python3 experiment/check.py decode` 可在 `experiment/results/decode/` 生成当前验收。原完整图入口的默认 `serial_n` 保留；可显式加 `--decode-mapping parallel_n_prefetch --decode-tu-limit 64`。
+默认 `parallel_n_prefetch`、真实 NoC/HBM。`--tu-limit 1..64` 控制每 worker 的软件 TU 分配预算，物理资源保持 64 TU。运行 `python3 experiment/check.py decode` 可在 `experiment/results/decode/` 生成当前验收。低层 `run.py --legacy` 默认为 `serial_n`，可显式加 `--decode-mapping parallel_n_prefetch --decode-tu-limit 64`。
 
 ## 拓扑和运行模式
 

@@ -12,6 +12,14 @@ struct TileEngineAPI {
  struct Array {std::vector<double> b,a,c;bool busy=false;};
  std::map<uint32_t,Array> arrays;uint64_t now=0,attempts=0,drains=0,restores=0;
  std::vector<std::pair<uint64_t,std::function<void()>>> pending;
+ bool beginProjectionPartialBuffer(size_t){return false;}
+ void endProjectionPartialBuffer(){assert(false);}
+ bool readProjectionPartial(uint64_t,size_t,uint64_t,std::vector<uint8_t>&,uint64_t&){
+  assert(false);return false;
+ }
+ bool writeProjectionPartial(uint64_t,const std::vector<uint8_t>&,uint64_t,uint64_t&){
+  assert(false);return false;
+ }
  bool accept(){return ++attempts%7!=0;}
  void step(uint64_t t){now=t;for(size_t i=pending.size();i-->0;)if(pending[i].first<=t){auto cb=std::move(pending[i].second);pending.erase(pending.begin()+i);cb();}}
  bool programGemmMatrixGroupClassBankAsync(const std::vector<uint32_t>& ids,uint32_t,const std::vector<double>& b,size_t,

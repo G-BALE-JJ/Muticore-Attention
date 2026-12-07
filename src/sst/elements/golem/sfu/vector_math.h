@@ -3,6 +3,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <vector>
 
 #include <sst/elements/golem/fp16.h>
@@ -32,6 +33,9 @@ struct SFUVectorRequest {
     uint32_t coefficientStride = 0;
     uint32_t coefficientOffset = 0;
     float epsilon = 1.0e-6f;
+    // Export consecutive columns from the existing FP16 output staging SRAM.
+    // The writer retains one transfer credit until its destination ACK.
+    std::function<void(size_t, size_t, const std::vector<double>&, std::function<void()>)> writeColumns;
 };
 
 inline float vectorFp16Value(double value) {

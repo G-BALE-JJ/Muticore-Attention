@@ -1,0 +1,324 @@
+[
+  {
+    "name": "s512-reused",
+    "ttft_cycles": 4874212,
+    "first_cycle": 1,
+    "token_cycle": 4874213,
+    "allocator_end_cycle": 4874245,
+    "mean_allocated_percent": 43.429387563897826,
+    "mean_requested_percent": 43.402091049355384,
+    "peak_global_percent": 94.27490234375,
+    "time_global_occupancy_below_25_percent": 43.89127924677876,
+    "time_global_occupancy_at_least_75_percent": 27.616402405147745,
+    "time_global_occupancy_at_least_90_percent": 12.649326701423737,
+    "peak_global_cycle": 1582608,
+    "critical_layer_end_cycles": [
+      2036118,
+      4027220
+    ],
+    "bin_max_full_directory_worker_time_percent": 1.8901313089864586,
+    "time_weighted_role_percent": {
+      "activation": 5.6201924731067425,
+      "weight": 1.6332326998325897,
+      "accumulator": 2.709956324374522,
+      "score": 0.0011796428020698524,
+      "kv": 5.33151410010127,
+      "dma": 0.7094416254929707,
+      "output": 26.75570215287171,
+      "cohort": 0.6681685453159532
+    },
+    "full_directory_worker_time_percent": 0.007971801390665815,
+    "full_with_128_free_worker_time_percent": 0.007971801390665815,
+    "workers": [
+      {
+        "worker": 0,
+        "times_of_page_events": 121144,
+        "mean_pages": 242.039246754142,
+        "summary_peak_pages": 500,
+        "full_directory_cycles": 604,
+        "full_directory_free_128_cycles": 604
+      },
+      {
+        "worker": 1,
+        "times_of_page_events": 59233,
+        "mean_pages": 234.05884705055914,
+        "summary_peak_pages": 500,
+        "full_directory_cycles": 332,
+        "full_directory_free_128_cycles": 332
+      },
+      {
+        "worker": 2,
+        "times_of_page_events": 105416,
+        "mean_pages": 234.56326273867447,
+        "summary_peak_pages": 500,
+        "full_directory_cycles": 379,
+        "full_directory_free_128_cycles": 379
+      },
+      {
+        "worker": 3,
+        "times_of_page_events": 59672,
+        "mean_pages": 228.40388456636683,
+        "summary_peak_pages": 496,
+        "full_directory_cycles": 445,
+        "full_directory_free_128_cycles": 445
+      },
+      {
+        "worker": 4,
+        "times_of_page_events": 105896,
+        "mean_pages": 233.15643308087544,
+        "summary_peak_pages": 500,
+        "full_directory_cycles": 998,
+        "full_directory_free_128_cycles": 998
+      },
+      {
+        "worker": 5,
+        "times_of_page_events": 56892,
+        "mean_pages": 230.14917529233443,
+        "summary_peak_pages": 500,
+        "full_directory_cycles": 902,
+        "full_directory_free_128_cycles": 902
+      },
+      {
+        "worker": 6,
+        "times_of_page_events": 105716,
+        "mean_pages": 234.26654811075102,
+        "summary_peak_pages": 496,
+        "full_directory_cycles": 498,
+        "full_directory_free_128_cycles": 498
+      },
+      {
+        "worker": 7,
+        "times_of_page_events": 59581,
+        "mean_pages": 224.85601118703906,
+        "summary_peak_pages": 496,
+        "full_directory_cycles": 2059,
+        "full_directory_free_128_cycles": 2059
+      },
+      {
+        "worker": 8,
+        "times_of_page_events": 118611,
+        "mean_pages": 220.0164488126491,
+        "summary_peak_pages": 496,
+        "full_directory_cycles": 0,
+        "full_directory_free_128_cycles": 0
+      },
+      {
+        "worker": 9,
+        "times_of_page_events": 60633,
+        "mean_pages": 211.03579183671124,
+        "summary_peak_pages": 480,
+        "full_directory_cycles": 0,
+        "full_directory_free_128_cycles": 0
+      },
+      {
+        "worker": 10,
+        "times_of_page_events": 108932,
+        "mean_pages": 213.10759031408563,
+        "summary_peak_pages": 484,
+        "full_directory_cycles": 0,
+        "full_directory_free_128_cycles": 0
+      },
+      {
+        "worker": 11,
+        "times_of_page_events": 65028,
+        "mean_pages": 203.01604115701164,
+        "summary_peak_pages": 456,
+        "full_directory_cycles": 0,
+        "full_directory_free_128_cycles": 0
+      },
+      {
+        "worker": 12,
+        "times_of_page_events": 109752,
+        "mean_pages": 218.20709193609142,
+        "summary_peak_pages": 492,
+        "full_directory_cycles": 0,
+        "full_directory_free_128_cycles": 0
+      },
+      {
+        "worker": 13,
+        "times_of_page_events": 60546,
+        "mean_pages": 208.60659364016172,
+        "summary_peak_pages": 480,
+        "full_directory_cycles": 0,
+        "full_directory_free_128_cycles": 0
+      },
+      {
+        "worker": 14,
+        "times_of_page_events": 105679,
+        "mean_pages": 217.03450937300224,
+        "summary_peak_pages": 496,
+        "full_directory_cycles": 0,
+        "full_directory_free_128_cycles": 0
+      },
+      {
+        "worker": 15,
+        "times_of_page_events": 58010,
+        "mean_pages": 205.21795338405468,
+        "summary_peak_pages": 468,
+        "full_directory_cycles": 0,
+        "full_directory_free_128_cycles": 0
+      }
+    ]
+  },
+  {
+    "name": "s1024-reused",
+    "ttft_cycles": 10095597,
+    "first_cycle": 1,
+    "token_cycle": 10095598,
+    "allocator_end_cycle": 10095622,
+    "mean_allocated_percent": 50.604998695000795,
+    "mean_requested_percent": 50.593399360666936,
+    "peak_global_percent": 85.83984375,
+    "time_global_occupancy_below_25_percent": 27.765401095150686,
+    "time_global_occupancy_at_least_75_percent": 38.2402150165067,
+    "time_global_occupancy_at_least_90_percent": 0.0,
+    "peak_global_cycle": 3674806,
+    "critical_layer_end_cycles": [
+      4518147,
+      9214641
+    ],
+    "bin_max_full_directory_worker_time_percent": 21.800094096671952,
+    "time_weighted_role_percent": {
+      "activation": 9.943200652689237,
+      "weight": 1.153968483174986,
+      "accumulator": 1.8890368214750883,
+      "score": 0.011638783111804829,
+      "kv": 4.513044916000881,
+      "dma": 0.4602854440065555,
+      "output": 32.18103378214386,
+      "cohort": 0.4527898123983839
+    },
+    "full_directory_worker_time_percent": 1.4421398259062836,
+    "full_with_128_free_worker_time_percent": 0.2530280031978297,
+    "workers": [
+      {
+        "worker": 0,
+        "times_of_page_events": 280896,
+        "mean_pages": 266.53191584410513,
+        "summary_peak_pages": 444,
+        "full_directory_cycles": 174622,
+        "full_directory_free_128_cycles": 12972
+      },
+      {
+        "worker": 1,
+        "times_of_page_events": 118537,
+        "mean_pages": 261.1067957645298,
+        "summary_peak_pages": 448,
+        "full_directory_cycles": 110124,
+        "full_directory_free_128_cycles": 12313
+      },
+      {
+        "worker": 2,
+        "times_of_page_events": 245219,
+        "mean_pages": 258.3704001853481,
+        "summary_peak_pages": 444,
+        "full_directory_cycles": 276274,
+        "full_directory_free_128_cycles": 54825
+      },
+      {
+        "worker": 3,
+        "times_of_page_events": 130246,
+        "mean_pages": 256.7214641194572,
+        "summary_peak_pages": 452,
+        "full_directory_cycles": 143651,
+        "full_directory_free_128_cycles": 39581
+      },
+      {
+        "worker": 4,
+        "times_of_page_events": 240723,
+        "mean_pages": 258.62091900062967,
+        "summary_peak_pages": 440,
+        "full_directory_cycles": 183626,
+        "full_directory_free_128_cycles": 18829
+      },
+      {
+        "worker": 5,
+        "times_of_page_events": 125833,
+        "mean_pages": 257.09467067673165,
+        "summary_peak_pages": 450,
+        "full_directory_cycles": 123705,
+        "full_directory_free_128_cycles": 28980
+      },
+      {
+        "worker": 6,
+        "times_of_page_events": 245212,
+        "mean_pages": 255.7777574718959,
+        "summary_peak_pages": 442,
+        "full_directory_cycles": 137723,
+        "full_directory_free_128_cycles": 9886
+      },
+      {
+        "worker": 7,
+        "times_of_page_events": 129353,
+        "mean_pages": 254.8295971996505,
+        "summary_peak_pages": 450,
+        "full_directory_cycles": 107169,
+        "full_directory_free_128_cycles": 13088
+      },
+      {
+        "worker": 8,
+        "times_of_page_events": 244335,
+        "mean_pages": 259.19480363568397,
+        "summary_peak_pages": 442,
+        "full_directory_cycles": 119633,
+        "full_directory_free_128_cycles": 21471
+      },
+      {
+        "worker": 9,
+        "times_of_page_events": 112805,
+        "mean_pages": 259.5295555082082,
+        "summary_peak_pages": 450,
+        "full_directory_cycles": 34680,
+        "full_directory_free_128_cycles": 10835
+      },
+      {
+        "worker": 10,
+        "times_of_page_events": 251363,
+        "mean_pages": 258.32847983135616,
+        "summary_peak_pages": 444,
+        "full_directory_cycles": 209742,
+        "full_directory_free_128_cycles": 16111
+      },
+      {
+        "worker": 11,
+        "times_of_page_events": 123535,
+        "mean_pages": 257.97006734718116,
+        "summary_peak_pages": 450,
+        "full_directory_cycles": 82187,
+        "full_directory_free_128_cycles": 27154
+      },
+      {
+        "worker": 12,
+        "times_of_page_events": 241627,
+        "mean_pages": 262.19017032870863,
+        "summary_peak_pages": 444,
+        "full_directory_cycles": 99451,
+        "full_directory_free_128_cycles": 44590
+      },
+      {
+        "worker": 13,
+        "times_of_page_events": 115168,
+        "mean_pages": 259.5797766095457,
+        "summary_peak_pages": 450,
+        "full_directory_cycles": 104769,
+        "full_directory_free_128_cycles": 15489
+      },
+      {
+        "worker": 14,
+        "times_of_page_events": 258860,
+        "mean_pages": 259.8680529739846,
+        "summary_peak_pages": 442,
+        "full_directory_cycles": 285400,
+        "full_directory_free_128_cycles": 59321
+      },
+      {
+        "worker": 15,
+        "times_of_page_events": 123627,
+        "mean_pages": 259.84706659744836,
+        "summary_peak_pages": 450,
+        "full_directory_cycles": 136726,
+        "full_directory_free_128_cycles": 23270
+      }
+    ]
+  }
+]

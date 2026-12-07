@@ -17,4 +17,55 @@ struct ResidentTensor {
  uint64_t offset(uint64_t a)const{uint64_t x=a-address;return ((x/rs)*cols+(x%rs)/cs)*elem;}
  uint64_t size()const{return rows*cols*elem;}
 };
+
+enum class PrefillInputSource { Hbm, PackedLtcm, StridedLtcm, Mixed, HbmInRowGaps };
+
+struct PrefillInputPlacement {
+ PrefillInputSource source;
+ uint64_t local = 0;
+};
+
+inline PrefillInputPlacement prefillInputPlacement(const std::vector<ResidentTensor>& live,
+    uint64_t source, uint64_t rows, uint64_t stride)
+{
+ constexpr uint64_t rowBytes = 128;
+ const auto end = source + (rows - 1) * stride + rowBytes;
+ std::vector<const ResidentTensor*> overlaps;
+ bool covered = false;
+ for (const auto& view : live) {
+  if (view.elem != 2 || end <= view.address ||
+      source >= view.address + (view.rows - 1) * view.rs + (view.cols - 1) * view.cs + 2)
+   continue;
+  overlaps.push_back(&view);
+  if (!view.covers(source, rows, 64, stride, 2, 2)) continue;
+  covered = true;
+  const auto offset = view.offset(source);
+  bool packed = true;
+  for (uint64_t row = 0; row < rows && packed; ++row)
+   packed = view.offset(source + row * stride) == offset + row * rowBytes &&
+            view.offset(source + row * stride + rowBytes - 2) == offset + (row + 1) * rowBytes - 2;
+  if (packed) return {PrefillInputSource::PackedLtcm, view.local + offset};
+ }
+ if (covered) return {PrefillInputSource::StridedLtcm};
+ if (overlaps.empty()) return {PrefillInputSource::Hbm};
+
+ bool hbm = false;
+ bool local = false;
+ for (uint64_t row = 0; row < rows; ++row) {
+  for (uint64_t byte = 0; byte < rowBytes; byte += 2) {
+   const auto address = source + row * stride + byte;
+   bool resident = false;
+   for (const auto* view : overlaps) {
+    if (view->covers(address, 1, 1, 2, 2, 2)) {
+     resident = true;
+     break;
+    }
+   }
+   local |= resident;
+   hbm |= !resident;
+   if (local && hbm) return {PrefillInputSource::Mixed};
+  }
+ }
+ return {local ? PrefillInputSource::StridedLtcm : PrefillInputSource::HbmInRowGaps};
+}
 }

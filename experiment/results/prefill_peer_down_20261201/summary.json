@@ -1,0 +1,103 @@
+{
+  "control": {
+    "ttft_cycles": 4874212,
+    "hbm_read_bytes": 1630954496,
+    "hbm_write_bytes": 72976900,
+    "tu_busy_cycles": 996057088.0,
+    "bitwise_tensors": 14489,
+    "local_tasks": 32,
+    "first_mac_before_last_local_write": 0,
+    "last_local_write_minus_first_mac_cycles": {
+      "count": 32,
+      "min": -1148,
+      "median": -732.0,
+      "max": -528
+    },
+    "activation_wait_cycles_per_task": {
+      "count": 32,
+      "min": 0,
+      "median": 0.0,
+      "max": 0
+    },
+    "last_write_to_earliest_final_read_cycles": {
+      "count": 32,
+      "min": 265153,
+      "median": 269470.5,
+      "max": 272620
+    },
+    "last_read_to_close_cycles": {
+      "count": 8192,
+      "min": 664,
+      "median": 35111.0,
+      "max": 70334
+    },
+    "close_to_physical_free_cycles": {
+      "count": 8192,
+      "min": 0,
+      "median": 127.5,
+      "max": 255
+    },
+    "physical_free_to_next_reserve_cycles": {
+      "count": 4044,
+      "min": 190875,
+      "median": 982062.0,
+      "max": 1230820
+    }
+  },
+  "stream": {
+    "ttft_cycles": 4759914,
+    "hbm_read_bytes": 1630467584,
+    "hbm_write_bytes": 72993284,
+    "tu_busy_cycles": 996057088.0,
+    "bitwise_tensors": 14489,
+    "local_tasks": 32,
+    "first_mac_before_last_local_write": 32,
+    "last_local_write_minus_first_mac_cycles": {
+      "count": 32,
+      "min": 12624,
+      "median": 13886.5,
+      "max": 14644
+    },
+    "activation_wait_cycles_per_task": {
+      "count": 32,
+      "min": 0,
+      "median": 0.0,
+      "max": 0
+    },
+    "last_write_to_earliest_final_read_cycles": {
+      "count": 32,
+      "min": 251129,
+      "median": 256844.0,
+      "max": 259544
+    },
+    "last_read_to_close_cycles": {
+      "count": 8192,
+      "min": 647,
+      "median": 35023.5,
+      "max": 70306
+    },
+    "close_to_physical_free_cycles": {
+      "count": 8192,
+      "min": 0,
+      "median": 127.5,
+      "max": 256
+    },
+    "physical_free_to_next_reserve_cycles": {
+      "count": 4072,
+      "min": 246111,
+      "median": 987882.0,
+      "max": 1565641
+    }
+  },
+  "matched_down_first_mac_advance_cycles": {
+    "count": 32,
+    "min": 11406,
+    "median": 16950.0,
+    "max": 36170
+  },
+  "control_matches_reference": {
+    "trace.csv.tasks.csv": true,
+    "trace.csv.admission.csv": true,
+    "trace.csv.ltcm.csv": true
+  }
+}

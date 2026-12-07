@@ -17,17 +17,9 @@
 
 SST 微测先通过 512 页碎片与跨段读写，在 cycle 1,641 结束。接着构造 43 个有效目录项，其中 16 个是 DMA。旧门槛拒绝 5 个可选输出，按当前 DMA 占用计算余量后获准。目录占用到 48 项，后续工作区按 16 项余量检查被拒。同周期关闭 16 个 DMA 对象，计数立即扣除，工作区在第一个真实目录回收后获得分配。全部排空在 cycle 1,882 完成。Python 回归 36 项通过。
 
-## 复现
+## 统计口径
 
-在项目根目录执行。以下是 S1024 候选命令，S512 使用对应的独立 oracle。
-
-```bash
-export HYBRID_BUILD_DIRECTORY="$PWD/experiment/results/ltcm_dma_credit_20261127/build"
-python3 experiment/run.py --prompt 1024 --decode 1 \
-  --source /data/jjgong/.ltcm-eval.a0JKrX/s1024-fixed_source \
-  --out /tmp/ltcm-s1024-dma-credit --ltcm segmented --ltcm-ffn-admission joint \
-  --ltcm-attention-admission dma-credit --ltcm-timeline
-```
+原复现命令使用的输入已随 2026-11-25 运行目录清理。实验汇总仍可查阅。[DMA 准入汇总](../experiment/results/ltcm_dma_credit_20261127/summary.json)
 
 `trace.csv.ltcm.csv.dma.csv` 统计每个 worker、每个阶段的 DMA 队头申请失败周期，区分 allocator 忙、目录、页和段数。这些是可跨 worker 相加的 core-cycles。必需工作区统计从逐任务准入轨迹提取首次被拒到最终 grant 的间隔。PV、score、P/scale 的申请计数按任务和输出角色统计，P 与 scale 使用同一笔 Softmax 申请。
 

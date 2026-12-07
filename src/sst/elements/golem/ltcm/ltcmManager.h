@@ -54,6 +54,7 @@ public:
                          const std::vector<Request>& progress = {},
                          Progress mode = Progress::Check) = 0;
     virtual bool hasReclaimableObject() const = 0;
+    virtual uint64_t reclaimedFrames() const = 0;
     virtual DirectoryLimit directoryLimit() const = 0;
     virtual size_t liveDmaEntries() const = 0;
     virtual bool canReserve() const = 0;
@@ -69,6 +70,7 @@ public:
     virtual void report(std::ostream& out, unsigned worker) const = 0;
     virtual void enableTrace(const std::string& path) = 0;
     virtual void directorySnapshot(std::ostream& out) const = 0;
+    virtual void frameSnapshot(std::ostream& out) const = 0;
 };
 
 class LTCMPageManager final : public LTCMManager {
@@ -88,6 +90,7 @@ public:
                  const std::vector<Request>& progress = {},
                  Progress mode = Progress::Check) override;
     bool hasReclaimableObject() const override;
+    uint64_t reclaimedFrames() const override { return reclaimedFrames_; }
     DirectoryLimit directoryLimit() const override { return directoryLimit_; }
     size_t liveDmaEntries() const override { return liveDmaEntries_; }
     bool canReserve() const override { return cycle_ >= allocationAvailable_; }
@@ -103,6 +106,7 @@ public:
     void report(std::ostream& out, unsigned worker) const override;
     void enableTrace(const std::string& path) override;
     void directorySnapshot(std::ostream& out) const override;
+    void frameSnapshot(std::ostream& out) const override;
 
 private:
     struct Run { unsigned first = 0, count = 0; };
@@ -150,6 +154,7 @@ private:
     size_t liveDmaEntries_ = 0;
     uint64_t cycle_ = 0, allocationAvailable_ = 0, lookupAvailable_ = 0;
     uint64_t occupiedArea_ = 0, payloadArea_ = 0;
+    uint64_t reclaimedFrames_ = 0;
     uint64_t allocations_ = 0, closes_ = 0, contiguousMisses_ = 0;
     uint64_t capacityMisses_ = 0, directoryMisses_ = 0, segmentMisses_ = 0;
     uint64_t grantCycles_ = 0, maxGrantCycles_ = 0, multiRunObjects_ = 0;

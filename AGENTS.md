@@ -1,5 +1,7 @@
 # Project reporting conventions
 
+- 2026-12-07 standard pure Prefill policy is centralized in `experiment/architecture.py`. It combines the accepted segmented LTCM and `reuse-reclaim-kv` configuration with the paired Down B-read ordering and TE-private C policy. Use `experiment/run.py` for the standard model and `experiment/prefill_experiment.py` for historical memory controls. Retired branches, replay scripts, and end-to-end checks are documented in `experiment/results/prefill_baseline_20261207/REPORT_ZH.md`.
+
 - 2026-11-17 default policy: `experiment/run.py` CLI and `experiment/prefill_optimized.py` select final_share_scatter for every prompt length, with the standard H2048/L2/16-worker shape. No shape-dependent baseline selection. Custom low-level CLI uses `--legacy`; Python run() API unchanged. S256/S512/S1024 acceptance: `experiment/prefill_generalization_20261117/REPORT.md`; S1024 regresses 0.83% but remains selected by user direction. Other lengths are unvalidated; ineligible FFN tails preserve original full-K descriptors.
 
 - Report all new accelerator latency measurements, targets, comparisons, tables, and progress updates in **cycles**. Do not convert them to ms or us.
@@ -7,6 +9,8 @@
 - Host preparation, simulation wall time, and validation wall time are separate from accelerator latency; label these explicitly if reported.
 - Preserve the original units in archived historical evidence. New reports must use cycles and state their measurement boundaries.
 - Keep fixed hardware resources and numerical contracts when evaluating software scheduling/dataflow changes. Adopt candidates using same-build paired end-to-end evidence, not isolated stage improvements.
+- State the end-to-end objective for each Prefill experiment. Compare the entire Prefill graph and report how the change affects upstream and downstream waits, LTCM occupancy and useful residency, HBM traffic, and first-token latency.
+- Map timing-relevant storage and queues to hardware resources in every simulator change. Model capacity, port and bandwidth contention, and backpressure. Any software container holding in-flight payloads must represent storage with these constraints.
 
 # Experiment artifact retention
 
@@ -47,7 +51,6 @@
 - Same-build fixed-resource formal comparison selects `--decode-mapping parallel_n_prefetch --gemv-pipeline` for the accepted S=1024, 2-layer workload. Keep `--gemv-coalesce` and `--prefill-single-row-n` disabled in that selected configuration; their formal candidates regressed.
 - Streaming uses four existing 8-KiB weight staging slots, a single operand context per TU, ready-TU launch, and unchanged per-output K accumulation order. No extra banks, ports, bandwidth or capacity.
 - Selected end-to-end latency: 55,370,794 cycles; TTFT 44,550,922; mean TPOT 5,409,936 cycles/token. Baseline: 55,665,169 / 44,550,922 / 5,557,123.5. All 66,783 tensors bitwise, KV exact, architecture audit PASS.
-- Evidence: `experiment/decode_pipeline_20261110/formal_stream_only/`; selected configuration: `experiment/decode_pipeline_20261110/selected_config.json`; report: `../docs/group_meeting_20261109/decode_pipeline_20261110/REPORT.md`. Do not generalize this adoption to all shapes or claim Prefill LM Head was improved.
 
 # Attention pipeline acceptance (2026-11-11)
 
