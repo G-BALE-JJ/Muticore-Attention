@@ -103,13 +103,13 @@ test/prefill/run.sh --check
 
 ## GitHub 与本地工作区
 
-公共仓库为 [G-BALE-JJ/Muticore-Attention](https://github.com/G-BALE-JJ/Muticore-Attention)，
+公共仓库为 [G-BALE-JJ/LLM](https://github.com/G-BALE-JJ/LLM)，
 当前维护分支为 `main`，对应 `/data/jjgong/LLM/`。`main` 延续原
 `all-gemm-reuse-window` 的提交历史；原 `softmax-update`、`all-gemm-reuse-window`
 和 `wt-huti-v0-full` 分支保留历史用途。
 
 ```bash
-git clone --branch main https://github.com/G-BALE-JJ/Muticore-Attention.git LLM
+git clone --branch main https://github.com/G-BALE-JJ/LLM.git LLM
 cd LLM
 git status -sb
 # 本地改动提交并验证后：
