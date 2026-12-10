@@ -18,6 +18,7 @@ namespace SST { namespace Golem {
 // Transfer snapshots are bounded by their GM slots, not an extra hardware cache.
 class ReuseWindowGemm {
 public:
+    static constexpr size_t privatePartialCapacity = 64 * 1024;
     enum class Semantics { Projection, AttentionQk, AttentionPv };
     using Values=std::vector<double>;
     using Loaded=std::function<void(bool,const Values&)>;
@@ -121,7 +122,7 @@ public:
                InputReady inputReady={},bool boundaryLease=false,Admission admission={},Semantics semantics=Semantics::Projection,uint32_t finalBytes=2,
                bool mappedScratch=false,InputCaptured inputCaptured={},bool streamScratch=false,
                StageInput stageInput={},Release releaseInput={},bool consumeKWindow=false,
-               OperandTrace operandTrace={},bool privatePartialC=false) {
+               OperandTrace operandTrace={},bool privatePartialC=false,size_t reservedPrivateTiles=0) {
         if(finalBytes!=2&&finalBytes!=4)throw std::invalid_argument("GEMM final width");finalBytes_=finalBytes;
         semantics_=semantics;
         rows_=rows;kTiles_=kTiles;tiles_=std::move(tiles);aBase_=aScratch;bBase_=bScratch;cBase_=cScratch;
@@ -188,7 +189,11 @@ public:
         arrays_.resize(rows);for(uint32_t i=0;i<rows;++i)arrays_[i]=i;
         const uint64_t aBytes=aWindowBytes_*(pinFirstA_?2:1);
         const uint64_t bBytes=slotCount_*8192;
-        const uint64_t cBytes=(consumeKWindow_?tiles_.size():std::min<size_t>(4,tiles_.size()))*rows_*256;
+        const auto cTiles=consumeKWindow_?tiles_.size():std::min<size_t>(4,tiles_.size());
+        if(reservedPrivateTiles && (reservedPrivateTiles>=cTiles ||
+                                   reservedPrivateTiles*rows_*256>privatePartialCapacity))
+            throw std::invalid_argument("Invalid reserved private C size");
+        const uint64_t cBytes=(cTiles-reservedPrivateTiles)*rows_*256;
         auto fits=[this,mappedScratch](uint64_t addr,uint64_t bytes){
             if (mappedScratch) return gm_->localRangeValid(addr, bytes);
             return gm_->getSize() >= 64 && addr >= gm_->getBaseAddr() &&
@@ -199,8 +204,9 @@ public:
         if(!rows || rows>64 || !kTiles || tiles_.empty() || !fits(aBase_,aBytes) || !fits(bBase_,bBytes) ||
            !fits(cBase_,cBytes) || overlaps(aBase_,aBytes,bBase_,bBytes) || overlaps(aBase_,aBytes,cBase_,cBytes) ||
            overlaps(bBase_,bBytes,cBase_,cBytes)) {done_(false);return;}
-        preferPrivateC_=privatePartialC;
-        privateCTiles_=0;
+        preferPrivateC_=privatePartialC && !reservedPrivateTiles;
+        privateCTiles_=reservedPrivateTiles;
+        compactPrivateC_=reservedPrivateTiles!=0;
         privateCRead_=privateCWrite_=continuationReadyCycle_=0;
         active_=true;pending_=false;outputWaiting_=false;nBase_=kBase_=n_=k_=0;cReadyCycle_=0;
         localRead_=localWrite_=hbmRead_=windows_=launches_=0;
@@ -323,7 +329,7 @@ private:
             schedule([this,cb=std::move(cb)]{auto data=std::move(io_);cb(data);});
             return;
         }
-        ioAddr_=cBase_+offset;io_.assign(bytes,0);offset_=0;
+        ioAddr_=cBase_+offset-(compactPrivateC_?privateCTiles_*bytes:0);io_.assign(bytes,0);offset_=0;
         readDone_=std::move(cb);schedule([this]{readChunk();});
     }
     void readChunk(){
@@ -342,8 +348,7 @@ private:
             // existing SRAM is in use, leave all C tiles in LTCM.
             preferPrivateC_=false;
             schedule([this,bytes=std::move(bytes),cb=std::move(cb)]() mutable {
-                constexpr size_t privateCBytes=64*1024;
-                const auto tiles=std::min<size_t>(nCount_,privateCBytes/bytes.size());
+                const auto tiles=std::min<size_t>(nCount_,privatePartialCapacity/bytes.size());
                 if(tiles && te_->beginProjectionPartialBuffer(tiles*bytes.size()))
                     privateCTiles_=tiles;
                 writePartialC(std::move(bytes),std::move(cb));
@@ -361,7 +366,8 @@ private:
             schedule(std::move(cb));
             return;
         }
-        write(cBase_+offset,std::move(bytes),std::move(cb));
+        const auto sharedOffset=offset-(compactPrivateC_?privateCTiles_*bytes.size():0);
+        write(cBase_+sharedOffset,std::move(bytes),std::move(cb));
     }
     void write(uint64_t addr,std::vector<uint8_t> bytes,std::function<void()> cb){
         ioAddr_=addr;io_=std::move(bytes);offset_=0;writeDone_=std::move(cb);schedule([this]{writeChunk();});
@@ -771,6 +777,7 @@ private:
     size_t fillAOffset_=0;
     std::vector<uint8_t> fillA_;
     bool parkedC_=false,preferPrivateC_=false;
+    bool compactPrivateC_=false;
     size_t privateCTiles_=0;
     uint64_t privateCRead_=0,privateCWrite_=0,continuationReadyCycle_=0;
     uint64_t inputParks_=0,inputReadyWait_=0,firstLaunchCycle_=0;

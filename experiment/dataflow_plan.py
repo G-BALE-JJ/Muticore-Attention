@@ -183,8 +183,8 @@ def write_swiglu_groups(path, tasks, resident, readers, checks, tensor):
     return len(groups)
 
 
-def write_resident_groups(path, tasks, resident, readers, checks, tensor):
-    """Share entries for adjacent views with identical local reader sets."""
+def write_resident_groups(path, tasks, resident, readers, checks, tensor, share_residual_entries=False):
+    """Share entries for adjacent views with matching local readers or residual reader roles."""
     candidates = defaultdict(dict)
     outputs = defaultdict(int)
     for producer, _ in resident:
@@ -196,38 +196,47 @@ def write_resident_groups(path, tasks, resident, readers, checks, tensor):
         users = tuple(readers[key])
         if phase or outputs[producer] != 1 or rows * cols * elem % 4096 or cs != elem:
             continue
-        if any(tasks[user][2] for user in users):
+        if any(tasks[user][2] or tasks[user][1] != worker for user in users):
             continue
         name, storage = checks[tensor(view)]
         if rs != storage.rs:
             continue
         row, col = divmod(address - storage.address, rs)
         if col + cols * elem <= rs:
-            candidates[(worker, users, name, rs, elem)][(row, col)] = (producer, rows, cols)
+            if share_residual_entries and len(users) > 1 and (tasks[producer][3], tasks[producer][16]) == (2, 3):
+                reader_key = ('roles', tuple((tasks[user][3], tasks[user][16]) for user in users))
+            else:
+                reader_key = ('tasks', users)
+            candidates[(worker, reader_key, name, rs, elem)][(row, col)] = (
+                producer, rows, cols, users[0])
 
     groups = []
-    for (_, users, _, _, elem), views in candidates.items():
+    for (_, _, _, _, elem), views in candidates.items():
         for horizontal in (True, False):
             for row, col in sorted(views):
                 if (row, col) not in views:
                     continue
-                producer, rows, cols = views[row, col]
+                producer, rows, cols, first_reader = views[row, col]
                 group = [producer]
                 positions = [(row, col)]
                 for _ in range(3):
                     row, col = (row, col + cols * elem) if horizontal else (row + rows, col)
                     neighbor = views.get((row, col))
-                    if neighbor is None or neighbor[1:] != (rows, cols):
+                    if neighbor is None or neighbor[1:3] != (rows, cols):
+                        break
+                    earliest_reader = min(first_reader, neighbor[3])
+                    if max(*group, neighbor[0]) >= earliest_reader:
                         break
                     group.append(neighbor[0])
+                    first_reader = earliest_reader
                     positions.append((row, col))
                 if len(group) > 1:
-                    groups.append((users[0], group))
+                    groups.append((first_reader, group))
                     for position in positions:
                         del views[position]
 
     with (path / 'ltcm_resident_groups.bin').open('wb') as stream:
-        stream.write(struct.pack('<2Q', 1, len(groups)))
+        stream.write(struct.pack('<2Q', 2 if share_residual_entries else 1, len(groups)))
         for first_reader, producers in sorted(groups):
             stream.write(struct.pack(f'<{len(producers) + 2}Q', first_reader, len(producers), *producers))
     return len(groups)
@@ -708,7 +717,8 @@ def plan(program,path):
             path, tasks, resident, dynamic_readers, checks, tensor)
     if dynamic and program.config.get('ltcm_prefill_residency', False):
         fusion_groups['ltcm_resident_groups'] = write_resident_groups(
-            path, tasks, resident, dynamic_readers, checks, tensor)
+            path, tasks, resident, dynamic_readers, checks, tensor,
+            share_residual_entries=program.config.get('ltcm_share_residual_entries', False))
     if dynamic and (program.config.get('ltcm_required_residency', False)
                     or program.config.get('ltcm_window_residency', False)):
         fusion_groups['ltcm_required_residency'] = write_required_residency(

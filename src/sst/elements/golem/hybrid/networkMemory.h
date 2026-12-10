@@ -1,5 +1,6 @@
 #pragma once
 #include <sst/elements/golem/hybrid/interfaceMemory.h>
+#include <sst/elements/golem/hybrid/residentTensor.h>
 #include <sst/elements/golem/ltcm/ltcm.h>
 
 namespace SST::Golem::Hybrid {
@@ -25,6 +26,11 @@ public:
                            bool profileDemand = false, bool reuseLanding = false)
         : gm_(gm), manager_(manager), prioritizeDemand_(prioritizeDemand), profileDemand_(profileDemand),
           reuseLanding_(reuseLanding) {}
+    void enableKvTrace(std::ostream& sink, std::ostream& localSink, uint32_t worker) {
+        kvTrace_ = &sink;
+        kvLocalTrace_ = &localSink;
+        worker_ = worker;
+    }
     uint64_t readBytes = 0, writeBytes = 0;
     static constexpr size_t slots=16;
     struct LandingWait {
@@ -135,12 +141,14 @@ public:
             }
             const auto span = job->spans.at(job->next++);
             if (job->next < job->spans.size()) jobs_.push_back(job);
-            issue(job, span, landing, grant);
+            const auto fragment = job->kvTrace ? ++kvFragment_ : 0;
+            const auto selectedCycle = lastTick_;
+            issue(job, span, landing, grant, fragment, selectedCycle);
         }
         if (jobs_.empty()) releaseIdleLandings();
         if(jobs_.empty() && !directReads_.empty())pumpDirectReads(false);
     }
-    void localRead(uint64_t addr, size_t n, Read cb) {
+    void localRead(uint64_t addr, size_t n, Read cb, uint64_t vSourceFill = 0) {
         if(n>gm_->localMaxRequestBytes()){
             auto data=std::make_shared<Bytes>();auto offset=std::make_shared<size_t>(0);
             auto pump=std::make_shared<Done>();*pump=[=]{
@@ -148,11 +156,20 @@ public:
                 localRead(addr+*offset,count,[=](const Bytes&b){
                     data->insert(data->end(),b.begin(),b.end());*offset+=count;
                     if(*offset<n)(*pump)();else{*pump={};cb(*data);}
-                });
+                }, vSourceFill);
             };(*pump)();return;
         }
-        local_.push_back([=]{return gm_->localReadAsync(addr,n,LocalMemoryClient::RoCC,0,
-            [cb](bool ok,uint64_t,const Bytes& b){require(ok,"GM read failed");cb(b);});});
+        const auto id = vSourceFill ? ++vSourceRead_ : 0;
+        const auto queued = lastTick_;
+        const auto tag = id ? GlobalMemoryAPI::PrefillVSourceReadTrace | id : 0;
+        local_.push_back([=]{return gm_->localReadAsync(addr,n,LocalMemoryClient::RoCC,tag,
+            [=](bool ok,uint64_t,const Bytes& b){
+                require(ok,"GM read failed");
+                if(id)
+                    *kvLocalTrace_ << worker_ << ',' << vSourceFill << ',' << id << ','
+                                   << addr << ',' << n << ',' << queued << ',' << lastTick_ << '\n';
+                cb(b);
+            });});
     }
     void localWrite(uint64_t addr, const Bytes& data, Done cb) {
         if(data.size()>gm_->localMaxRequestBytes()){
@@ -168,8 +185,8 @@ public:
             [cb](bool ok,uint64_t){require(ok,"GM write failed");cb();});});
     }
     void readMatrix(uint64_t a,uint64_t rows,uint64_t cols,uint64_t rs,uint64_t cs,uint64_t elem,Read cb,
-                    Traffic traffic={}) {
-        submit(a,rows,cols,rs,cs,elem,{},std::move(cb),{},std::move(traffic));
+                    Traffic traffic={}, uint64_t kvTrace = 0) {
+        submit(a,rows,cols,rs,cs,elem,{},std::move(cb),{},std::move(traffic),kvTrace);
     }
     void readRowsInto(uint64_t source,size_t rows,size_t rowBytes,size_t stride,uint64_t target,
                       std::function<bool()> demand,std::function<bool()> predecessorPending,Done done,
@@ -203,11 +220,13 @@ private:
     };
     struct Job {
         Bytes data;
+        MatrixTransferOrder order;
         std::vector<Span> spans;
         size_t next=0, remaining=0;
         Read read; Done write;
         Traffic traffic;
         uint64_t firstBlocked=UINT64_MAX;
+        uint64_t kvTrace=0, submitted=0;
     };
     GlobalMemoryAPI* gm_;
     LTCMManager* manager_;
@@ -216,6 +235,11 @@ private:
     bool reuseLanding_;
     bool workspaceWaiting_ = false;
     uint64_t lastTick_ = 0;
+    std::ostream* kvTrace_ = nullptr;
+    std::ostream* kvLocalTrace_ = nullptr;
+    uint32_t worker_ = 0;
+    uint64_t kvFragment_ = 0;
+    uint64_t vSourceRead_ = 0;
     LandingStats landingStats_;
     std::vector<uint64_t> idleLandings_;
     std::map<uint64_t,uint64_t> demandWaitHistogram_;
@@ -265,23 +289,17 @@ private:
         }
     }
     void submit(uint64_t a,uint64_t rows,uint64_t cols,uint64_t rs,uint64_t cs,uint64_t elem,Bytes b,Read read,Done write,
-                Traffic traffic) {
+                Traffic traffic, uint64_t kvTrace = 0) {
         require(rows && cols && (elem==2 || elem==4),"invalid matrix DMA");
         Memory::checkH(a+(rows-1)*rs+(cols-1)*cs,elem);
         auto job=std::make_shared<Job>();
         job->traffic=std::move(traffic);
+        job->kvTrace=kvTrace;
+        job->submitted=lastTick_;
         const bool transpose=cs!=elem && rs==elem;
-        if (transpose && read) {
-            job->read=[=](const Bytes& raw){
-                Bytes ordered(raw.size());
-                for(size_t r=0;r<rows;++r) for(size_t c=0;c<cols;++c)
-                    std::memcpy(ordered.data()+(r*cols+c)*elem,raw.data()+(c*rows+r)*elem,elem);
-                read(ordered);
-            };
-        } else {
-            require(!transpose || !write,"transposed DMA output unsupported");
-            job->read=std::move(read);
-        }
+        require(!transpose || !write || cs>=rows*elem,"overlapping transposed DMA output");
+        job->order={rows,cols,elem,transpose};
+        job->read=std::move(read);
         if(transpose){std::swap(rows,cols);std::swap(rs,cs);}
         job->write=std::move(write);
         job->data=std::move(b);job->data.resize(rows*cols*elem);
@@ -291,7 +309,8 @@ private:
         }
         job->remaining=job->spans.size();jobs_.push_back(job);
     }
-    void issue(const std::shared_ptr<Job>& job, Span s, uint64_t landing, uint64_t grant) {
+    void issue(const std::shared_ptr<Job>& job, Span s, uint64_t landing, uint64_t grant,
+               uint64_t fragment, uint64_t selectedCycle) {
         auto slot=std::find(busy_.begin(),busy_.end(),false)-busy_.begin();
         busy_[slot]=true;++active_;
         auto gm=manager_ ? landing : gm_->getBaseAddr()+scratch+slot*hbmPage;
@@ -312,15 +331,27 @@ private:
         auto launch = [=] {
             if(job->read) {
                 readBytes+=s.size;
+                const auto submitted = lastTick_;
+                DmaConsumerMetadata traceMetadata;
+                // Leave valid clear. The high bit tags an observation for the local GM log only.
+                if (fragment) traceMetadata.jobId = (uint64_t{1} << 63) | fragment;
                 gm_->dma_read_from_host_to_globalmem(physicalAddress(s.addr),s.size,gm,[=](bool ok){
                     require(ok,"HBM DMA read failed");
+                    const auto landed = lastTick_;
                     localRead(gm,s.size,[=](const Bytes& b){
-                        std::copy(b.begin(),b.end(),job->data.begin()+s.offset);done();
+                        if (fragment)
+                            *kvTrace_ << worker_ << ',' << job->kvTrace << ',' << fragment << ','
+                                      << landing << ',' << s.size << ',' << job->submitted << ','
+                                      << selectedCycle << ',' << submitted << ',' << landed << ','
+                                      << lastTick_ << '\n';
+                        job->order.unpack(b.data(),s.offset,b.size(),job->data.data());
+                        done();
                     });
-                });
+                }, DmaRequestKind::Unknown, traceMetadata);
             } else {
                 writeBytes+=s.size;
-                Bytes b(job->data.begin()+s.offset,job->data.begin()+s.offset+s.size);
+                Bytes b(s.size);
+                job->order.pack(job->data.data(),s.offset,s.size,b.data());
                 localWrite(gm,b,[=]{
                     gm_->dma_write_from_globalmem_to_host(gm,physicalAddress(s.addr),s.size,
                         [=](bool ok){require(ok,"HBM DMA write failed");done();});

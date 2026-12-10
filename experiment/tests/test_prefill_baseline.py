@@ -50,14 +50,15 @@ class PrefillBaselineTests(unittest.TestCase):
                 else:
                     self.assertEqual(program.config['ltcm_policy'], 'segmented')
                     for name in ('ltcm_down_b_read_order', 'ltcm_down_private_c',
-                                 'ltcm_prefill_graph_a_reuse', 'ltcm_prefill_timed_kv'):
+                                 'ltcm_prefill_graph_a_reuse', 'ltcm_prefill_timed_kv',
+                                 'ltcm_prefill_coalesce_resident_io'):
                         self.assertTrue(program.config[name])
                 self.assertFalse(program.config.keys() & set(RETIRED_KEYS))
 
     def test_public_entry_excludes_policy_switches(self):
         with contextlib.redirect_stdout(io.StringIO()) as output, self.assertRaises(SystemExit):
             prefill_optimized.main(['--help'])
-        for option in (*RETIRED_OPTIONS, '--prefill-memory-policy'):
+        for option in (*RETIRED_OPTIONS, '--prefill-memory-policy', '--coalesce-resident-io'):
             self.assertNotIn(option, output.getvalue())
 
         parser = argparse.ArgumentParser()

@@ -30,6 +30,7 @@ public:
         Use use;
         unsigned segments = 8;
         uint64_t extendHandle = 0;
+        bool borrow = false;
     };
     struct Span {
         size_t physical;
@@ -41,6 +42,12 @@ public:
     enum class ReserveResult { Granted, Busy, Directory, Pages, Segments };
     enum class DirectoryLimit { Physical, Workspace, Headroom };
     enum class Progress { Check, Protect, Claim };
+    struct Available {
+        size_t pages, entries;
+        bool progressPending;
+        size_t borrowablePages;
+    };
+    virtual Available available() const = 0;
 
     bool reserve(const std::vector<Request>& requests, size_t headroom,
                  std::vector<uint64_t>& handles, uint64_t& grantCycle) {
@@ -48,12 +55,15 @@ public:
         return reserveDetailed(requests, headroom, directoryHeadroom, handles, grantCycle)
             == ReserveResult::Granted;
     }
+    // Headroom counts 4 KiB units so existing byte budgets survive a page-size change.
     virtual ReserveResult reserveDetailed(const std::vector<Request>& requests,
                          size_t pageHeadroom, size_t directoryHeadroom,
                          std::vector<uint64_t>& handles, uint64_t& grantCycle,
                          const std::vector<Request>& progress = {},
                          Progress mode = Progress::Check) = 0;
     virtual bool hasReclaimableObject() const = 0;
+    virtual size_t allocationPageBytes() const = 0;
+    virtual size_t directoryEntries() const = 0;
     virtual uint64_t reclaimedFrames() const = 0;
     virtual DirectoryLimit directoryLimit() const = 0;
     virtual size_t liveDmaEntries() const = 0;
@@ -80,6 +90,10 @@ public:
         SST::Golem::LTCMManager)
     SST_ELI_DOCUMENT_PARAMS(
         {"max_segments", "Maximum physical runs per object", "8"},
+        {"page_bytes", "Allocation frame size in bytes", "4096"},
+        {"directory_entries", "Number of active object slots", "64"},
+        {"length_encoding", "Object length representation (bytes or tail)", "bytes"},
+        {"rtl_timing", "Use the 4 KiB Verilator-calibrated controller timing", "0"},
         {"ports", "Maximum in-flight translation and data transactions", "64"},
         {"fast_single_frame", "Use the two-stage priority encoder for single-frame allocation", "1"})
 
@@ -90,10 +104,15 @@ public:
                  const std::vector<Request>& progress = {},
                  Progress mode = Progress::Check) override;
     bool hasReclaimableObject() const override;
+    Available available() const override;
+    size_t allocationPageBytes() const override { return pageBytes_; }
+    size_t directoryEntries() const override { return objects_.size(); }
     uint64_t reclaimedFrames() const override { return reclaimedFrames_; }
     DirectoryLimit directoryLimit() const override { return directoryLimit_; }
     size_t liveDmaEntries() const override { return liveDmaEntries_; }
-    bool canReserve() const override { return cycle_ >= allocationAvailable_; }
+    bool canReserve() const override {
+        return cycle_ >= allocationAvailable_ && (!rtlTiming_ || !reclaimedThisCycle_);
+    }
     bool valid(uint64_t handle, size_t bytes) const override;
     bool allocated(uint64_t handle) const override { return lookup(handle) != nullptr; }
     bool ready(uint64_t handle) const override;
@@ -102,25 +121,28 @@ public:
     void unpin(uint64_t handle) override;
     void close(uint64_t handle) override;
     void tick(uint64_t cycle) override;
-    bool empty() const override { return occupied_ == 0; }
+    bool empty() const override { return occupied_ == 0 && progressEntries_ == 0; }
     void report(std::ostream& out, unsigned worker) const override;
     void enableTrace(const std::string& path) override;
     void directorySnapshot(std::ostream& out) const override;
     void frameSnapshot(std::ostream& out) const override;
 
 private:
+    static constexpr size_t maxSlots = 128;
+    static constexpr size_t maxFrames = capacity / 1024;
+    using FrameBitmap = std::bitset<maxFrames>;
     struct Run { unsigned first = 0, count = 0; };
     struct Object {
         uint64_t generation = 0;
         uint64_t visible = 0;
         uint64_t extensionVisible = 0;
         size_t extensionOffset = capacity;
-        size_t bytes = 0;
+        // Total bytes, or the number of padding bytes in the final frame.
+        size_t length = 0;
         unsigned pins = 0;
         unsigned count = 0;
         bool closing = false;
         Use use = Use::DMA;
-        size_t requestedRemaining = 0;
         std::array<Run, 8> runs{};
     };
     struct CacheEntry {
@@ -131,17 +153,30 @@ private:
 
     const Object* lookup(uint64_t handle) const;
     Object& checked(uint64_t handle);
-    static unsigned slot(uint64_t handle) { return (handle >> offsetBits) & (slots - 1); }
+    unsigned slot(uint64_t handle) const { return (handle >> offsetBits) & slotMask_; }
+    uint64_t makeHandle(size_t slot, uint64_t generation) const;
+    size_t logicalBytes(const Object& object) const;
+    void setLength(Object& object, size_t bytes) const;
 
-    std::array<Object, slots> objects_{};
-    std::bitset<frames> busy_;
-    std::bitset<frames> progressFrames_;
+    size_t pageBytes_;
+    size_t frames_;
+    unsigned slotBits_ = 0;
+    unsigned slotMask_ = 0;
+    bool tailLength_;
+    std::vector<Object> objects_;
+    FrameBitmap busy_;
+    FrameBitmap progressFrames_;
+    FrameBitmap usableFrames_;
     size_t progressEntries_ = 0;
+    size_t borrowedFrames_ = 0;
+    uint64_t borrowedArea_ = 0;
     DirectoryLimit directoryLimit_ = DirectoryLimit::Physical;
     std::array<CacheEntry, 4> cache_{};
     unsigned replace_ = 0;
     unsigned maxSegments_;
     bool fastSingleFrame_;
+    bool rtlTiming_;
+    bool reclaimedThisCycle_ = false;
     std::ofstream trace_;
     std::array<uint64_t, 8> roleArea_{};
     std::array<size_t, 8> roleFrames_{};

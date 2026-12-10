@@ -24,6 +24,9 @@ def record_provenance(path,libraries,backend):
                   ROOT/'test/attention_cluster_8qk_8pv/sfu_fp16_v5_reference.py'])
     files.extend(ROOT/'experiment'/name for name in (
         'network_build.py', 'prefill_optimized.py', 'prefill_experiment.py', 'scheduling.py', 'replay_pipeline.py'))
+    if json.loads((path/'manifest.json').read_text())['config'].get('ltcm_rtl_timing'):
+        files.append(ROOT/'experiment/ltcm_geometry.py')
+        files.append(ROOT/'experiment/rtl/ltcm_manager/ltcm_manager.sv')
     if (path / 'prefill_guest').exists() and os.environ.get('HYBRID_PREFILL_ROCC') == '1':
         files.extend([path / 'prefill_guest', ROOT / 'experiment/prefill_guest_config.py',
                       ROOT / 'software/native/apps/prefill_guest.cpp'])

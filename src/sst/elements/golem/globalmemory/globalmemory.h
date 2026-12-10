@@ -333,10 +333,11 @@ public:
     virtual ~GlobalMemoryAPI() {}
 
     // 定义虚函数
-    // High bits distinguish opt-in Down local-read traces from ordinary tags.
-    static constexpr uint64_t DownReadTraceMask = 0xffffull << 48;
+    // High bits distinguish opt-in local-read traces from ordinary tags.
+    static constexpr uint64_t LocalReadTraceMask = 0xffffull << 48;
     static constexpr uint64_t DownWeightReadTrace = 0xd06eull << 48;
     static constexpr uint64_t DownPartialReadTrace = 0xd06full << 48;
+    static constexpr uint64_t PrefillVSourceReadTrace = 0xd070ull << 48;
     using DmaCallback = ::SST::Golem::DmaCallback;
     using LocalReadCallback = ::SST::Golem::LocalReadCallback;
     using LocalWriteCallback = ::SST::Golem::LocalWriteCallback;

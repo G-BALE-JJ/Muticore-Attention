@@ -885,7 +885,7 @@ void GlobalMemoryImplement::handleLocalAccessEvent(Event* ev)
         attentionGenerationFence_.matches(request.ownerGeneration);
 
     if (request.kind == PendingLocalAccess::Kind::Read) {
-        const uint64_t traceKind = request.tag & DownReadTraceMask;
+        const uint64_t traceKind = request.tag & LocalReadTraceMask;
         if (!request.cancelled && generationValid &&
             (traceKind == DownWeightReadTrace || traceKind == DownPartialReadTrace)) {
             std::printf("[PREFILL_DOWN_GM_READ] worker=%u role=%c submit_tick=%llu start_tick=%llu done_tick=%llu bytes=%zu\n",
@@ -893,6 +893,13 @@ void GlobalMemoryImplement::handleLocalAccessEvent(Event* ev)
                 static_cast<unsigned long long>(request.submitCycle),
                 static_cast<unsigned long long>(request.serviceStartTick),
                 static_cast<unsigned long long>(getCurrentSimCycle()), request.length);
+        }
+        if (!request.cancelled && generationValid && traceKind == PrefillVSourceReadTrace) {
+            std::printf("[PREFILL_V_SOURCE_READ] %u,%llu,%llu,%llu,%llu\n", core_id,
+                static_cast<unsigned long long>(request.tag & ~LocalReadTraceMask),
+                static_cast<unsigned long long>(request.submitCycle),
+                static_cast<unsigned long long>(request.serviceStartTick),
+                static_cast<unsigned long long>(getCurrentSimCycle()));
         }
         if (localReadsInFlight_ > 0) {
             --localReadsInFlight_;
@@ -1064,6 +1071,12 @@ void GlobalMemoryImplement::retryDmaLandingChunks()
 
 void GlobalMemoryImplement::finishDmaReadLanding(PendingDmaOp& op, bool ok)
 {
+    constexpr uint64_t kvTraceBit = uint64_t{1} << 63;
+    if (!op.dmaConsumer.valid && (op.dmaConsumer.jobId & kvTraceBit))
+        std::printf("[PREFILL_KV_DMA] %u,%llu,%llu,%llu,%llu,%llu\n",
+            static_cast<unsigned>(core_id), static_cast<unsigned long long>(op.dmaConsumer.jobId & ~kvTraceBit),
+            static_cast<unsigned long long>(op.traceSubmitTick), static_cast<unsigned long long>(op.first_send_cycle),
+            static_cast<unsigned long long>(op.traceArrivalTick), static_cast<unsigned long long>(getCurrentSimCycle()));
     traceResourceInterval("gm", "dma_read_landing", core_id, op.traceRequest, op.request_id, op.ownerGeneration,
         op.traceArrivalTick, op.traceArrivalTick, getCurrentSimCycle(), getCurrentSimCycle(),
         op.length, 0, op.gm_dst_addr, -1, static_cast<int64_t>(op.dmaRequestKind), ok);

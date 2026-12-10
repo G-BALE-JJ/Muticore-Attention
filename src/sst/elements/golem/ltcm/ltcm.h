@@ -35,7 +35,7 @@ public:
     void dma_write_from_globalmem_to_host(uint64_t source, uint64_t target, size_t bytes,
         DmaCallback callback, DmaRequestKind kind) override;
     void tickTranslations(uint64_t cycle);
-    bool translationsIdle() const { return pending_.empty(); }
+    bool translationsIdle() const { return pending_.empty() && waitingDma_.empty(); }
 
 private:
     using Ack = std::function<void(bool)>;
@@ -52,10 +52,19 @@ private:
         bool issued = false;
         bool finished = false;
     };
+    struct DmaTranslation {
+        uint64_t address;
+        size_t bytes;
+        Issue issue;
+        Ack done;
+    };
 
     bool submit(uint64_t address, size_t bytes, Issue issue, Ack done);
+    void submitDma(uint64_t address, size_t bytes, Issue issue, Ack done);
     LTCMManager* manager_ = nullptr;
     std::list<Transfer> pending_;
+    // These are the already issued NetworkMemory descriptors awaiting translation.
+    std::deque<DmaTranslation> waitingDma_;
 };
 
 }

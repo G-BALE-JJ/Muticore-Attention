@@ -113,6 +113,7 @@ LTCM_BASE_CONFIG = {
 PREFILL_LTCM_CONFIG = {
     'ltcm_policy': 'segmented',
     'ltcm_segments': 8,
+    'ltcm_prefill_coalesce_resident_io': True,
     'ltcm_ffn_admission': 'joint',
     'ltcm_projection_groups': True,
     'ltcm_admission': 'all',

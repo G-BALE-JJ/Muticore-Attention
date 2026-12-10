@@ -44,8 +44,21 @@ bool LTCM::submit(uint64_t address, size_t bytes, Issue issue, Ack done)
     return true;
 }
 
+void LTCM::submitDma(uint64_t address, size_t bytes, Issue issue, Ack done)
+{
+    if (waitingDma_.empty() && submit(address, bytes, issue, done)) return;
+    // A descriptor retains its pre-existing DMA issue credit until completion.
+    if (waitingDma_.size() == 16) throw std::logic_error("LTCM DMA issue credits exceeded");
+    waitingDma_.push_back({address, bytes, std::move(issue), std::move(done)});
+}
+
 void LTCM::tickTranslations(uint64_t cycle)
 {
+    while (!waitingDma_.empty()) {
+        const auto& dma = waitingDma_.front();
+        if (!submit(dma.address, dma.bytes, dma.issue, dma.done)) break;
+        waitingDma_.pop_front();
+    }
     for (auto it = pending_.begin(); it != pending_.end();) {
         auto& transfer = *it;
         if (transfer.finished) {
@@ -103,11 +116,11 @@ void LTCM::dma_read_from_host_to_globalmem(uint64_t source, size_t bytes, uint64
         GlobalMemoryImplement::dma_read_from_host_to_globalmem(source, bytes, target, std::move(callback), kind, consumer);
         return;
     }
-    if (!submit(target, bytes, [=](uint64_t physical, size_t length, size_t offset, Ack ack) {
+    submitDma(target, bytes, [=](uint64_t physical, size_t length, size_t offset, Ack ack) {
         GlobalMemoryImplement::dma_read_from_host_to_globalmem(source + offset, length, physical,
             std::move(ack), kind, consumer);
         return true;
-    }, std::move(callback))) throw std::runtime_error("LTCM DMA translation queue exhausted");
+    }, std::move(callback));
 }
 
 void LTCM::dma_write_from_globalmem_to_host(uint64_t source, uint64_t target, size_t bytes,
@@ -117,11 +130,11 @@ void LTCM::dma_write_from_globalmem_to_host(uint64_t source, uint64_t target, si
         GlobalMemoryImplement::dma_write_from_globalmem_to_host(source, target, bytes, std::move(callback), kind);
         return;
     }
-    if (!submit(source, bytes, [=](uint64_t physical, size_t length, size_t offset, Ack ack) {
+    submitDma(source, bytes, [=](uint64_t physical, size_t length, size_t offset, Ack ack) {
         GlobalMemoryImplement::dma_write_from_globalmem_to_host(physical, target + offset, length,
             std::move(ack), kind);
         return true;
-    }, std::move(callback))) throw std::runtime_error("LTCM DMA translation queue exhausted");
+    }, std::move(callback));
 }
 
 }
